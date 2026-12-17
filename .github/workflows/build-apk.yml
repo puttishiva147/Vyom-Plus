@@ -59,3 +59,17 @@ jobs:
           name: build-log
           path: build.log
           if-no-files-found: ignore
+
+      - name: Package editable source for review
+        if: success()
+        run: |
+          set -euo pipefail
+          cd src
+          zip -qr ../vyom-plus-source.zip Vyom-Plus -x '*/.gradle/*' '*/build/*' '*/.git/*'
+
+      - name: Upload source package
+        uses: actions/upload-artifact@v4
+        with:
+          name: Vyom-Plus-source
+          path: vyom-plus-source.zip
+          if-no-files-found: error

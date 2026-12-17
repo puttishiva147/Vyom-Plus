@@ -38,10 +38,12 @@ jobs:
       - name: Apply Vyom+ feature updates
         run: |
           set -euo pipefail
-          base64 --decode vyom-plus-organizer-complete.patch.gz.b64 > /tmp/vyomplus.patch.gz
-          gzip -t /tmp/vyomplus.patch.gz
-          gzip -dc /tmp/vyomplus.patch.gz > /tmp/vyomplus.patch
-          patch --batch --verbose -p1 -d src < /tmp/vyomplus.patch 2>&1 | tee patch.log
+          cat organizer.patch.part0 organizer.patch.part1 organizer.patch.part2 > /tmp/organizer.patch.b64
+          base64 --decode /tmp/organizer.patch.b64 > /tmp/organizer.patch.gz
+          gzip -t /tmp/organizer.patch.gz
+          gzip -dc /tmp/organizer.patch.gz > /tmp/organizer.patch
+          patch --dry-run --batch --fuzz=3 --verbose -p1 -d src < /tmp/organizer.patch 2>&1 | tee patch.log
+          patch --batch --fuzz=3 -p1 -d src < /tmp/organizer.patch
 
       - name: Build debug APK
         working-directory: src/Vyom-Plus

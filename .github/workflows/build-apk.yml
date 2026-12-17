@@ -38,7 +38,7 @@ jobs:
       - name: Apply Vyom+ feature updates
         run: |
           set -euo pipefail
-          cat organizer.patch.part0 organizer.patch.part1 organizer.patch.part2 > /tmp/organizer.patch.b64
+          cat organizer-u0.part0 organizer-u0.part1 organizer-u0.part2 > /tmp/organizer.patch.b64
           base64 --decode /tmp/organizer.patch.b64 > /tmp/organizer.patch.gz
           gzip -t /tmp/organizer.patch.gz
           gzip -dc /tmp/organizer.patch.gz > /tmp/organizer.patch

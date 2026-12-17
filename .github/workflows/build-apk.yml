@@ -42,8 +42,9 @@ jobs:
           base64 --decode /tmp/organizer.patch.b64 > /tmp/organizer.patch.gz
           gzip -t /tmp/organizer.patch.gz
           gzip -dc /tmp/organizer.patch.gz > /tmp/organizer.patch
-          patch --dry-run --batch --fuzz=3 --verbose -p1 -d src < /tmp/organizer.patch 2>&1 | tee patch.log
-          patch --batch --fuzz=3 -p1 -d src < /tmp/organizer.patch
+          sed -n '/^--- \/dev\/null/,$p' /tmp/organizer.patch > /tmp/organizer-only.patch
+          patch --batch -p1 -d src < /tmp/organizer-only.patch 2>&1 | tee patch.log
+          python3 apply_organizer.py src/Vyom-Plus/app/src/main/java/com/shiva/vyomplus/launcher/HomeScreen.kt 2>&1 | tee -a patch.log
 
       - name: Build debug APK
         working-directory: src/Vyom-Plus

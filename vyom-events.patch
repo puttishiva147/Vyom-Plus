@@ -1,0 +1,99 @@
+diff --git a/app/src/main/java/com/shiva/vyom/VyomInputService.kt b/app/src/main/java/com/shiva/vyom/VyomInputService.kt
+--- a/app/src/main/java/com/shiva/vyom/VyomInputService.kt	2026-12-16 11:31:05.870158370 +0000
++++ b/app/src/main/java/com/shiva/vyom/VyomInputService.kt	2026-12-16 11:31:05.861994284 +0000
+@@ -57,6 +57,7 @@
+     override fun onServiceConnected() {
+         super.onServiceConnected()
+         InputBridge.service = this
++        com.shiva.vyom.system.EventBus.publish("status", "service" to true)
+         RemoteServer.start(applicationContext)
+         val dm = resources.displayMetrics
+         cx = dm.widthPixels / 2f
+@@ -74,6 +75,7 @@
+ 
+     override fun onUnbind(intent: android.content.Intent?): Boolean {
+         InputBridge.service = null
++        com.shiva.vyom.system.EventBus.publish("status", "service" to false)
+         removeCursor()
+         return super.onUnbind(intent)
+     }
+diff --git a/app/src/main/java/com/shiva/vyom/system/EventBus.kt b/app/src/main/java/com/shiva/vyom/system/EventBus.kt
+--- a/app/src/main/java/com/shiva/vyom/system/EventBus.kt	1970-01-01 00:00:00.000000000 +0000
++++ b/app/src/main/java/com/shiva/vyom/system/EventBus.kt	2026-12-16 11:31:05.852988949 +0000
+@@ -0,0 +1,25 @@
++package com.shiva.vyom.system
++
++import org.json.JSONObject
++import java.util.concurrent.CopyOnWriteArrayList
++import java.util.concurrent.LinkedBlockingQueue
++
++/** Fan-out of TV events to connected Vyom+ phones (served as Server-Sent Events on GET /events). */
++object EventBus {
++    private val subs = CopyOnWriteArrayList<LinkedBlockingQueue<String>>()
++
++    fun subscribe(): LinkedBlockingQueue<String> = LinkedBlockingQueue<String>(200).also { subs.add(it) }
++
++    fun unsubscribe(q: LinkedBlockingQueue<String>) {
++        subs.remove(q)
++    }
++
++    /** type: "activity" (text), "status" (service), "notify" (title, text). */
++    fun publish(type: String, vararg kv: Pair<String, Any>) {
++        if (subs.isEmpty()) return
++        val o = JSONObject().put("type", type)
++        kv.forEach { (k, v) -> o.put(k, v) }
++        val s = o.toString()
++        subs.forEach { it.offer(s) }
++    }
++}
+diff --git a/app/src/main/java/com/shiva/vyom/system/InputBridge.kt b/app/src/main/java/com/shiva/vyom/system/InputBridge.kt
+--- a/app/src/main/java/com/shiva/vyom/system/InputBridge.kt	2026-12-16 11:31:05.870215657 +0000
++++ b/app/src/main/java/com/shiva/vyom/system/InputBridge.kt	2026-12-16 11:31:05.861919590 +0000
+@@ -26,6 +26,7 @@
+             val o = JSONObject(body)
+             val type = o.optString("t")
+             val svc = service
++            if (type != "move" && type != "scroll" && type != "text") EventBus.publish("activity", "text" to "Phone: $type")
+             when (type) {
+                 "vol" -> {
+                     volume(o.optString("d"))
+diff --git a/app/src/main/java/com/shiva/vyom/system/RemoteServer.kt b/app/src/main/java/com/shiva/vyom/system/RemoteServer.kt
+--- a/app/src/main/java/com/shiva/vyom/system/RemoteServer.kt	2026-12-16 11:31:05.870240842 +0000
++++ b/app/src/main/java/com/shiva/vyom/system/RemoteServer.kt	2026-12-16 11:31:05.861796162 +0000
+@@ -165,6 +165,10 @@
+                         lastSeen = System.currentTimeMillis()
+                         respond(out, 200, "application/json", InputBridge.status())
+                     }
++                    method == "GET" && path == "/events" && authed -> {
++                        streamEvents(out)
++                        return
++                    }
+                     method == "POST" && path == "/e" && authed -> {
+                         lastSeen = System.currentTimeMillis()
+                         respond(out, 200, "application/json", InputBridge.handle(body))
+@@ -183,5 +187,25 @@
+         }
+     }
+ 
++    /** Server-Sent Events for Vyom+: held open until the phone disconnects. Same X-Vyom-Key auth as /e. */
++    private fun streamEvents(out: java.io.OutputStream) {
++        val q = EventBus.subscribe()
++        try {
++            out.write(("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-store\r\nConnection: keep-alive\r\n\r\n").toByteArray(Charsets.US_ASCII))
++            out.write("data: {\"type\":\"status\",\"service\":${InputBridge.service != null}}\n\n".toByteArray(Charsets.UTF_8))
++            out.flush()
++            while (running) {
++                val msg = q.poll(15, java.util.concurrent.TimeUnit.SECONDS)
++                lastSeen = System.currentTimeMillis()
++                out.write((if (msg != null) "data: $msg\n\n" else ": ka\n\n").toByteArray(Charsets.UTF_8))
++                out.flush()
++            }
++        } catch (e: Exception) {
++            // phone went away
++        } finally {
++            EventBus.unsubscribe(q)
++        }
++    }
++
+     fun apiLevel(): Int = Build.VERSION.SDK_INT
+ }

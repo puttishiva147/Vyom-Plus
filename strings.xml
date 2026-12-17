@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Vyom+</string>
+    <string name="a11y_label">Vyom+ Navigation</string>
+    <string name="a11y_desc">Lets the Vyom+ home screen open the notification shade, quick settings, recent apps, lock the screen, take screenshots and show the power menu. It does not read your screen.</string>
+</resources>

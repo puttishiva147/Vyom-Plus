@@ -39,6 +39,7 @@ jobs:
         run: |
           set -euo pipefail
           base64 --decode vyom-plus-features.patch.gz.b64 | gunzip | patch -p1 -d src
+          base64 --decode vyom-plus-folders-branches.patch.gz.b64 | gunzip | patch -p1 -d src
 
       - name: Build debug APK
         working-directory: src/Vyom-Plus

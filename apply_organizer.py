@@ -27,11 +27,6 @@ once(
     "branch refresh",
 )
 
-once(
-    "            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {",
-    """            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {""",
-    "branch bar",
-)
 
 once(
     "                            AppGridPage(vm.repo, slice, onMenu = { menu = it })",
@@ -342,3 +337,29 @@ h = h.replace('AppIcon(repo, app.pkg, (54 * LP.iconScale / 100f).dp)', 'AppIcon(
 if 'var iconMode by remember' not in h:
     h = h.replace('    var settings by remember { mutableStateOf(false) }', '    var settings by remember { mutableStateOf(false) }\n    var iconMode by remember { mutableIntStateOf(ctx.getSharedPreferences("vyom_preferences", android.content.Context.MODE_PRIVATE).getInt("icon_mode", 0)) }')
 home.write_text(h)
+
+
+# Render real member app icons on each folder tile, not a generic folder glyph.
+organizer = p.parent / "Organizer.kt"
+o = organizer.read_text()
+o = o.replace(
+    "fun FolderShortcuts(folders: List<VyomFolder>, onOpen: (String) -> Unit, onManage: () -> Unit) {",
+    "fun FolderShortcuts(repo: AppRepo, apps: List<AppInfo>, folders: List<VyomFolder>, onOpen: (String) -> Unit, onManage: () -> Unit) {",
+)
+o = o.replace(
+    '                Text("▦", color = LocalAccent.current, style = androidx.compose.ui.text.TextStyle(fontSize = 24.sp))',
+    """                val members = apps.filter { it.pkg in folder.packages && it.pkg !in LP.hidden }.take(4)
+                if (members.isEmpty()) {
+                    Box(Modifier.size(42.dp), contentAlignment = Alignment.Center) {
+                        Text("▦", color = LocalAccent.current, style = androidx.compose.ui.text.TextStyle(fontSize = 30.sp))
+                    }
+                } else {
+                    Row(Modifier.height(42.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        members.take(2).forEach { AppIcon(repo, it.pkg, 19.dp) }
+                    }
+                    if (members.size > 2) Row(Modifier.height(22.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        members.drop(2).take(2).forEach { AppIcon(repo, it.pkg, 17.dp) }
+                    }
+                }""",
+)
+organizer.write_text(o)

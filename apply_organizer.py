@@ -29,11 +29,7 @@ once(
 
 once(
     "            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {",
-    """            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-                BranchBar(
-                    onFolders = { openFolderId = null; folderManager = true },
-                    onManageBranches = { branchManager = true },
-                )""",
+    """            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {""",
     "branch bar",
 )
 
@@ -141,11 +137,6 @@ needle = '        LazyVerticalGrid(GridCells.Fixed(LP.cols), Modifier.weight(1f)
 insert = '''        Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             com.shiva.vyomplus.ui.VxButton("VYOM+ SETTINGS", Modifier.weight(1f), accent = true) { onSettings() }
             com.shiva.vyomplus.ui.VxButton("HIDDEN APPS", Modifier.weight(1f)) { onHidden() }
-        }
-        Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            com.shiva.vyomplus.ui.VxButton("BROWSER", Modifier.weight(1f)) { open(ctx, Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.google.com"))); onClose() }
-            com.shiva.vyomplus.ui.VxButton("CALENDAR", Modifier.weight(1f)) { open(ctx, Intent(Intent.ACTION_VIEW).setData(CalendarContract.CONTENT_URI)); onClose() }
-            com.shiva.vyomplus.ui.VxButton("CLOCK", Modifier.weight(1f)) { open(ctx, Intent(AlarmClock.ACTION_SHOW_ALARMS)); onClose() }
         }
 '''
 h = h.replace(needle, insert + needle)

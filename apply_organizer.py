@@ -105,7 +105,7 @@ org.write_text(s)
 home = p.parent / "HomeScreen.kt"
 h = home.read_text()
 if "import androidx.compose.animation.core.animateFloatAsState" not in h:
-    h = h.replace("import androidx.compose.animation.AnimatedVisibility\n", "import androidx.compose.animation.AnimatedVisibility\nimport androidx.compose.animation.core.animateFloatAsState\nimport androidx.compose.animation.core.spring\nimport androidx.compose.animation.core.animateContentSize\n")
+    h = h.replace("import androidx.compose.animation.AnimatedVisibility\n", "import androidx.compose.animation.AnimatedVisibility\nimport androidx.compose.animation.core.animateFloatAsState\nimport androidx.compose.animation.core.spring\nimport androidx.compose.animation.animateContentSize\n")
 # Haptic feedback on opening the drawer/settings and branch changes; existing LP.haptics toggle is respected.
 h = h.replace('onDrawer = { focusSearch = false; drawer = true }', 'onDrawer = { buzz(); focusSearch = false; drawer = true }')
 h = h.replace('onLongPress = { buzz(); settings = true }', 'onLongPress = { buzz(); settings = true }')
@@ -121,12 +121,18 @@ home.write_text(h)
 home = p.parent / "HomeScreen.kt"
 h = home.read_text()
 h = h.replace("import android.appwidget.AppWidgetProviderInfo\n", "import android.appwidget.AppWidgetProviderInfo\nimport android.provider.CalendarContract\nimport android.provider.AlarmClock\n")
-h = h.replace("import androidx.compose.ui.platform.LocalContext\n", "import androidx.compose.ui.platform.LocalContext\nimport androidx.compose.material3.AlertDialog\nimport androidx.compose.material3.Text\nimport androidx.compose.material3.TextButton\n")
+h = h.replace("import androidx.compose.ui.platform.LocalContext\nimport androidx.compose.ui.graphics.graphicsLayer\n", "import androidx.compose.ui.platform.LocalContext\nimport androidx.compose.material3.AlertDialog\nimport androidx.compose.material3.Text\nimport androidx.compose.material3.TextButton\n")
 # Add dedicated destination state and back handling.
 h = h.replace('    var settings by remember { mutableStateOf(false) }', '    var settings by remember { mutableStateOf(false) }\n    var hiddenScreen by remember { mutableStateOf(false) }\n    var hiddenUnlocked by remember { mutableStateOf(false) }')
 h = h.replace('BackHandler(enabled = drawer || qs || settings || picker || menu != null)', 'BackHandler(enabled = drawer || qs || settings || picker || menu != null || hiddenScreen)')
 h = h.replace('            settings -> settings = false', '            hiddenScreen -> { hiddenScreen = false; hiddenUnlocked = false }\n            settings -> settings = false')
-h = h.replace('            if (settings) SettingsScreen(vm.repo, apps, onClose = { settings = false })', '            if (settings) SettingsScreen(vm.repo, apps, onClose = { settings = false })\n            if (hiddenScreen) HiddenAppsScreen(apps, unlocked = hiddenUnlocked, onUnlock = { hiddenUnlocked = true }, onClose = { hiddenScreen = false; hiddenUnlocked = false })')
+h = h.replace('            if (settings) SettingsScreen(vm.repo, apps, onClose = { settings = false })
+            if (settings) Box(Modifier.fillMaxSize().navigationBarsPadding(), contentAlignment = Alignment.BottomCenter) {
+                Column(Modifier.padding(bottom = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Mono("STG", Vx.Ivory, 18, 3f)
+                    Mono("SHIVA TECHNOLOGIES GROUP", Vx.Dim, 9, 1.5f)
+                }
+            }', '            if (settings) SettingsScreen(vm.repo, apps, onClose = { settings = false })\n            if (hiddenScreen) HiddenAppsScreen(apps, unlocked = hiddenUnlocked, onUnlock = { hiddenUnlocked = true }, onClose = { hiddenScreen = false; hiddenUnlocked = false })')
 # Drawer adds explicit settings/privacy destination and native app shortcuts.
 h = h.replace('Drawer(vm.repo, apps, focusSearch, onClose = { drawer = false }, onMenu = { menu = it })', 'Drawer(vm.repo, apps, focusSearch, onClose = { drawer = false }, onMenu = { menu = it }, onSettings = { drawer = false; settings = true }, onHidden = { drawer = false; hiddenScreen = true; hiddenUnlocked = false })')
 h = h.replace('private fun Drawer(repo: AppRepo, apps: List<AppInfo>, focusSearch: Boolean, onClose: () -> Unit, onMenu: (AppInfo) -> Unit)', 'private fun Drawer(repo: AppRepo, apps: List<AppInfo>, focusSearch: Boolean, onClose: () -> Unit, onMenu: (AppInfo) -> Unit, onSettings: () -> Unit, onHidden: () -> Unit)')

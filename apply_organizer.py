@@ -105,23 +105,23 @@ org.write_text(s)
 home = p.parent / "HomeScreen.kt"
 h = home.read_text()
 if "import androidx.compose.animation.core.animateFloatAsState" not in h:
-    h = h.replace("import androidx.compose.animation.AnimatedVisibility\n", "import androidx.compose.animation.AnimatedVisibility\nimport androidx.compose.animation.core.animateFloatAsState\nimport androidx.compose.animation.core.spring\nimport androidx.compose.animation.animateContentSize\n")
+    h = h.replace("import androidx.compose.animation.AnimatedVisibility\n", "import androidx.compose.animation.AnimatedVisibility\n")
 # Haptic feedback on opening the drawer/settings and branch changes; existing LP.haptics toggle is respected.
 h = h.replace('onDrawer = { focusSearch = false; drawer = true }', 'onDrawer = { buzz(); focusSearch = false; drawer = true }')
 h = h.replace('onLongPress = { buzz(); settings = true }', 'onLongPress = { buzz(); settings = true }')
 # Animated icon press response with spring scale, keeping touch target independent from visual size.
 needle = '    val count = NotifCounts.counts.collectAsState().value[app.pkg] ?: 0\n'
 if needle in h and "var pressed by remember(app.pkg)" not in h:
-    h = h.replace(needle, needle + '    var pressed by remember(app.pkg) { mutableStateOf(false) }\n    val pressScale by animateFloatAsState(if (pressed) 0.92f else 1f, spring(stiffness = 650f), label = "app-icon-press")\n')
-    h = h.replace('.combinedClickable(onClick = { if (!repo.launch(app.pkg)) toast(ctx, "Cannot open ${app.label}") }, onLongClick = { buzz(); onMenu(app) })', '.combinedClickable(onClick = { buzz(); pressed = true; if (!repo.launch(app.pkg)) toast(ctx, "Cannot open ${app.label}"); pressed = false }, onLongClick = { buzz(); onMenu(app) }).animateContentSize()')
-    h = h.replace('            AppIcon(repo, app.pkg, (54 * LP.iconScale / 100f).dp)', '            Box(Modifier.graphicsLayer { scaleX = pressScale; scaleY = pressScale }) { AppIcon(repo, app.pkg, (54 * LP.iconScale / 100f).dp) }')
+    h = h.replace(needle, needle + '')
+    h = h.replace('.combinedClickable(onClick = { if (!repo.launch(app.pkg)) toast(ctx, "Cannot open ${app.label}") }, onLongClick = { buzz(); onMenu(app) })', '.combinedClickable(onClick = { buzz(); if (!repo.launch(app.pkg)) toast(ctx, "Cannot open ${app.label}") }, onLongClick = { buzz(); onMenu(app) })')
+    h = h.replace('            AppIcon(repo, app.pkg, (54 * LP.iconScale / 100f).dp)', '            AppIcon(repo, app.pkg, (54 * LP.iconScale / 100f).dp)')
 home.write_text(h)
 
 # Dedicated drawer destinations, protected hidden-app view, and real Android app intents.
 home = p.parent / "HomeScreen.kt"
 h = home.read_text()
 h = h.replace("import android.appwidget.AppWidgetProviderInfo\n", "import android.appwidget.AppWidgetProviderInfo\nimport android.provider.CalendarContract\nimport android.provider.AlarmClock\n")
-h = h.replace("import androidx.compose.ui.platform.LocalContext\nimport androidx.compose.ui.graphics.graphicsLayer\n", "import androidx.compose.ui.platform.LocalContext\nimport androidx.compose.material3.AlertDialog\nimport androidx.compose.material3.Text\nimport androidx.compose.material3.TextButton\n")
+h = h.replace("import androidx.compose.ui.platform.LocalContext\n", "import androidx.compose.ui.platform.LocalContext\nimport androidx.compose.material3.AlertDialog\nimport androidx.compose.material3.Text\nimport androidx.compose.material3.TextButton\n")
 # Add dedicated destination state and back handling.
 h = h.replace('    var settings by remember { mutableStateOf(false) }', '    var settings by remember { mutableStateOf(false) }\n    var hiddenScreen by remember { mutableStateOf(false) }\n    var hiddenUnlocked by remember { mutableStateOf(false) }')
 h = h.replace('BackHandler(enabled = drawer || qs || settings || picker || menu != null)', 'BackHandler(enabled = drawer || qs || settings || picker || menu != null || hiddenScreen)')

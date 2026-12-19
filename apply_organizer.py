@@ -512,3 +512,188 @@ h = h.replace("items.getOrNull(r * LP.cols + c)?.let { AppCell(repo, it, true, o
                                 }
                             }""")
 home.write_text(h)
+
+
+# VYOM+ launcher refinement pass: compact drawer, triple-tap hidden apps, settings shortcut,
+# and a contextual home edit sheet. Keep all mutations on the generated Android source.
+home = p.parent / "HomeScreen.kt"
+h = home.read_text()
+
+# Remove the branch selector strip from the home surface.
+h = h.replace("""                BranchBar(
+                    onFolders = { openFolderId = null; folderManager = true },
+                    onManageBranches = { branchManager = true },
+                )
+""", "")
+
+# Add explicit state for contextual home editing and hidden-app reveal.
+if "var homeEditMenu by remember" not in h:
+    h = h.replace(
+        "    var folderManager by remember { mutableStateOf(false) }",
+        "    var folderManager by remember { mutableStateOf(false) }\n"
+        "    var homeEditMenu by remember { mutableStateOf(false) }\n"
+        "    var hiddenReveal by remember { mutableStateOf(false) }\n"
+        "    var drawerTapCount by remember { mutableIntStateOf(0) }"
+    )
+
+# Back handling covers the new contextual overlays.
+h = h.replace(
+    "BackHandler(enabled = drawer || qs || settings || picker || menu != null)",
+    "BackHandler(enabled = drawer || qs || settings || picker || menu != null || homeEditMenu || hiddenReveal)"
+)
+h = h.replace(
+    "            menu != null -> menu = null",
+    "            menu != null -> menu = null\n            homeEditMenu -> homeEditMenu = false\n            hiddenReveal -> hiddenReveal = false"
+)
+
+# Empty-space long press opens a small action sheet, never a permanent Edit button.
+h = h.replace("onLongPress = { buzz(); editHome = true },", "onLongPress = { buzz(); homeEditMenu = true },")
+h = h.replace("onLongPress = { buzz(); settings = true },", "onLongPress = { buzz(); homeEditMenu = true },")
+# Small gear shortcut in the top-right, not a full-width settings banner.
+needle = "                if (LP.clockStyle != 3) ClockHeader(tvConnected = false) { open(ctx, Intent(ctx, ConnectActivity::class.java)) }"
+if needle in h and "VYOM_SETTINGS_SHORTCUT" not in h:
+    h = h.replace(needle, """                Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 2.dp), horizontalArrangement = Arrangement.End) {
+                    Box(Modifier.size(34.dp).clip(CircleShape).background(Vx.Panel).border(1.dp, Vx.Edge, CircleShape).clickable { settings = true }, contentAlignment = Alignment.Center) {
+                        Mono("⚙", Vx.Ivory, 17)
+                    }
+                }
+                if (LP.clockStyle != 3) ClockHeader(tvConnected = false) { open(ctx, Intent(ctx, ConnectActivity::class.java)) }""")
+
+# Drawer button triple tap reveals hidden apps. Single/double taps continue to open the drawer.
+h = h.replace(
+    "onDrawer = { buzz(); focusSearch = false; drawer = true }",
+    """onDrawer = {
+                    buzz()
+                    drawerTapCount += 1
+                    if (drawerTapCount >= 3) {
+                        drawerTapCount = 0
+                        hiddenReveal = true
+                    } else {
+                        focusSearch = false
+                        drawer = true
+                    }
+                }"""
+)
+
+# Compact hidden-app reveal panel, without a visible Hidden Apps button in the drawer.
+if "if (hiddenReveal) HiddenAppsReveal(" not in h:
+    h = h.replace(
+        "            if (settings) SettingsScreen(vm.repo, apps, onClose = { settings = false })",
+        "            if (hiddenReveal) HiddenAppsReveal(apps, onClose = { hiddenReveal = false })\n"
+        "            if (homeEditMenu) HomeEditSheet(onClose = { homeEditMenu = false }, onWidgets = { homeEditMenu = false; picker = true }, onFolders = { homeEditMenu = false; openFolderId = null; folderManager = true }, onSettings = { homeEditMenu = false; settings = true })\n"
+        "            if (settings) SettingsScreen(vm.repo, apps, onClose = { settings = false })"
+    )
+
+# Narrow drawer content and right-side alphabet rail. No hidden-app CTA.
+h = h.replace(
+    "Column(Modifier.fillMaxSize().background(Color(0xF20B0B0C)).statusBarsPadding().navigationBarsPadding().padding(horizontal = 12.dp))",
+    "Column(Modifier.fillMaxSize().background(Color(0xF20B0B0C)).statusBarsPadding().navigationBarsPadding().padding(horizontal = 8.dp))"
+)
+h = h.replace(
+    "        LazyVerticalGrid(GridCells.Fixed(LP.cols), Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {\n            items(shown, key = { it.pkg }) { AppCell(repo, it, true, onMenu) }\n        }",
+    """        val sortedApps = remember(shown) { shown.sortedBy { it.label.lowercase() } }
+        val drawerGrid = rememberLazyGridState()
+        val drawerScope = rememberCoroutineScope()
+        Row(Modifier.weight(1f).fillMaxWidth()) {
+            LazyVerticalGrid(GridCells.Fixed(LP.cols), state = drawerGrid, modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                items(sortedApps, key = { it.pkg }) { AppCell(repo, it, true, onMenu) }
+            }
+            if (q.isBlank() && sortedApps.size > 12) {
+                Column(Modifier.width(18.dp).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    ('A'..'Z').forEach { letter ->
+                        Box(Modifier.weight(1f).fillMaxWidth().clickable {
+                            val index = sortedApps.indexOfFirst { it.label.trim().startsWith(letter, ignoreCase = true) }
+                            if (index >= 0) drawerScope.launch { drawerGrid.animateScrollToItem(index) }
+                        }, contentAlignment = Alignment.Center) {
+                            Mono(letter.toString(), Vx.Dim, 8)
+                        }
+                    }
+                }
+            }
+        }"""
+)
+
+# Remove any stale permanent hidden-app CTA injected by an earlier patch.
+h = h.replace('            com.shiva.vyomplus.ui.VxButton("HIDDEN APPS", Modifier.weight(1f)) { onHidden() }\n', '')
+h = h.replace('            VxButton("HIDDEN APPS", Modifier.weight(1f)) { onHidden() }\n', '')
+
+# Add compact contextual surfaces and hidden-app restore controls.
+if "private fun HomeEditSheet(" not in h:
+    h += '''
+
+@Composable
+private fun HomeEditSheet(onClose: () -> Unit, onWidgets: () -> Unit, onFolders: () -> Unit, onSettings: () -> Unit) {
+    Box(Modifier.fillMaxSize().background(Color(0x99000000)).clickable { onClose() }, contentAlignment = Alignment.BottomCenter) {
+        VxCard(Modifier.fillMaxWidth().padding(12.dp).clickable(enabled = false) {}) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Mono("HOME CUSTOMISE", Vx.Ivory, 12, 2f)
+                Spacer(Modifier.weight(1f))
+                VxButton("CLOSE") { onClose() }
+            }
+            VxButton("ADD WIDGETS", Modifier.fillMaxWidth(), accent = true) { onWidgets() }
+            VxButton("CREATE / MANAGE FOLDERS", Modifier.fillMaxWidth()) { onFolders() }
+            VxButton("HOME LAYOUT & SETTINGS", Modifier.fillMaxWidth()) { onSettings() }
+            Mono("Long-press an app to move it, add it to a folder, or manage it.", Vx.Dim, 10)
+        }
+    }
+}
+
+@Composable
+private fun HiddenAppsReveal(apps: List<AppInfo>, onClose: () -> Unit) {
+    Box(Modifier.fillMaxSize().background(Color(0xCC000000)).clickable { onClose() }, contentAlignment = Alignment.Center) {
+        VxCard(Modifier.fillMaxWidth().padding(22.dp).clickable(enabled = false) {}) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Mono("HIDDEN APPS", Vx.Ivory, 13, 2f)
+                Spacer(Modifier.weight(1f))
+                VxButton("CLOSE") { onClose() }
+            }
+            val hidden = LP.hidden.toList()
+            if (hidden.isEmpty()) Mono("No hidden apps.", Vx.Dim, 11)
+            hidden.forEach { pkg ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Mono(apps.firstOrNull { it.pkg == pkg }?.label ?: pkg, Vx.Ivory, 12, 0f, Modifier.weight(1f))
+                    VxButton("RESTORE") { LP.toggleHidden(pkg) }
+                }
+            }
+        }
+    }
+}
+'''
+home.write_text(h)
+
+# Expand settings with actionable sections backed by existing launcher preferences and Android settings.
+panels = p.parent / "Panels.kt"
+s = panels.read_text()
+needle = '''            Section("TV") {
+                VxButton("OPEN TV CONNECT", Modifier.fillMaxWidth()) { open(ctx, Intent(ctx, ConnectActivity::class.java)) }
+            }'''
+replacement = '''            Section("APP DRAWER") {
+                Mono("Apps are displayed alphabetically. Use the right-side letter rail to jump through the list.", Vx.Dim, 11)
+                Mono("Hidden apps are revealed by triple-tapping the dock drawer icon.", Vx.Dim, 11)
+            }
+            Section("FOLDERS") {
+                VxButton("CREATE / MANAGE FOLDERS", Modifier.fillMaxWidth()) {
+                    // Folder management is available from the home long-press menu.
+                    toast(ctx, "Long-press an empty home area, then choose CREATE / MANAGE FOLDERS.")
+                }
+            }
+            Section("WIDGETS") {
+                Mono("Long-press an empty home area and choose ADD WIDGETS. Android widgets retain their provider controls and permissions.", Vx.Dim, 11)
+            }
+            Section("TRANSITIONS") {
+                Toggle("Launcher animations", LP.anim) { LP.putBool("anim", it) }
+                Mono("System page transitions follow the launcher animation preference.", Vx.Dim, 11)
+            }
+            Section("PRIVACY") {
+                Mono("Hidden apps are removed from the normal drawer. Triple-tap the dock drawer icon to reveal and restore them.", Vx.Dim, 11)
+            }
+            Section("BACKUP & RESTORE") {
+                Mono("Launcher preferences are stored locally on this device. Android app-data backup depends on the device backup settings.", Vx.Dim, 11)
+                VxButton("OPEN ANDROID BACKUP SETTINGS", Modifier.fillMaxWidth()) { open(ctx, Intent(Settings.ACTION_PRIVACY_SETTINGS)) }
+            }
+            Section("TV") {
+                VxButton("OPEN TV CONNECT", Modifier.fillMaxWidth()) { open(ctx, Intent(ctx, ConnectActivity::class.java)) }
+            }'''
+if needle in s:
+    s = s.replace(needle, replacement, 1)
+panels.write_text(s)

@@ -85,34 +85,34 @@ p.write_text(s)
 # Keep branch persistence aligned with the actual LP settings API in this project.
 organizer = p.parent / "Organizer.kt"
 o = organizer.read_text()
-o = o.replace("import androidx.compose.ui.Alignment\\n", "import androidx.compose.ui.Alignment\\nimport androidx.compose.ui.draw.clip\\n")
-o = o.replace('            .putInt(k("clockFace"), LP.clockFace).putInt(k("wallpaper"), LP.wallpaper)\\n            .putString(k("customWallpaper"), LP.customWallpaper)\\n', '            .putInt(k("wallpaper"), LP.wallpaper)\\n')
-o = o.replace('        LP.putInt("clockFace", p.getInt(k("clockFace"), LP.clockFace))\\n', '')
-o = o.replace('        LP.putString("customWallpaper", p.getString(k("customWallpaper"), LP.customWallpaper) ?: "")\\n', '')
+o = o.replace("import androidx.compose.ui.Alignment\n", "import androidx.compose.ui.Alignment\nimport androidx.compose.ui.draw.clip\n")
+o = o.replace('            .putInt(k("clockFace"), LP.clockFace).putInt(k("wallpaper"), LP.wallpaper)\n            .putString(k("customWallpaper"), LP.customWallpaper)\n', '            .putInt(k("wallpaper"), LP.wallpaper)\n')
+o = o.replace('        LP.putInt("clockFace", p.getInt(k("clockFace"), LP.clockFace))\n', '')
+o = o.replace('        LP.putString("customWallpaper", p.getString(k("customWallpaper"), LP.customWallpaper) ?: "")\n', '')
 organizer.write_text(o)
 
 # Repair organizer settings to match the current LP API and add launcher motion feedback.
 org = p.parent / "Organizer.kt"
 s = org.read_text()
-s = s.replace('            .putInt(k("clockFace"), LP.clockFace).putInt(k("wallpaper"), LP.wallpaper)\\n', '            .putInt(k("wallpaper"), LP.wallpaper)\\n')
-s = s.replace('            .putString(k("customWallpaper"), LP.customWallpaper)\\n', '')
-s = s.replace('        LP.putInt("clockFace", p.getInt(k("clockFace"), LP.clockFace))\\n', '')
-s = s.replace('        LP.putString("customWallpaper", p.getString(k("customWallpaper"), LP.customWallpaper) ?: "")\\n', '')
+s = s.replace('            .putInt(k("clockFace"), LP.clockFace).putInt(k("wallpaper"), LP.wallpaper)\n', '            .putInt(k("wallpaper"), LP.wallpaper)\n')
+s = s.replace('            .putString(k("customWallpaper"), LP.customWallpaper)\n', '')
+s = s.replace('        LP.putInt("clockFace", p.getInt(k("clockFace"), LP.clockFace))\n', '')
+s = s.replace('        LP.putString("customWallpaper", p.getString(k("customWallpaper"), LP.customWallpaper) ?: "")\n', '')
 if "import androidx.compose.ui.draw.clip" not in s:
-    s = s.replace("import androidx.compose.ui.Alignment\\n", "import androidx.compose.ui.Alignment\\nimport androidx.compose.ui.draw.clip\\n")
+    s = s.replace("import androidx.compose.ui.Alignment\n", "import androidx.compose.ui.Alignment\nimport androidx.compose.ui.draw.clip\n")
 org.write_text(s)
 
 home = p.parent / "HomeScreen.kt"
 h = home.read_text()
 if "import androidx.compose.animation.core.animateFloatAsState" not in h:
-    h = h.replace("import androidx.compose.animation.AnimatedVisibility\\n", "import androidx.compose.animation.AnimatedVisibility\\nimport androidx.compose.animation.core.animateFloatAsState\\nimport androidx.compose.animation.core.spring\\nimport androidx.compose.animation.core.animateContentSize\\n")
+    h = h.replace("import androidx.compose.animation.AnimatedVisibility\n", "import androidx.compose.animation.AnimatedVisibility\nimport androidx.compose.animation.core.animateFloatAsState\nimport androidx.compose.animation.core.spring\nimport androidx.compose.animation.core.animateContentSize\n")
 # Haptic feedback on opening the drawer/settings and branch changes; existing LP.haptics toggle is respected.
 h = h.replace('onDrawer = { focusSearch = false; drawer = true }', 'onDrawer = { buzz(); focusSearch = false; drawer = true }')
 h = h.replace('onLongPress = { buzz(); settings = true }', 'onLongPress = { buzz(); settings = true }')
 # Animated icon press response with spring scale, keeping touch target independent from visual size.
-needle = '    val count = NotifCounts.counts.collectAsState().value[app.pkg] ?: 0\\n'
+needle = '    val count = NotifCounts.counts.collectAsState().value[app.pkg] ?: 0\n'
 if needle in h and "var pressed by remember(app.pkg)" not in h:
-    h = h.replace(needle, needle + '    var pressed by remember(app.pkg) { mutableStateOf(false) }\\n    val pressScale by animateFloatAsState(if (pressed) 0.92f else 1f, spring(stiffness = 650f), label = "app-icon-press")\\n')
+    h = h.replace(needle, needle + '    var pressed by remember(app.pkg) { mutableStateOf(false) }\n    val pressScale by animateFloatAsState(if (pressed) 0.92f else 1f, spring(stiffness = 650f), label = "app-icon-press")\n')
     h = h.replace('.combinedClickable(onClick = { if (!repo.launch(app.pkg)) toast(ctx, "Cannot open ${app.label}") }, onLongClick = { buzz(); onMenu(app) })', '.combinedClickable(onClick = { buzz(); pressed = true; if (!repo.launch(app.pkg)) toast(ctx, "Cannot open ${app.label}"); pressed = false }, onLongClick = { buzz(); onMenu(app) }).animateContentSize()')
     h = h.replace('            AppIcon(repo, app.pkg, (54 * LP.iconScale / 100f).dp)', '            Box(Modifier.graphicsLayer { scaleX = pressScale; scaleY = pressScale }) { AppIcon(repo, app.pkg, (54 * LP.iconScale / 100f).dp) }')
 home.write_text(h)
@@ -120,13 +120,13 @@ home.write_text(h)
 # Dedicated drawer destinations, protected hidden-app view, and real Android app intents.
 home = p.parent / "HomeScreen.kt"
 h = home.read_text()
-h = h.replace("import android.appwidget.AppWidgetProviderInfo\\n", "import android.appwidget.AppWidgetProviderInfo\\nimport android.provider.CalendarContract\\nimport android.provider.AlarmClock\\n")
-h = h.replace("import androidx.compose.ui.platform.LocalContext\\n", "import androidx.compose.ui.platform.LocalContext\\nimport androidx.compose.material3.AlertDialog\\nimport androidx.compose.material3.Text\\nimport androidx.compose.material3.TextButton\\n")
+h = h.replace("import android.appwidget.AppWidgetProviderInfo\n", "import android.appwidget.AppWidgetProviderInfo\nimport android.provider.CalendarContract\nimport android.provider.AlarmClock\n")
+h = h.replace("import androidx.compose.ui.platform.LocalContext\n", "import androidx.compose.ui.platform.LocalContext\nimport androidx.compose.material3.AlertDialog\nimport androidx.compose.material3.Text\nimport androidx.compose.material3.TextButton\n")
 # Add dedicated destination state and back handling.
-h = h.replace('    var settings by remember { mutableStateOf(false) }', '    var settings by remember { mutableStateOf(false) }\\n    var hiddenScreen by remember { mutableStateOf(false) }\\n    var hiddenUnlocked by remember { mutableStateOf(false) }')
+h = h.replace('    var settings by remember { mutableStateOf(false) }', '    var settings by remember { mutableStateOf(false) }\n    var hiddenScreen by remember { mutableStateOf(false) }\n    var hiddenUnlocked by remember { mutableStateOf(false) }')
 h = h.replace('BackHandler(enabled = drawer || qs || settings || picker || menu != null)', 'BackHandler(enabled = drawer || qs || settings || picker || menu != null || hiddenScreen)')
-h = h.replace('            settings -> settings = false', '            hiddenScreen -> { hiddenScreen = false; hiddenUnlocked = false }\\n            settings -> settings = false')
-h = h.replace('            if (settings) SettingsScreen(vm.repo, apps, onClose = { settings = false })', '            if (settings) SettingsScreen(vm.repo, apps, onClose = { settings = false })\\n            if (hiddenScreen) HiddenAppsScreen(apps, unlocked = hiddenUnlocked, onUnlock = { hiddenUnlocked = true }, onClose = { hiddenScreen = false; hiddenUnlocked = false })')
+h = h.replace('            settings -> settings = false', '            hiddenScreen -> { hiddenScreen = false; hiddenUnlocked = false }\n            settings -> settings = false')
+h = h.replace('            if (settings) SettingsScreen(vm.repo, apps, onClose = { settings = false })', '            if (settings) SettingsScreen(vm.repo, apps, onClose = { settings = false })\n            if (hiddenScreen) HiddenAppsScreen(apps, unlocked = hiddenUnlocked, onUnlock = { hiddenUnlocked = true }, onClose = { hiddenScreen = false; hiddenUnlocked = false })')
 # Drawer adds explicit settings/privacy destination and native app shortcuts.
 h = h.replace('Drawer(vm.repo, apps, focusSearch, onClose = { drawer = false }, onMenu = { menu = it })', 'Drawer(vm.repo, apps, focusSearch, onClose = { drawer = false }, onMenu = { menu = it }, onSettings = { drawer = false; settings = true }, onHidden = { drawer = false; hiddenScreen = true; hiddenUnlocked = false })')
 h = h.replace('private fun Drawer(repo: AppRepo, apps: List<AppInfo>, focusSearch: Boolean, onClose: () -> Unit, onMenu: (AppInfo) -> Unit)', 'private fun Drawer(repo: AppRepo, apps: List<AppInfo>, focusSearch: Boolean, onClose: () -> Unit, onMenu: (AppInfo) -> Unit, onSettings: () -> Unit, onHidden: () -> Unit)')
@@ -196,7 +196,7 @@ gradle = p.parent.parent.parent / "build.gradle.kts"
 appgradle = p.parents[7] / "build.gradle.kts"
 g = appgradle.read_text()
 if 'androidx.biometric:biometric' not in g:
-    g = g.replace('implementation("androidx.activity:activity-compose:1.9.1")', 'implementation("androidx.activity:activity-compose:1.9.1")\\n    implementation("androidx.biometric:biometric:1.2.0-alpha05")')
+    g = g.replace('implementation("androidx.activity:activity-compose:1.9.1")', 'implementation("androidx.activity:activity-compose:1.9.1")\n    implementation("androidx.biometric:biometric:1.2.0-alpha05")')
 appgradle.write_text(g)
 
 # Host AndroidX BiometricPrompt from a FragmentActivity-compatible launcher activity.
@@ -214,15 +214,15 @@ if activity is None:
 appgradle = p.parents[7] / "build.gradle.kts"
 g = appgradle.read_text()
 if 'androidx.fragment:fragment-ktx' not in g:
-    g = g.replace('implementation("androidx.biometric:biometric:1.2.0-alpha05")', 'implementation("androidx.biometric:biometric:1.2.0-alpha05")\\n    implementation("androidx.fragment:fragment-ktx:1.8.2")')
+    g = g.replace('implementation("androidx.biometric:biometric:1.2.0-alpha05")', 'implementation("androidx.biometric:biometric:1.2.0-alpha05")\n    implementation("androidx.fragment:fragment-ktx:1.8.2")')
 appgradle.write_text(g)
 
 # Alphabetical drawer index: tap a letter to jump to the first matching app.
 home = p.parent / "HomeScreen.kt"
 h = home.read_text()
-h = h.replace("import androidx.compose.foundation.lazy.grid.items\\n", "import androidx.compose.foundation.lazy.grid.items\\nimport androidx.compose.foundation.lazy.grid.rememberLazyGridState\\n")
-h = h.replace("import androidx.compose.foundation.lazy.grid.LazyVerticalGrid\\n", "import androidx.compose.foundation.lazy.grid.LazyVerticalGrid\\nimport androidx.compose.foundation.lazy.grid.GridItemSpan\\n")
-h = h.replace("import androidx.compose.foundation.text.KeyboardOptions\\n", "import androidx.compose.foundation.text.KeyboardOptions\\nimport kotlinx.coroutines.launch\\n")
+h = h.replace("import androidx.compose.foundation.lazy.grid.items\n", "import androidx.compose.foundation.lazy.grid.items\nimport androidx.compose.foundation.lazy.grid.rememberLazyGridState\n")
+h = h.replace("import androidx.compose.foundation.lazy.grid.LazyVerticalGrid\n", "import androidx.compose.foundation.lazy.grid.LazyVerticalGrid\nimport androidx.compose.foundation.lazy.grid.GridItemSpan\n")
+h = h.replace("import androidx.compose.foundation.text.KeyboardOptions\n", "import androidx.compose.foundation.text.KeyboardOptions\nimport kotlinx.coroutines.launch\n")
 old = '''        LazyVerticalGrid(GridCells.Fixed(LP.cols), Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             items(shown, key = { it.pkg }) { AppCell(repo, it, true, onMenu) }
         }'''
@@ -259,15 +259,15 @@ home.write_text(h)
 # Lock Screen Studio route and persistent clock controls.
 home = p.parent / "HomeScreen.kt"
 h = home.read_text()
-h = h.replace("import android.appwidget.AppWidgetProviderInfo\\n", "import android.appwidget.AppWidgetProviderInfo\\nimport android.app.WallpaperManager\\nimport android.graphics.BitmapFactory\\n")
-h = h.replace("import androidx.compose.ui.platform.LocalContext\\n", "import androidx.compose.ui.platform.LocalContext\\nimport androidx.activity.compose.rememberLauncherForActivityResult\\nimport androidx.activity.result.contract.ActivityResultContracts\\n")
-h = h.replace('    var settings by remember { mutableStateOf(false) }', '    var settings by remember { mutableStateOf(false) }\\n    var lockStudio by remember { mutableStateOf(false) }')
+h = h.replace("import android.appwidget.AppWidgetProviderInfo\n", "import android.appwidget.AppWidgetProviderInfo\nimport android.app.WallpaperManager\nimport android.graphics.BitmapFactory\n")
+h = h.replace("import androidx.compose.ui.platform.LocalContext\n", "import androidx.compose.ui.platform.LocalContext\nimport androidx.activity.compose.rememberLauncherForActivityResult\nimport androidx.activity.result.contract.ActivityResultContracts\n")
+h = h.replace('    var settings by remember { mutableStateOf(false) }', '    var settings by remember { mutableStateOf(false) }\n    var lockStudio by remember { mutableStateOf(false) }')
 h = h.replace('BackHandler(enabled = drawer || qs || settings || picker || menu != null)', 'BackHandler(enabled = drawer || qs || settings || picker || menu != null || lockStudio)')
-h = h.replace('            settings -> settings = false', '            lockStudio -> lockStudio = false\\n            settings -> settings = false')
+h = h.replace('            settings -> settings = false', '            lockStudio -> lockStudio = false\n            settings -> settings = false')
 h = h.replace('onSettings = { drawer = false; settings = true }', 'onSettings = { drawer = false; settings = true }, onLockStudio = { drawer = false; lockStudio = true }')
-h = h.replace('            if (settings) SettingsScreen(vm.repo, apps, onClose = { settings = false })', '            if (settings) SettingsScreen(vm.repo, apps, onClose = { settings = false })\\n            if (lockStudio) LockScreenStudio(onClose = { lockStudio = false })')
+h = h.replace('            if (settings) SettingsScreen(vm.repo, apps, onClose = { settings = false })', '            if (settings) SettingsScreen(vm.repo, apps, onClose = { settings = false })\n            if (lockStudio) LockScreenStudio(onClose = { lockStudio = false })')
 h = h.replace('onHidden: () -> Unit)', 'onHidden: () -> Unit, onLockStudio: () -> Unit)')
-h = h.replace('            VxButton("CLOCK", Modifier.weight(1f)) { open(ctx, Intent(AlarmClock.ACTION_SHOW_ALARMS)); onClose() }', '            VxButton("CLOCK", Modifier.weight(1f)) { open(ctx, Intent(AlarmClock.ACTION_SHOW_ALARMS)); onClose() }\\n            VxButton("LOCK SCREEN", Modifier.weight(1f)) { onLockStudio() }')
+h = h.replace('            VxButton("CLOCK", Modifier.weight(1f)) { open(ctx, Intent(AlarmClock.ACTION_SHOW_ALARMS)); onClose() }', '            VxButton("CLOCK", Modifier.weight(1f)) { open(ctx, Intent(AlarmClock.ACTION_SHOW_ALARMS)); onClose() }\n            VxButton("LOCK SCREEN", Modifier.weight(1f)) { onLockStudio() }')
 if "private fun LockScreenStudio(" not in h:
     h += '''
 
@@ -342,5 +342,5 @@ h = home.read_text()
 h = h.replace('AppIcon(repo, app.pkg, (54 * LP.iconScale / 100f).dp)', 'AppIcon(repo, app.pkg, (54 * LP.iconScale / 100f).dp)')
 # Persist explicit icon mode setting; 0 = original app icons, 1 = VYOM Dot.
 if 'var iconMode by remember' not in h:
-    h = h.replace('    var settings by remember { mutableStateOf(false) }', '    var settings by remember { mutableStateOf(false) }\\n    var iconMode by remember { mutableIntStateOf(ctx.getSharedPreferences("vyom_preferences", android.content.Context.MODE_PRIVATE).getInt("icon_mode", 0)) }')
+    h = h.replace('    var settings by remember { mutableStateOf(false) }', '    var settings by remember { mutableStateOf(false) }\n    var iconMode by remember { mutableIntStateOf(ctx.getSharedPreferences("vyom_preferences", android.content.Context.MODE_PRIVATE).getInt("icon_mode", 0)) }')
 home.write_text(h)

@@ -1,0 +1,39 @@
+name: Publish latest successful VYOM+ APK for AppKart
+
+on:
+  push:
+    paths:
+      - ".github/workflows/publish-appkart-apk.yml"
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download latest successful VYOM+ APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: Vyom-Plus-debug-apk
+          path: release
+          repository: puttishiva147/Vyom-Plus
+          run-id: 50038162437
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Verify APK
+        run: |
+          set -euo pipefail
+          test -s release/app-debug.apk
+          file release/app-debug.apk
+
+      - name: Publish public APK release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: appkart-latest
+          name: VYOM+ Latest APK
+          files: release/app-debug.apk
+          overwrite_files: true
+          make_latest: true

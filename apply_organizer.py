@@ -81,3 +81,12 @@ once(
 )
 
 p.write_text(s)
+
+# Keep branch persistence aligned with the actual LP settings API in this project.
+organizer = p.parent / "Organizer.kt"
+o = organizer.read_text()
+o = o.replace("import androidx.compose.ui.Alignment\\n", "import androidx.compose.ui.Alignment\\nimport androidx.compose.ui.draw.clip\\n")
+o = o.replace('            .putInt(k("clockFace"), LP.clockFace).putInt(k("wallpaper"), LP.wallpaper)\\n            .putString(k("customWallpaper"), LP.customWallpaper)\\n', '            .putInt(k("wallpaper"), LP.wallpaper)\\n')
+o = o.replace('        LP.putInt("clockFace", p.getInt(k("clockFace"), LP.clockFace))\\n', '')
+o = o.replace('        LP.putString("customWallpaper", p.getString(k("customWallpaper"), LP.customWallpaper) ?: "")\\n', '')
+organizer.write_text(o)

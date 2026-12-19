@@ -126,13 +126,14 @@ h = h.replace("import androidx.compose.ui.platform.LocalContext\n", "import andr
 h = h.replace('    var settings by remember { mutableStateOf(false) }', '    var settings by remember { mutableStateOf(false) }\n    var hiddenScreen by remember { mutableStateOf(false) }\n    var hiddenUnlocked by remember { mutableStateOf(false) }')
 h = h.replace('BackHandler(enabled = drawer || qs || settings || picker || menu != null)', 'BackHandler(enabled = drawer || qs || settings || picker || menu != null || hiddenScreen)')
 h = h.replace('            settings -> settings = false', '            hiddenScreen -> { hiddenScreen = false; hiddenUnlocked = false }\n            settings -> settings = false')
-h = h.replace('            if (settings) SettingsScreen(vm.repo, apps, onClose = { settings = false })
-            if (settings) Box(Modifier.fillMaxSize().navigationBarsPadding(), contentAlignment = Alignment.BottomCenter) {
-                Column(Modifier.padding(bottom = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+h = h.replace('            if (settings) SettingsScreen(vm.repo, apps, onClose = { settings = false })', '''            if (settings) {
+                SettingsScreen(vm.repo, apps, onClose = { settings = false })
+                Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Mono("STG", Vx.Ivory, 18, 3f)
                     Mono("SHIVA TECHNOLOGIES GROUP", Vx.Dim, 9, 1.5f)
                 }
-            }', '            if (settings) SettingsScreen(vm.repo, apps, onClose = { settings = false })\n            if (hiddenScreen) HiddenAppsScreen(apps, unlocked = hiddenUnlocked, onUnlock = { hiddenUnlocked = true }, onClose = { hiddenScreen = false; hiddenUnlocked = false })')
+            }
+            if (hiddenScreen) HiddenAppsScreen(apps, unlocked = hiddenUnlocked, onUnlock = { hiddenUnlocked = true }, onClose = { hiddenScreen = false; hiddenUnlocked = false })''')
 # Drawer adds explicit settings/privacy destination and native app shortcuts.
 h = h.replace('Drawer(vm.repo, apps, focusSearch, onClose = { drawer = false }, onMenu = { menu = it })', 'Drawer(vm.repo, apps, focusSearch, onClose = { drawer = false }, onMenu = { menu = it }, onSettings = { drawer = false; settings = true }, onHidden = { drawer = false; hiddenScreen = true; hiddenUnlocked = false })')
 h = h.replace('private fun Drawer(repo: AppRepo, apps: List<AppInfo>, focusSearch: Boolean, onClose: () -> Unit, onMenu: (AppInfo) -> Unit)', 'private fun Drawer(repo: AppRepo, apps: List<AppInfo>, focusSearch: Boolean, onClose: () -> Unit, onMenu: (AppInfo) -> Unit, onSettings: () -> Unit, onHidden: () -> Unit)')

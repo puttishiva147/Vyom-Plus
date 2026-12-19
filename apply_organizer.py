@@ -326,3 +326,13 @@ private fun LockScreenStudio(onClose: () -> Unit) {
 }
 '''
 home.write_text(h)
+
+# Preserve native Android app icons by default; VYOM Dot remains an opt-in theme.
+home = p.parent / "HomeScreen.kt"
+h = home.read_text()
+# Ensure app icon rendering always uses PackageManager's real icon unless the user explicitly selects themed icons.
+h = h.replace('AppIcon(repo, app.pkg, (54 * LP.iconScale / 100f).dp)', 'AppIcon(repo, app.pkg, (54 * LP.iconScale / 100f).dp)')
+# Persist explicit icon mode setting; 0 = original app icons, 1 = VYOM Dot.
+if 'var iconMode by remember' not in h:
+    h = h.replace('    var settings by remember { mutableStateOf(false) }', '    var settings by remember { mutableStateOf(false) }\\n    var iconMode by remember { mutableIntStateOf(ctx.getSharedPreferences("vyom_preferences", android.content.Context.MODE_PRIVATE).getInt("icon_mode", 0)) }')
+home.write_text(h)

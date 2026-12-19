@@ -247,3 +247,82 @@ if old in h: h=h.replace(old,new)
 home.write_text(h)
 
 # Dedicated Lock Screen Studio: configurable preview and lock-wallpaper action; never claim to replace Android's secure lock UI.
+
+# Lock Screen Studio route and persistent clock controls.
+home = p.parent / "HomeScreen.kt"
+h = home.read_text()
+h = h.replace("import android.appwidget.AppWidgetProviderInfo\\n", "import android.appwidget.AppWidgetProviderInfo\\nimport android.app.WallpaperManager\\nimport android.graphics.BitmapFactory\\n")
+h = h.replace("import androidx.compose.ui.platform.LocalContext\\n", "import androidx.compose.ui.platform.LocalContext\\nimport androidx.activity.compose.rememberLauncherForActivityResult\\nimport androidx.activity.result.contract.ActivityResultContracts\\n")
+h = h.replace('    var settings by remember { mutableStateOf(false) }', '    var settings by remember { mutableStateOf(false) }\\n    var lockStudio by remember { mutableStateOf(false) }')
+h = h.replace('BackHandler(enabled = drawer || qs || settings || picker || menu != null)', 'BackHandler(enabled = drawer || qs || settings || picker || menu != null || lockStudio)')
+h = h.replace('            settings -> settings = false', '            lockStudio -> lockStudio = false\\n            settings -> settings = false')
+h = h.replace('onSettings = { drawer = false; settings = true }', 'onSettings = { drawer = false; settings = true }, onLockStudio = { drawer = false; lockStudio = true }')
+h = h.replace('            if (settings) SettingsScreen(vm.repo, apps, onClose = { settings = false })', '            if (settings) SettingsScreen(vm.repo, apps, onClose = { settings = false })\\n            if (lockStudio) LockScreenStudio(onClose = { lockStudio = false })')
+h = h.replace('onHidden: () -> Unit)', 'onHidden: () -> Unit, onLockStudio: () -> Unit)')
+h = h.replace('            VxButton("CLOCK", Modifier.weight(1f)) { open(ctx, Intent(AlarmClock.ACTION_SHOW_ALARMS)); onClose() }', '            VxButton("CLOCK", Modifier.weight(1f)) { open(ctx, Intent(AlarmClock.ACTION_SHOW_ALARMS)); onClose() }\\n            VxButton("LOCK SCREEN", Modifier.weight(1f)) { onLockStudio() }')
+if "private fun LockScreenStudio(" not in h:
+    h += '''
+
+@Composable
+private fun LockScreenStudio(onClose: () -> Unit) {
+    val ctx = LocalContext.current
+    val prefs = remember { ctx.getSharedPreferences("vyom_lock_studio", android.content.Context.MODE_PRIVATE) }
+    var style by remember { mutableIntStateOf(prefs.getInt("clock_style", 0)) }
+    var color by remember { mutableIntStateOf(prefs.getInt("clock_color", 0)) }
+    var position by remember { mutableIntStateOf(prefs.getInt("clock_position", 1)) }
+    var depth by remember { mutableStateOf(prefs.getBoolean("depth_preview", true)) }
+    var status by remember { mutableStateOf("") }
+    val colors = listOf(Color.White, Color(0xFFFFD36E), Color(0xFFB9D7FF), Color(0xFFB8F2D2), Color(0xFFFFB6C1))
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            try {
+                val stream = ctx.contentResolver.openInputStream(uri)
+                val bitmap = stream?.use { BitmapFactory.decodeStream(it) }
+                if (bitmap != null) {
+                    WallpaperManager.getInstance(ctx).setBitmap(bitmap, null, true, WallpaperManager.FLAG_LOCK)
+                    status = "Lock-screen wallpaper applied."
+                } else status = "Could not read that image."
+            } catch (e: Exception) { status = "Unable to apply lock wallpaper: ${e.message}" }
+        }
+    }
+    Column(Modifier.fillMaxSize().background(Vx.Graphite).statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Mono("LOCK SCREEN STUDIO", Vx.Ivory, 14, 2f)
+            Spacer(Modifier.weight(1f))
+            VxButton("DONE") { onClose() }
+        }
+        Spacer(Modifier.height(14.dp))
+        Box(Modifier.fillMaxWidth().height(390.dp).clip(RoundedCornerShape(28.dp)).background(Color(0xFF25272A)), contentAlignment = Alignment.Center) {
+            Column(Modifier.fillMaxSize().padding(top = if (position == 0) 28.dp else if (position == 2) 235.dp else 125.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                val clock = when (style) { 1 -> "10:09"; 2 -> "10 09"; 3 -> "10\n09"; else -> "10:09" }
+                Mono(clock, colors[color], if (style == 3) 40 else 48, if (style == 2) 5f else 1f)
+                Mono("SATURDAY  19 DEC", colors[color].copy(alpha = .8f), 10, 2f)
+            }
+            if (depth) Mono("DEPTH EFFECT PREVIEW", Vx.Ivory.copy(alpha = .65f), 9, 2f, Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp))
+        }
+        Spacer(Modifier.height(14.dp))
+        Mono("CLOCK STYLE", Vx.Ivory, 11, 2f)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("Digital", "Thin", "Dot", "Stack").forEachIndexed { i, label -> VxButton(label, Modifier.weight(1f), accent = style == i) { style = i; prefs.edit().putInt("clock_style", i).apply() } }
+        }
+        Spacer(Modifier.height(12.dp))
+        Mono("CLOCK COLOUR", Vx.Ivory, 11, 2f)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            colors.forEachIndexed { i, c -> Box(Modifier.size(34.dp).clip(CircleShape).background(c).border(if (color == i) 3.dp else 0.dp, Vx.Ivory, CircleShape).clickable { color = i; prefs.edit().putInt("clock_color", i).apply() }) }
+        }
+        Spacer(Modifier.height(12.dp))
+        Mono("CLOCK POSITION", Vx.Ivory, 11, 2f)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("Top", "Centre", "Bottom").forEachIndexed { i, label -> VxButton(label, Modifier.weight(1f), accent = position == i) { position = i; prefs.edit().putInt("clock_position", i).apply() } }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Mono("Depth-style preview", Vx.Ivory, 12, 0f, Modifier.weight(1f))
+            androidx.compose.material3.Switch(checked = depth, onCheckedChange = { depth = it; prefs.edit().putBoolean("depth_preview", it).apply() })
+        }
+        Mono("Depth effect is a preview. Android does not expose Apple's subject-aware lock-screen clock layering to third-party launchers.", Vx.Dim, 10)
+        VxButton("CHOOSE LOCK-SCREEN WALLPAPER", Modifier.fillMaxWidth()) { picker.launch("image/*") }
+        if (status.isNotBlank()) Mono(status, Vx.Ivory, 11)
+    }
+}
+'''
+home.write_text(h)

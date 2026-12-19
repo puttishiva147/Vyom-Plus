@@ -232,13 +232,20 @@ new = '''        val sorted = remember(shown) { shown.sortedBy { it.label.lowerc
                 items(sorted, key = { it.pkg }) { AppCell(repo, it, true, onMenu) }
             }
             if (q.isBlank() && sorted.size > 12) {
-                Column(Modifier.width(20.dp).fillMaxHeight(), verticalArrangement = Arrangement.SpaceEvenly, horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(
+                    Modifier.width(32.dp).fillMaxHeight().verticalScroll(rememberScrollState()),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
                     ('A'..'Z').forEach { letter ->
-                        val target = sorted.indexOfFirst { it.label.trim().startsWith(letter, ignoreCase = true) }
-                        if (target >= 0) {
-                            Box(Modifier.weight(1f).fillMaxWidth().clickable { scope.launch { gridState.animateScrollToItem(target) } }, contentAlignment = Alignment.Center) {
-                                Mono(letter.toString(), Vx.Dim, 9)
-                            }
+                        Box(
+                            Modifier.fillMaxWidth().height(24.dp).clickable {
+                                val target = sorted.indexOfFirst { it.label.trim().startsWith(letter, ignoreCase = true) }
+                                val next = if (target >= 0) target else sorted.indexOfFirst { it.label.trim().firstOrNull()?.uppercaseChar()?.let { ch -> ch > letter } == true }
+                                if (next >= 0) scope.launch { gridState.animateScrollToItem(next) }
+                            },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Mono(letter.toString(), if (sorted.any { it.label.trim().startsWith(letter, ignoreCase = true) }) Vx.Ivory else Vx.Dim.copy(alpha = .45f), 10)
                         }
                     }
                 }

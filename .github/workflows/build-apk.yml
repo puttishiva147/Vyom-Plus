@@ -46,6 +46,21 @@ jobs:
           patch --batch -p1 -d src < /tmp/organizer-only.patch 2>&1 | tee patch.log
           python3 apply_organizer.py src/Vyom-Plus/app/src/main/java/com/shiva/vyomplus/launcher/HomeScreen.kt 2>&1 | tee -a patch.log
 
+      - name: Package source for repair
+        if: always()
+        run: |
+          set -euo pipefail
+          cd src
+          zip -qr ../vyom-plus-source-repair.zip Vyom-Plus -x '*/.gradle/*' '*/build/*' '*/.git/*'
+
+      - name: Upload source for repair
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Vyom-Plus-source-repair
+          path: vyom-plus-source-repair.zip
+          if-no-files-found: ignore
+
       - name: Build debug APK
         working-directory: src/Vyom-Plus
         run: gradle :app:assembleDebug --no-daemon --stacktrace 2>&1 | tee ../../build.log

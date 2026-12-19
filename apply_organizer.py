@@ -90,3 +90,29 @@ o = o.replace('            .putInt(k("clockFace"), LP.clockFace).putInt(k("wallp
 o = o.replace('        LP.putInt("clockFace", p.getInt(k("clockFace"), LP.clockFace))\\n', '')
 o = o.replace('        LP.putString("customWallpaper", p.getString(k("customWallpaper"), LP.customWallpaper) ?: "")\\n', '')
 organizer.write_text(o)
+
+# Repair organizer settings to match the current LP API and add launcher motion feedback.
+org = p.parent / "Organizer.kt"
+s = org.read_text()
+s = s.replace('            .putInt(k("clockFace"), LP.clockFace).putInt(k("wallpaper"), LP.wallpaper)\\n', '            .putInt(k("wallpaper"), LP.wallpaper)\\n')
+s = s.replace('            .putString(k("customWallpaper"), LP.customWallpaper)\\n', '')
+s = s.replace('        LP.putInt("clockFace", p.getInt(k("clockFace"), LP.clockFace))\\n', '')
+s = s.replace('        LP.putString("customWallpaper", p.getString(k("customWallpaper"), LP.customWallpaper) ?: "")\\n', '')
+if "import androidx.compose.ui.draw.clip" not in s:
+    s = s.replace("import androidx.compose.ui.Alignment\\n", "import androidx.compose.ui.Alignment\\nimport androidx.compose.ui.draw.clip\\n")
+org.write_text(s)
+
+home = p.parent / "HomeScreen.kt"
+h = home.read_text()
+if "import androidx.compose.animation.core.animateFloatAsState" not in h:
+    h = h.replace("import androidx.compose.animation.AnimatedVisibility\\n", "import androidx.compose.animation.AnimatedVisibility\\nimport androidx.compose.animation.core.animateFloatAsState\\nimport androidx.compose.animation.core.spring\\nimport androidx.compose.animation.core.animateContentSize\\n")
+# Haptic feedback on opening the drawer/settings and branch changes; existing LP.haptics toggle is respected.
+h = h.replace('onDrawer = { focusSearch = false; drawer = true }', 'onDrawer = { buzz(); focusSearch = false; drawer = true }')
+h = h.replace('onLongPress = { buzz(); settings = true }', 'onLongPress = { buzz(); settings = true }')
+# Animated icon press response with spring scale, keeping touch target independent from visual size.
+needle = '    val count = NotifCounts.counts.collectAsState().value[app.pkg] ?: 0\\n'
+if needle in h and "var pressed by remember(app.pkg)" not in h:
+    h = h.replace(needle, needle + '    var pressed by remember(app.pkg) { mutableStateOf(false) }\\n    val pressScale by animateFloatAsState(if (pressed) 0.92f else 1f, spring(stiffness = 650f), label = "app-icon-press")\\n')
+    h = h.replace('.combinedClickable(onClick = { if (!repo.launch(app.pkg)) toast(ctx, "Cannot open ${app.label}") }, onLongClick = { buzz(); onMenu(app) })', '.combinedClickable(onClick = { buzz(); pressed = true; if (!repo.launch(app.pkg)) toast(ctx, "Cannot open ${app.label}"); pressed = false }, onLongClick = { buzz(); onMenu(app) }).animateContentSize()')
+    h = h.replace('            AppIcon(repo, app.pkg, (54 * LP.iconScale / 100f).dp)', '            Box(Modifier.graphicsLayer { scaleX = pressScale; scaleY = pressScale }) { AppIcon(repo, app.pkg, (54 * LP.iconScale / 100f).dp) }')
+home.write_text(h)

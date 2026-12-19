@@ -37,7 +37,7 @@ once(
     "                            AppGridPage(vm.repo, slice, onMenu = { menu = it })",
     """                            Column(Modifier.fillMaxSize()) {
                                 if (page == 1 && folders.isNotEmpty()) {
-                                    FolderShortcuts(folders, onOpen = { openFolderId = it; folderManager = true }, onManage = { openFolderId = null; folderManager = true })
+                                    FolderShortcuts(vm.repo, apps, folders, onOpen = { openFolderId = it; folderManager = true }, onManage = { openFolderId = null; folderManager = true })
                                 }
                                 AppGridPage(vm.repo, slice, onMenu = { menu = it }, modifier = Modifier.weight(1f))
                             }""",

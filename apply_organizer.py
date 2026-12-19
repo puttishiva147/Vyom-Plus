@@ -193,7 +193,7 @@ private fun HiddenAppsScreen(apps: List<AppInfo>, unlocked: Boolean, onUnlock: (
 home.write_text(h)
 # Biometric library and fragment activity host are needed for a native prompt.
 gradle = p.parent.parent.parent / "build.gradle.kts"
-appgradle = p.parent.parent / "build.gradle.kts"
+appgradle = p.parents[8] / "build.gradle.kts"
 g = appgradle.read_text()
 if 'androidx.biometric:biometric' not in g:
     g = g.replace('implementation("androidx.activity:activity-compose:1.9.1")', 'implementation("androidx.activity:activity-compose:1.9.1")\\n    implementation("androidx.biometric:biometric:1.2.0-alpha05")')
@@ -208,3 +208,42 @@ g = appgradle.read_text()
 if 'androidx.fragment:fragment-ktx' not in g:
     g = g.replace('implementation("androidx.biometric:biometric:1.2.0-alpha05")', 'implementation("androidx.biometric:biometric:1.2.0-alpha05")\\n    implementation("androidx.fragment:fragment-ktx:1.8.2")')
 appgradle.write_text(g)
+
+# Alphabetical drawer index: tap a letter to jump to the first matching app.
+home = p.parent / "HomeScreen.kt"
+h = home.read_text()
+h = h.replace("import androidx.compose.foundation.lazy.grid.items\\n", "import androidx.compose.foundation.lazy.grid.items\\nimport androidx.compose.foundation.lazy.grid.rememberLazyGridState\\n")
+h = h.replace("import androidx.compose.foundation.lazy.grid.LazyVerticalGrid\\n", "import androidx.compose.foundation.lazy.grid.LazyVerticalGrid\\nimport androidx.compose.foundation.lazy.grid.GridItemSpan\\n")
+h = h.replace("import androidx.compose.foundation.text.KeyboardOptions\\n", "import androidx.compose.foundation.text.KeyboardOptions\\nimport kotlinx.coroutines.launch\\n")
+old = '''        LazyVerticalGrid(GridCells.Fixed(LP.cols), Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            items(shown, key = { it.pkg }) { AppCell(repo, it, true, onMenu) }
+        }'''
+new = '''        val sorted = remember(shown) { shown.sortedBy { it.label.lowercase() } }
+        val gridState = rememberLazyGridState()
+        val scope = rememberCoroutineScope()
+        Row(Modifier.weight(1f).fillMaxWidth()) {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(LP.cols),
+                state = gridState,
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                items(sorted, key = { it.pkg }) { AppCell(repo, it, true, onMenu) }
+            }
+            if (q.isBlank() && sorted.size > 12) {
+                Column(Modifier.width(20.dp).fillMaxHeight(), verticalArrangement = Arrangement.SpaceEvenly, horizontalAlignment = Alignment.CenterHorizontally) {
+                    ('A'..'Z').forEach { letter ->
+                        val target = sorted.indexOfFirst { it.label.trim().startsWith(letter, ignoreCase = true) }
+                        if (target >= 0) {
+                            Box(Modifier.weight(1f).fillMaxWidth().clickable { scope.launch { gridState.animateScrollToItem(target) } }, contentAlignment = Alignment.Center) {
+                                Mono(letter.toString(), Vx.Dim, 9)
+                            }
+                        }
+                    }
+                }
+            }
+        }'''
+if old in h: h=h.replace(old,new)
+home.write_text(h)
+
+# Dedicated Lock Screen Studio: configurable preview and lock-wallpaper action; never claim to replace Android's secure lock UI.

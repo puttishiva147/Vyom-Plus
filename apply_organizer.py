@@ -309,7 +309,7 @@ private fun LockScreenStudio(onClose: () -> Unit) {
         Spacer(Modifier.height(14.dp))
         Box(Modifier.fillMaxWidth().height(390.dp).clip(RoundedCornerShape(28.dp)).background(Color(0xFF25272A)), contentAlignment = Alignment.Center) {
             Column(Modifier.fillMaxSize().padding(top = if (position == 0) 28.dp else if (position == 2) 235.dp else 125.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                val clock = when (style) { 1 -> "10:09"; 2 -> "10 09"; 3 -> "10\n09"; else -> "10:09" }
+                val clock = when (style) { 1 -> "10:09"; 2 -> "10 09"; 3 -> "10 09"; else -> "10:09" }
                 Mono(clock, colors[color], if (style == 3) 40 else 48, if (style == 2) 5f else 1f)
                 Mono("SATURDAY  19 DEC", colors[color].copy(alpha = .8f), 10, 2f)
             }

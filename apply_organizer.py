@@ -412,3 +412,52 @@ if old_widgets not in h:
     raise SystemExit("WidgetsPage anchor not found; refusing unsafe patch")
 h = h.replace(old_widgets, new_widgets, 1)
 home.write_text(h)
+
+
+# Widget removal controls are visible only while the user explicitly edits widgets.
+home = p.parent / "HomeScreen.kt"
+h = home.read_text()
+old_page = """private fun WidgetsPage(widgets: WidgetController, onAdd: () -> Unit) {
+    val ids = LP.widgetIds.toList()
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Mono("WIDGETS", Vx.Dim, 11, 3f)
+            Spacer(Modifier.weight(1f))
+            VxButton("+ ADD", accent = true) { onAdd() }
+        }"""
+new_page = """private fun WidgetsPage(widgets: WidgetController, onAdd: () -> Unit) {
+    val ids = LP.widgetIds.toList()
+    var editWidgets by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Mono("WIDGETS", Vx.Dim, 11, 3f)
+            Spacer(Modifier.weight(1f))
+            VxButton(if (editWidgets) "DONE" else "EDIT", accent = editWidgets) { editWidgets = !editWidgets }
+            Spacer(Modifier.width(6.dp))
+            VxButton("+ ADD", accent = true) { onAdd() }
+        }"""
+if old_page in h:
+    h = h.replace(old_page, new_page, 1)
+else:
+    raise SystemExit("WidgetsPage header anchor not found")
+
+h = h.replace("ids.forEach { id -> HostedWidget(widgets, id) }",
+              "ids.forEach { id -> HostedWidget(widgets, id, editable = editWidgets) }")
+h = h.replace("private fun HostedWidget(widgets: WidgetController, id: Int) {",
+              "private fun HostedWidget(widgets: WidgetController, id: Int, editable: Boolean = false) {")
+old_remove = """        Box(
+            Modifier.align(Alignment.TopEnd).padding(6.dp).size(26.dp).clip(CircleShape).background(Color(0xAA000000))
+                .clickable { widgets.host.deleteAppWidgetId(id); LP.removeWidget(id) },
+            contentAlignment = Alignment.Center,
+        ) { Mono("x", Vx.Ivory, 12) }"""
+new_remove = """        if (editable) {
+            Box(
+                Modifier.align(Alignment.TopEnd).padding(6.dp).size(28.dp).clip(CircleShape).background(Color(0xAA000000))
+                    .clickable { widgets.host.deleteAppWidgetId(id); LP.removeWidget(id) },
+                contentAlignment = Alignment.Center,
+            ) { Mono("×", Vx.Ivory, 14) }
+        }"""
+if old_remove not in h:
+    raise SystemExit("HostedWidget remove control anchor not found")
+h = h.replace(old_remove, new_remove, 1)
+home.write_text(h)

@@ -116,3 +116,85 @@ if needle in h and "var pressed by remember(app.pkg)" not in h:
     h = h.replace('.combinedClickable(onClick = { if (!repo.launch(app.pkg)) toast(ctx, "Cannot open ${app.label}") }, onLongClick = { buzz(); onMenu(app) })', '.combinedClickable(onClick = { buzz(); pressed = true; if (!repo.launch(app.pkg)) toast(ctx, "Cannot open ${app.label}"); pressed = false }, onLongClick = { buzz(); onMenu(app) }).animateContentSize()')
     h = h.replace('            AppIcon(repo, app.pkg, (54 * LP.iconScale / 100f).dp)', '            Box(Modifier.graphicsLayer { scaleX = pressScale; scaleY = pressScale }) { AppIcon(repo, app.pkg, (54 * LP.iconScale / 100f).dp) }')
 home.write_text(h)
+
+# Dedicated drawer destinations, protected hidden-app view, and real Android app intents.
+home = p.parent / "HomeScreen.kt"
+h = home.read_text()
+h = h.replace("import android.appwidget.AppWidgetProviderInfo\\n", "import android.appwidget.AppWidgetProviderInfo\\nimport android.provider.CalendarContract\\nimport android.provider.AlarmClock\\n")
+h = h.replace("import androidx.compose.ui.platform.LocalContext\\n", "import androidx.compose.ui.platform.LocalContext\\nimport androidx.compose.material3.AlertDialog\\nimport androidx.compose.material3.Text\\nimport androidx.compose.material3.TextButton\\n")
+# Add dedicated destination state and back handling.
+h = h.replace('    var settings by remember { mutableStateOf(false) }', '    var settings by remember { mutableStateOf(false) }\\n    var hiddenScreen by remember { mutableStateOf(false) }\\n    var hiddenUnlocked by remember { mutableStateOf(false) }')
+h = h.replace('BackHandler(enabled = drawer || qs || settings || picker || menu != null)', 'BackHandler(enabled = drawer || qs || settings || picker || menu != null || hiddenScreen)')
+h = h.replace('            settings -> settings = false', '            hiddenScreen -> { hiddenScreen = false; hiddenUnlocked = false }\\n            settings -> settings = false')
+h = h.replace('            if (settings) SettingsScreen(vm.repo, apps, onClose = { settings = false })', '            if (settings) SettingsScreen(vm.repo, apps, onClose = { settings = false })\\n            if (hiddenScreen) HiddenAppsScreen(apps, unlocked = hiddenUnlocked, onUnlock = { hiddenUnlocked = true }, onClose = { hiddenScreen = false; hiddenUnlocked = false })')
+# Drawer adds explicit settings/privacy destination and native app shortcuts.
+h = h.replace('Drawer(vm.repo, apps, focusSearch, onClose = { drawer = false }, onMenu = { menu = it })', 'Drawer(vm.repo, apps, focusSearch, onClose = { drawer = false }, onMenu = { menu = it }, onSettings = { drawer = false; settings = true }, onHidden = { drawer = false; hiddenScreen = true; hiddenUnlocked = false })')
+h = h.replace('private fun Drawer(repo: AppRepo, apps: List<AppInfo>, focusSearch: Boolean, onClose: () -> Unit, onMenu: (AppInfo) -> Unit)', 'private fun Drawer(repo: AppRepo, apps: List<AppInfo>, focusSearch: Boolean, onClose: () -> Unit, onMenu: (AppInfo) -> Unit, onSettings: () -> Unit, onHidden: () -> Unit)')
+needle = '        LazyVerticalGrid(GridCells.Fixed(LP.cols), Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {'
+insert = '''        Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            com.shiva.vyomplus.ui.VxButton("VYOM+ SETTINGS", Modifier.weight(1f), accent = true) { onSettings() }
+            com.shiva.vyomplus.ui.VxButton("HIDDEN APPS", Modifier.weight(1f)) { onHidden() }
+        }
+        Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            com.shiva.vyomplus.ui.VxButton("BROWSER", Modifier.weight(1f)) { open(ctx, Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.google.com"))); onClose() }
+            com.shiva.vyomplus.ui.VxButton("CALENDAR", Modifier.weight(1f)) { open(ctx, Intent(Intent.ACTION_VIEW).setData(CalendarContract.CONTENT_URI)); onClose() }
+            com.shiva.vyomplus.ui.VxButton("CLOCK", Modifier.weight(1f)) { open(ctx, Intent(AlarmClock.ACTION_SHOW_ALARMS)); onClose() }
+        }
+'''
+h = h.replace(needle, insert + needle)
+# Protected hidden apps screen: Android biometric prompt, fail closed when biometric is unavailable.
+if "private fun HiddenAppsScreen(" not in h:
+    h += '''
+
+@Composable
+private fun HiddenAppsScreen(apps: List<AppInfo>, unlocked: Boolean, onUnlock: () -> Unit, onClose: () -> Unit) {
+    val ctx = LocalContext.current
+    val activity = ctx as? androidx.fragment.app.FragmentActivity
+    var error by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) {
+        if (activity == null) error = "Biometric unlock requires an Activity compatible with AndroidX Biometric."
+        else {
+            val executor = java.util.concurrent.Executors.newSingleThreadExecutor()
+            val prompt = androidx.biometric.BiometricPrompt(activity, executor, object : androidx.biometric.BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(result: androidx.biometric.BiometricPrompt.AuthenticationResult) { onUnlock() }
+                override fun onAuthenticationError(code: Int, message: CharSequence) { error = message.toString() }
+                override fun onAuthenticationFailed() { error = "Fingerprint not recognised. Try again." }
+            })
+            val info = androidx.biometric.BiometricManager.from(ctx).canAuthenticate(androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG or androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL)
+            if (info == androidx.biometric.BiometricManager.BIOMETRIC_SUCCESS) {
+                prompt.authenticate(androidx.biometric.BiometricPrompt.PromptInfo.Builder().setTitle("Unlock Hidden Apps").setSubtitle("Verify your identity to view hidden apps").setAllowedAuthenticators(androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG or androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL).build())
+            } else error = "Set up a screen lock or fingerprint in Android Settings first."
+        }
+    }
+    Column(Modifier.fillMaxSize().background(Vx.Graphite).statusBarsPadding().navigationBarsPadding().padding(18.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Mono("HIDDEN APPS", Vx.Ivory, 15, 2f)
+            Spacer(Modifier.weight(1f))
+            VxButton("CLOSE") { onClose() }
+        }
+        Spacer(Modifier.height(16.dp))
+        if (!unlocked) {
+            Mono("Protected area. Authenticate to reveal hidden apps.", Vx.Dim, 12)
+            if (error.isNotBlank()) Mono(error, Vx.Ivory, 11)
+            VxButton("TRY BIOMETRIC AGAIN", Modifier.fillMaxWidth()) { onClose() }
+        } else {
+            val hidden = LP.hidden.toList()
+            if (hidden.isEmpty()) Mono("No hidden apps.", Vx.Dim, 12)
+            hidden.forEach { pkg ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Mono(apps.firstOrNull { it.pkg == pkg }?.label ?: pkg, Vx.Ivory, 13, 0f, Modifier.weight(1f))
+                    VxButton("RESTORE") { LP.toggleHidden(pkg) }
+                }
+            }
+        }
+    }
+}
+'''
+home.write_text(h)
+# Biometric library and fragment activity host are needed for a native prompt.
+gradle = p.parent.parent.parent / "build.gradle.kts"
+appgradle = p.parent.parent / "build.gradle.kts"
+g = appgradle.read_text()
+if 'androidx.biometric:biometric' not in g:
+    g = g.replace('implementation("androidx.activity:activity-compose:1.9.1")', 'implementation("androidx.activity:activity-compose:1.9.1")\\n    implementation("androidx.biometric:biometric:1.2.0-alpha05")')
+appgradle.write_text(g)

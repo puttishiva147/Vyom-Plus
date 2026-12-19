@@ -198,3 +198,13 @@ g = appgradle.read_text()
 if 'androidx.biometric:biometric' not in g:
     g = g.replace('implementation("androidx.activity:activity-compose:1.9.1")', 'implementation("androidx.activity:activity-compose:1.9.1")\\n    implementation("androidx.biometric:biometric:1.2.0-alpha05")')
 appgradle.write_text(g)
+
+# Host AndroidX BiometricPrompt from a FragmentActivity-compatible launcher activity.
+activity = p.parent / "HomeActivity.kt"
+a = activity.read_text().replace("import androidx.activity.ComponentActivity", "import androidx.fragment.app.FragmentActivity").replace("class HomeActivity : ComponentActivity()", "class HomeActivity : FragmentActivity()")
+activity.write_text(a)
+appgradle = p.parent.parent / "build.gradle.kts"
+g = appgradle.read_text()
+if 'androidx.fragment:fragment-ktx' not in g:
+    g = g.replace('implementation("androidx.biometric:biometric:1.2.0-alpha05")', 'implementation("androidx.biometric:biometric:1.2.0-alpha05")\\n    implementation("androidx.fragment:fragment-ktx:1.8.2")')
+appgradle.write_text(g)

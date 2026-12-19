@@ -363,3 +363,45 @@ o = o.replace(
                 }""",
 )
 organizer.write_text(o)
+
+
+# Clean widget page: remove permanent helper copy and oversized duplicate CTA.
+home = p.parent / "HomeScreen.kt"
+h = home.read_text()
+old_widgets = """@Composable
+private fun WidgetsPage(widgets: WidgetController, onAdd: () -> Unit) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Mono("WIDGETS", Vx.Dim, 11, 3f)
+        LP.widgetIds.toList().forEach { id -> HostedWidget(widgets, id) }
+        VxButton("+ ADD WIDGET", Modifier.fillMaxWidth(), accent = true) { onAdd() }
+        Mono("Any widget from any installed app: weather, calendar, music, notes...", Vx.Dim, 11)
+    }
+}"""
+new_widgets = """@Composable
+private fun WidgetsPage(widgets: WidgetController, onAdd: () -> Unit) {
+    val ids = LP.widgetIds.toList()
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Mono("WIDGETS", Vx.Dim, 11, 3f)
+            Spacer(Modifier.weight(1f))
+            VxButton("+ ADD", accent = true) { onAdd() }
+        }
+        if (ids.isEmpty()) {
+            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Mono("NO WIDGETS YET", Vx.Ivory, 14, 2f)
+                    Mono("Add a widget to your home screen.", Vx.Dim, 11)
+                    VxButton("ADD WIDGET", accent = true) { onAdd() }
+                }
+            }
+        } else {
+            Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                ids.forEach { id -> HostedWidget(widgets, id) }
+            }
+        }
+    }
+}"""
+if old_widgets not in h:
+    raise SystemExit("WidgetsPage anchor not found; refusing unsafe patch")
+h = h.replace(old_widgets, new_widgets, 1)
+home.write_text(h)

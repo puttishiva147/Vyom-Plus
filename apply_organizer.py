@@ -461,3 +461,54 @@ if old_remove not in h:
     raise SystemExit("HostedWidget remove control anchor not found")
 h = h.replace(old_remove, new_remove, 1)
 home.write_text(h)
+
+
+# Home-screen edit mode and persistent app-icon drag/reorder.
+home = p.parent / "HomeScreen.kt"
+h = home.read_text()
+h = h.replace("import androidx.compose.foundation.gestures.detectTapGestures\n", "import androidx.compose.foundation.gestures.detectTapGestures\nimport androidx.compose.foundation.gestures.detectDragGestures\n")
+h = h.replace("    var folderManager by remember { mutableStateOf(false) }", "    var editHome by remember { mutableStateOf(false) }\n    var folderManager by remember { mutableStateOf(false) }")
+h = h.replace("            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {", """            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+                if (editHome) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Mono("EDIT HOME · DRAG TO REORDER", Vx.Ivory, 10, 1f, Modifier.weight(1f))
+                        VxButton("DONE") { editHome = false }
+                    }
+                }""")
+h = h.replace("onLongPress = { buzz(); settings = true },", "onLongPress = { buzz(); editHome = true },")
+h = h.replace("AppGridPage(vm.repo, slice, onMenu = { menu = it }, modifier = Modifier.weight(1f))", "AppGridPage(vm.repo, slice, onMenu = { menu = it }, modifier = Modifier.weight(1f), editMode = editHome)")
+h = h.replace("private fun AppGridPage(repo: AppRepo, items: List<AppInfo>, onMenu: (AppInfo) -> Unit, modifier: Modifier = Modifier) {", "private fun AppGridPage(repo: AppRepo, items: List<AppInfo>, onMenu: (AppInfo) -> Unit, modifier: Modifier = Modifier, editMode: Boolean = false) {")
+h = h.replace("items.getOrNull(r * LP.cols + c)?.let { AppCell(repo, it, true, onMenu) }", """items.getOrNull(r * LP.cols + c)?.let { app ->
+                                var dragOffset by remember(app.pkg) { mutableStateOf(Offset.Zero) }
+                                Box(Modifier.offset { androidx.compose.ui.unit.IntOffset(dragOffset.x.toInt(), dragOffset.y.toInt()) }
+                                    .pointerInput(editMode, app.pkg, items) {
+                                        if (editMode) detectDragGestures(
+                                            onDragEnd = { dragOffset = Offset.Zero },
+                                            onDragCancel = { dragOffset = Offset.Zero },
+                                            onDrag = { change, amount ->
+                                                change.consume()
+                                                dragOffset += amount
+                                                val cellW = size.width.toFloat()
+                                                val cellH = size.height.toFloat()
+                                                if (kotlin.math.abs(dragOffset.x) > cellW * .45f || kotlin.math.abs(dragOffset.y) > cellH * .45f) {
+                                                    val dx = (dragOffset.x / cellW).toInt()
+                                                    val dy = (dragOffset.y / cellH).toInt()
+                                                    val from = items.indexOfFirst { it.pkg == app.pkg }
+                                                    val to = (from + dy * LP.cols + dx).coerceIn(0, items.lastIndex)
+                                                    val fullFrom = LP.pins.indexOf(app.pkg)
+                                                    val targetPkg = items.getOrNull(to)?.pkg
+                                                    if (fullFrom >= 0 && targetPkg != null) {
+                                                        val fullTo = LP.pins.indexOf(targetPkg)
+                                                        if (fullTo >= 0 && fullFrom != fullTo) {
+                                                            val tmp = LP.pins[fullFrom]; LP.pins[fullFrom] = LP.pins[fullTo]; LP.pins[fullTo] = tmp; LP.saveLists()
+                                                        }
+                                                    }
+                                                    dragOffset = Offset.Zero
+                                                }
+                                            }
+                                        )
+                                    }) {
+                                    AppCell(repo, app, true, onMenu)
+                                }
+                            }""")
+home.write_text(h)

@@ -697,3 +697,223 @@ replacement = '''            Section("APP DRAWER") {
 if needle in s:
     s = s.replace(needle, replacement, 1)
 panels.write_text(s)
+
+
+# VYOM+ customisation expansion (v0.3.0): persistent drawer, dock, labels,
+# folder presentation, per-branch settings, and portable full-profile backup.
+from pathlib import Path as _P
+lp = p.parent / "LP.kt"
+ls = lp.read_text()
+def add_once(src, old, new, label):
+    n = src.count(old)
+    if n != 1:
+        raise SystemExit(f"{label}: expected one anchor, found {n}")
+    return src.replace(old, new, 1)
+ls = add_once(ls,
+    '    var swipeDown by mutableIntStateOf(0); private set      // 0 notifications, 1 quick panel, 2 search\n',
+    '''    var swipeDown by mutableIntStateOf(0); private set      // 0 notifications, 1 quick panel, 2 search
+    var drawerCols by mutableIntStateOf(4); private set
+    var drawerSort by mutableIntStateOf(0); private set
+    var dockSlots by mutableIntStateOf(4); private set
+    var labelScale by mutableIntStateOf(100); private set
+    var folderStyle by mutableIntStateOf(0); private set
+    var transitionStyle by mutableIntStateOf(0); private set
+''', "LP declarations")
+ls = add_once(ls,
+    '        wallpaper = sp.getInt("wallpaper", 0); swipeDown = sp.getInt("swipeDown", 0)\n',
+    '''        wallpaper = sp.getInt("wallpaper", 0); swipeDown = sp.getInt("swipeDown", 0)
+        drawerCols = sp.getInt("drawerCols", 4).coerceIn(3, 6)
+        drawerSort = sp.getInt("drawerSort", 0).coerceIn(0, 2)
+        dockSlots = sp.getInt("dockSlots", 4).coerceIn(3, 6)
+        labelScale = sp.getInt("labelScale", 100).coerceIn(80, 130)
+        folderStyle = sp.getInt("folderStyle", 0).coerceIn(0, 2)
+        transitionStyle = sp.getInt("transitionStyle", 0).coerceIn(0, 2)
+''', "LP load")
+ls = add_once(ls,
+    '            "swipeDown" -> swipeDown = v\n',
+    '''            "swipeDown" -> swipeDown = v
+            "drawerCols" -> drawerCols = v.coerceIn(3, 6)
+            "drawerSort" -> drawerSort = v.coerceIn(0, 2)
+            "dockSlots" -> dockSlots = v.coerceIn(3, 6)
+            "labelScale" -> labelScale = v.coerceIn(80, 130)
+            "folderStyle" -> folderStyle = v.coerceIn(0, 2)
+            "transitionStyle" -> transitionStyle = v.coerceIn(0, 2)
+''', "LP setters")
+ls = add_once(ls, '        pins.addAll(strings("pins")); dock.addAll(strings("dock")); hidden.addAll(strings("hidden"))\n',
+    '        pins.clear(); dock.clear(); hidden.clear(); widgetIds.clear()\n        pins.addAll(strings("pins")); dock.addAll(strings("dock")); hidden.addAll(strings("hidden"))\n', "LP list restore")
+ls = add_once(ls, '        if (dock.size >= 4) return false', '        if (dock.size >= (dockSlots - 1).coerceAtLeast(2)) return false', "dock limit")
+lp.write_text(ls)
+
+org = p.parent / "Organizer.kt"
+osrc = org.read_text()
+osrc = add_once(osrc, '            .putInt(k("wallpaper"), LP.wallpaper)\n',
+'''            .putInt(k("wallpaper"), LP.wallpaper)
+            .putInt(k("drawerCols"), LP.drawerCols).putInt(k("drawerSort"), LP.drawerSort)
+            .putInt(k("dockSlots"), LP.dockSlots).putInt(k("labelScale"), LP.labelScale)
+            .putInt(k("folderStyle"), LP.folderStyle).putInt(k("transitionStyle"), LP.transitionStyle)
+            .putInt(k("swipeDown"), LP.swipeDown)
+''', "branch save settings")
+osrc = add_once(osrc, '            .putBoolean(k("labels"), LP.labels).putBoolean(k("h24"), LP.h24).apply()',
+'''            .putBoolean(k("labels"), LP.labels).putBoolean(k("h24"), LP.h24)
+            .putBoolean(k("doubleTapLock"), LP.doubleTapLock).putBoolean(k("haptics"), LP.haptics)
+            .putBoolean(k("anim"), LP.anim).apply()''', "branch save toggles")
+osrc = add_once(osrc, '        LP.putInt("wallpaper", p.getInt(k("wallpaper"), LP.wallpaper))\n',
+'''        LP.putInt("wallpaper", p.getInt(k("wallpaper"), LP.wallpaper))
+        LP.putInt("drawerCols", p.getInt(k("drawerCols"), LP.drawerCols))
+        LP.putInt("drawerSort", p.getInt(k("drawerSort"), LP.drawerSort))
+        LP.putInt("dockSlots", p.getInt(k("dockSlots"), LP.dockSlots))
+        LP.putInt("labelScale", p.getInt(k("labelScale"), LP.labelScale))
+        LP.putInt("folderStyle", p.getInt(k("folderStyle"), LP.folderStyle))
+        LP.putInt("transitionStyle", p.getInt(k("transitionStyle"), LP.transitionStyle))
+        LP.putInt("swipeDown", p.getInt(k("swipeDown"), LP.swipeDown))
+''', "branch load settings")
+osrc = add_once(osrc, '        LP.putBool("h24", p.getBoolean(k("h24"), LP.h24))\n',
+'''        LP.putBool("h24", p.getBoolean(k("h24"), LP.h24))
+        LP.putBool("doubleTapLock", p.getBoolean(k("doubleTapLock"), LP.doubleTapLock))
+        LP.putBool("haptics", p.getBoolean(k("haptics"), LP.haptics))
+        LP.putBool("anim", p.getBoolean(k("anim"), LP.anim))
+''', "branch load toggles")
+# Folder card presentation density.
+osrc = add_once(osrc, 'Modifier.width(82.dp).clip(RoundedCornerShape(14.dp)).background(Vx.Panel)',
+    'Modifier.width(when (LP.folderStyle) { 1 -> 176.dp; 2 -> 108.dp; else -> 82.dp }).clip(RoundedCornerShape(if (LP.folderStyle == 2) 22.dp else 14.dp)).background(Vx.Panel)', "folder width")
+org.write_text(osrc)
+
+pan = p.parent / "Panels.kt"
+ps = pan.read_text()
+ps = add_once(ps, 'import android.provider.Settings\n',
+'''import android.provider.Settings
+import android.net.Uri
+import org.json.JSONObject
+import org.json.JSONArray
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+''', "backup imports")
+backup = '''
+private fun makeLauncherBackup(ctx: Context): String {
+    val root = JSONObject().put("format", "vyomplus-backup-v1")
+    val names = listOf("vyomplus_launcher", "vyomplus_branches", "vyom_preferences", "vyomplus_folders_0", "vyomplus_folders_1", "vyomplus_folders_2")
+    names.forEach { name ->
+        val values = JSONObject()
+        ctx.getSharedPreferences(name, Context.MODE_PRIVATE).all.forEach { (key, value) ->
+            when (value) {
+                is String -> values.put(key, JSONObject().put("type", "string").put("value", value))
+                is Int -> values.put(key, JSONObject().put("type", "int").put("value", value))
+                is Long -> values.put(key, JSONObject().put("type", "long").put("value", value))
+                is Float -> values.put(key, JSONObject().put("type", "float").put("value", value.toDouble()))
+                is Boolean -> values.put(key, JSONObject().put("type", "boolean").put("value", value))
+                is Set<*> -> values.put(key, JSONObject().put("type", "strings").put("value", JSONArray(value.filterIsInstance<String>())))
+            }
+        }
+        root.put(name, values)
+    }
+    return root.toString(2)
+}
+
+private fun restoreLauncherBackup(ctx: Context, raw: String): Boolean = try {
+    val root = JSONObject(raw)
+    require(root.optString("format") == "vyomplus-backup-v1")
+    listOf("vyomplus_launcher", "vyomplus_branches", "vyom_preferences", "vyomplus_folders_0", "vyomplus_folders_1", "vyomplus_folders_2").forEach { name ->
+        val values = root.optJSONObject(name) ?: return@forEach
+        val edit = ctx.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear()
+        values.keys().forEach keyLoop@{ key ->
+            val item = values.optJSONObject(key) ?: return@keyLoop
+            when (item.optString("type")) {
+                "string" -> edit.putString(key, item.optString("value"))
+                "int" -> edit.putInt(key, item.optInt("value"))
+                "long" -> edit.putLong(key, item.optLong("value"))
+                "float" -> edit.putFloat(key, item.optDouble("value").toFloat())
+                "boolean" -> edit.putBoolean(key, item.optBoolean("value"))
+                "strings" -> { val a = item.optJSONArray("value") ?: JSONArray(); edit.putStringSet(key, (0 until a.length()).map { a.optString(it) }.toSet()) }
+            }
+        }
+        edit.apply()
+    }
+    LP.init(ctx)
+    BranchProfiles.initialize(ctx)
+    true
+} catch (_: Exception) { false }
+
+'''
+ps = add_once(ps, '@Composable\nfun SettingsScreen(repo: AppRepo, apps: List<AppInfo>, onClose: () -> Unit) {',
+backup + '''@Composable
+fun SettingsScreen(repo: AppRepo, apps: List<AppInfo>, onClose: () -> Unit) {''', "backup functions")
+ps = add_once(ps, '    val ctx = LocalContext.current\n    val resumed = HomeSignal.resume',
+'''    val ctx = LocalContext.current
+    var backupMessage by remember { mutableStateOf("") }
+    val exportBackup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri: Uri? ->
+        if (uri != null) try { ctx.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(makeLauncherBackup(ctx)) }; backupMessage = "Backup saved successfully." } catch (_: Exception) { backupMessage = "Could not save backup." }
+    }
+    val importBackup = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        if (uri != null) try { val raw = ctx.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: ""; backupMessage = if (restoreLauncherBackup(ctx, raw)) "Backup restored. Reopen VYOM+ to refresh every screen." else "Invalid or unsupported backup file." } catch (_: Exception) { backupMessage = "Could not read backup file." }
+    }
+    val resumed = HomeSignal.resume''', "backup launchers")
+ps = add_once(ps, '                Toggle("App names", LP.labels) { LP.putBool("labels", it) }',
+'''                Toggle("App names", LP.labels) { LP.putBool("labels", it) }
+                SliderRow("LABEL SIZE ${LP.labelScale}%", LP.labelScale.toFloat(), 80f..130f) { LP.putInt("labelScale", it.toInt()) }''', "label size setting")
+ps = add_once(ps, '''            Section("APP DRAWER") {
+                Mono("Apps are displayed alphabetically. Use the right-side letter rail to jump through the list.", Vx.Dim, 11)''',
+'''            Section("APP DRAWER") {
+                Mono("COLUMNS", Vx.Dim, 10, 2f)
+                Chips(listOf("3", "4", "5", "6"), LP.drawerCols - 3) { LP.putInt("drawerCols", it + 3) }
+                Mono("SORT ORDER", Vx.Dim, 10, 2f)
+                Chips(listOf("A–Z", "Z–A", "PACKAGE"), LP.drawerSort) { LP.putInt("drawerSort", it) }
+                Mono("Search apps instantly. The letter rail is available in A–Z mode.", Vx.Dim, 11)''', "drawer settings")
+ps = add_once(ps, '            Section("FOLDERS") {\n                VxButton("CREATE / MANAGE FOLDERS", Modifier.fillMaxWidth()) {',
+'''            Section("FOLDERS") {
+                Mono("FOLDER PRESENTATION", Vx.Dim, 10, 2f)
+                Chips(listOf("COMPACT", "LIST", "GRID"), LP.folderStyle) { LP.putInt("folderStyle", it) }
+                VxButton("CREATE / MANAGE FOLDERS", Modifier.fillMaxWidth()) {''', "folder setting")
+ps = add_once(ps, '            Section("TRANSITIONS") {\n                Toggle("Launcher animations", LP.anim) { LP.putBool("anim", it) }',
+'''            Section("DOCK") {
+                Mono("APP SLOTS · ${LP.dockSlots - 1}", Vx.Dim, 10, 2f)
+                Chips(listOf("3", "4", "5", "6"), LP.dockSlots - 1 - 2) { LP.putInt("dockSlots", it + 3) }
+                Mono("Drawer button remains centred. Add or remove dock apps from an app's long-press menu.", Vx.Dim, 11)
+            }
+            Section("TRANSITIONS") {
+                Mono("PAGE TRANSITION", Vx.Dim, 10, 2f)
+                Chips(listOf("SLIDE", "FADE", "INSTANT"), LP.transitionStyle) { LP.putInt("transitionStyle", it) }
+                Toggle("Launcher animations", LP.anim) { LP.putBool("anim", it) }''', "dock and transition settings")
+ps = add_once(ps, '''            Section("BACKUP & RESTORE") {
+                Mono("Launcher preferences are stored locally on this device. Android app-data backup depends on the device backup settings.", Vx.Dim, 11)
+                VxButton("OPEN ANDROID BACKUP SETTINGS", Modifier.fillMaxWidth()) { open(ctx, Intent(Settings.ACTION_PRIVACY_SETTINGS)) }
+            }''',
+'''            Section("BACKUP & RESTORE") {
+                Mono("Export or restore home layout, dock, hidden apps, folders, branch profiles and launcher preferences as a local JSON file.", Vx.Dim, 11)
+                VxButton("EXPORT FULL VYOM+ BACKUP", Modifier.fillMaxWidth(), accent = true) { exportBackup.launch("vyomplus-backup.json") }
+                VxButton("RESTORE FROM BACKUP", Modifier.fillMaxWidth()) { importBackup.launch("application/json") }
+                if (backupMessage.isNotBlank()) Mono(backupMessage, Vx.Ivory, 11)
+                VxButton("OPEN ANDROID BACKUP SETTINGS", Modifier.fillMaxWidth()) { open(ctx, Intent(Settings.ACTION_PRIVACY_SETTINGS)) }
+            }''', "backup UI")
+pan.write_text(ps)
+
+home = p.parent / "HomeScreen.kt"
+hs = home.read_text()
+hs = add_once(hs, '    val items = LP.dock.mapNotNull { p -> apps.firstOrNull { it.pkg == p } }',
+    '    val items = LP.dock.mapNotNull { p -> apps.firstOrNull { it.pkg == p } }.take(LP.dockSlots - 1)', "dock visible slots")
+hs = add_once(hs, '        val left = items.take(2)\n        val right = items.drop(2)',
+'''        val leftCount = (LP.dockSlots - 1) / 2
+        val rightCount = LP.dockSlots - 1 - leftCount
+        val left = items.take(leftCount)
+        val right = items.drop(leftCount)''', "dock distribution")
+hs = add_once(hs, '        repeat(2 - left.size) { Spacer(Modifier.weight(1f)) }',
+    '        repeat((leftCount - left.size).coerceAtLeast(0)) { Spacer(Modifier.weight(1f)) }', "dock left spacers")
+hs = add_once(hs, '        repeat(2 - right.size) { Spacer(Modifier.weight(1f)) }',
+    '        repeat((rightCount - right.size).coerceAtLeast(0)) { Spacer(Modifier.weight(1f)) }', "dock right spacers")
+hs = add_once(hs, '        val sorted = remember(shown) { shown.sortedBy { it.label.lowercase() } }',
+'''        val sorted = remember(shown, LP.drawerSort) {
+            when (LP.drawerSort) {
+                1 -> shown.sortedByDescending { it.label.lowercase() }
+                2 -> shown.sortedBy { it.pkg.lowercase() }
+                else -> shown.sortedBy { it.label.lowercase() }
+            }
+        }''', "drawer sort")
+hs = add_once(hs, 'columns = GridCells.Fixed(LP.cols),', 'columns = GridCells.Fixed(LP.drawerCols),', "drawer columns")
+hs = add_once(hs, 'if (q.isBlank() && sorted.size > 12) {', 'if (q.isBlank() && sorted.size > 12 && LP.drawerSort == 0) {', "drawer alphabet rail")
+hs = add_once(hs, 'Mono(app.label, Vx.Ivory, 10, 0f, Modifier.padding(horizontal = 2.dp).widthIn(max = 78.dp), maxLines = 1)',
+    'Mono(app.label, Vx.Ivory, (10f * LP.labelScale / 100f).toInt().coerceAtLeast(8), 0f, Modifier.padding(horizontal = 2.dp).widthIn(max = 78.dp), maxLines = 1)', "label scale")
+hs = hs.replace('toast(ctx, "Dock is full (4 apps)")', 'toast(ctx, "Dock is full (${LP.dockSlots - 1} apps)")')
+home.write_text(hs)
+
+appgradle = p.parents[7] / "build.gradle.kts"
+gs = appgradle.read_text().replace('versionCode = 2', 'versionCode = 3').replace('versionName = "0.2.0"', 'versionName = "0.3.0"')
+appgradle.write_text(gs)

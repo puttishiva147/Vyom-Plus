@@ -981,3 +981,96 @@ if 'putString(k("customWallpaperUri")' not in os:
     os = os.replace('        LP.putInt("wallpaper", p.getInt(k("wallpaper"), LP.wallpaper))\n',
                     '        LP.putInt("wallpaper", p.getInt(k("wallpaper"), LP.wallpaper))\n        LP.putString("customWallpaperUri", p.getString(k("customWallpaperUri"), LP.customWallpaperUri) ?: "")\n')
     org.write_text(os)
+
+
+# VYOM+ v0.3.2: per-branch custom app icons and functional page transition styles.
+from pathlib import Path as _Path
+repo = p.parent / "AppRepo.kt"
+rs = repo.read_text()
+if 'vyomplus_icons_' not in rs:
+    rs = rs.replace('import android.graphics.Canvas\n', 'import android.graphics.Canvas\nimport android.graphics.BitmapFactory\nimport android.net.Uri\n')
+    rs = rs.replace('''    fun iconFor(pkg: String): ImageBitmap? {
+        icons.get(pkg)?.let { return it }
+        val d = try { pm.getApplicationIcon(pkg) } catch (e: Exception) { return null }''',
+    '''    fun iconFor(pkg: String): ImageBitmap? {
+        icons.get(pkg)?.let { return it }
+        val customUri = ctx.getSharedPreferences("vyomplus_icons_\u0024{BranchProfiles.selected(ctx)}", Context.MODE_PRIVATE).getString("icon_\u0024pkg", null)
+        if (!customUri.isNullOrBlank()) {
+            try {
+                val custom = ctx.contentResolver.openInputStream(Uri.parse(customUri))?.use { BitmapFactory.decodeStream(it) }
+                if (custom != null) {
+                    val image = custom.asImageBitmap()
+                    icons.put(pkg, image)
+                    return image
+                }
+            } catch (_: Exception) { }
+        }
+        val d = try { pm.getApplicationIcon(pkg) } catch (e: Exception) { return null }''')
+    repo.write_text(rs)
+
+home = p.parent / "HomeScreen.kt"
+hs = home.read_text()
+# Use the selected transition style in the actual pager content.
+if "graphicsLayer" not in hs:
+    hs = hs.replace("import androidx.compose.ui.draw.clip\n", "import androidx.compose.ui.draw.clip\nimport androidx.compose.ui.graphics.graphicsLayer\n")
+hs = hs.replace('''                    HorizontalPager(pager, Modifier.fillMaxSize()) { page ->
+                        if (page == 0) {''',
+'''                    HorizontalPager(pager, Modifier.fillMaxSize()) { page ->
+                        val pageModifier = if (LP.transitionStyle == 1) Modifier.graphicsLayer {
+                            val offset = (pager.currentPage - page) + pager.currentPageOffsetFraction
+                            alpha = (1f - kotlin.math.abs(offset)).coerceIn(0.18f, 1f)
+                        } else Modifier
+                        Box(pageModifier.fillMaxSize()) {
+                        if (page == 0) {''')
+hs = hs.replace('''                            }
+                        }
+                    }
+                }
+                PageDots''',
+'''                            }
+                        }
+                        }
+                    }
+                }
+                PageDots''', 1)
+# Add individual icon picker to the app long-press menu.
+hs = hs.replace('''            menu?.let { app -> AppMenu(app, onClose = { menu = null }, onOrganize = { menu = null; openFolderId = null; folderManager = true }) }''',
+'''            menu?.let { app -> AppMenu(vm.repo, app, onClose = { menu = null }, onOrganize = { menu = null; openFolderId = null; folderManager = true }) }''')
+hs = hs.replace('''private fun AppMenu(app: AppInfo, onClose: () -> Unit, onOrganize: () -> Unit) {
+    val ctx = LocalContext.current''',
+'''private fun AppMenu(repo: AppRepo, app: AppInfo, onClose: () -> Unit, onOrganize: () -> Unit) {
+    val ctx = LocalContext.current
+    val iconPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) try {
+            ctx.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            ctx.getSharedPreferences("vyomplus_icons_\u0024{BranchProfiles.selected(ctx)}", android.content.Context.MODE_PRIVATE).edit().putString("icon_\u0024{app.pkg}", uri.toString()).apply()
+            repo.evict(app.pkg)
+            onClose()
+        } catch (_: Exception) { toast(ctx, "Unable to save this icon.") }
+    }''')
+hs = hs.replace('''            VxButton("ADD TO FOLDER / GROUP", Modifier.fillMaxWidth()) { onOrganize() }''',
+'''            VxButton("SET CUSTOM ICON", Modifier.fillMaxWidth()) { iconPicker.launch(arrayOf("image/*")) }
+            VxButton("RESET CUSTOM ICON", Modifier.fillMaxWidth()) {
+                ctx.getSharedPreferences("vyomplus_icons_\u0024{BranchProfiles.selected(ctx)}", android.content.Context.MODE_PRIVATE).edit().remove("icon_\u0024{app.pkg}").apply()
+                repo.evict(app.pkg); onClose()
+            }
+            VxButton("ADD TO FOLDER / GROUP", Modifier.fillMaxWidth()) { onOrganize() }''')
+home.write_text(hs)
+
+# Backup includes per-branch icon overrides.
+panels = p.parent / "Panels.kt"
+ps = panels.read_text()
+ps = ps.replace('"vyomplus_folders_0", "vyomplus_folders_1", "vyomplus_folders_2")',
+                '"vyomplus_folders_0", "vyomplus_folders_1", "vyomplus_folders_2", "vyomplus_icons_0", "vyomplus_icons_1", "vyomplus_icons_2")')
+# Explicitly expose custom icon and wallpaper actions, and accurately label the transition effect.
+ps = ps.replace('''                Mono("System page transitions follow the launcher animation preference.", Vx.Dim, 11)''',
+'''                Mono("SLIDE uses the standard pager motion. FADE blends adjacent pages. INSTANT disables animated page jumps when returning to the home page.", Vx.Dim, 11)''')
+panels.write_text(ps)
+
+# Make INSTANT selection affect programmatic navigation to the primary page.
+hs = home.read_text()
+hs = hs.replace('''        if (pager.currentPage != 1) pager.animateScrollToPage(1)''',
+'''        if (pager.currentPage != 1) {
+            if (LP.transitionStyle == 2) pager.scrollToPage(1) else pager.animateScrollToPage(1)
+        }''')
+home.write_text(hs)

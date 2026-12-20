@@ -917,3 +917,67 @@ home.write_text(hs)
 appgradle = p.parents[7] / "build.gradle.kts"
 gs = appgradle.read_text().replace('versionCode = 2', 'versionCode = 3').replace('versionName = "0.2.0"', 'versionName = "0.3.0"')
 appgradle.write_text(gs)
+
+
+# VYOM+ v0.3.1: custom image wallpaper with persisted URI permission.
+from pathlib import Path as _Path
+lp = p.parent / "LP.kt"
+ls = lp.read_text()
+if "var customWallpaperUri" not in ls:
+    ls = ls.replace('    var wallpaper by mutableIntStateOf(0); private set      // 0 dots, 1 solid, 2 system\n',
+                    '    var wallpaper by mutableIntStateOf(0); private set      // 0 dots, 1 solid, 2 system, 3 custom image\n    var customWallpaperUri by mutableStateOf("") ; private set\n')
+    ls = ls.replace('        wallpaper = sp.getInt("wallpaper", 0); swipeDown = sp.getInt("swipeDown", 0)\n',
+                    '        wallpaper = sp.getInt("wallpaper", 0); customWallpaperUri = sp.getString("customWallpaperUri", "") ?: ""; swipeDown = sp.getInt("swipeDown", 0)\n')
+    ls = ls.replace('    fun putBool(key: String, v: Boolean) {',
+                    '    fun putString(key: String, v: String) { if (key == "customWallpaperUri") customWallpaperUri = v; sp.edit().putString(key, v).apply() }\n\n    fun putBool(key: String, v: Boolean) {')
+    lp.write_text(ls)
+
+home = p.parent / "HomeScreen.kt"
+hs = home.read_text()
+if "customWallpaperUri" not in hs:
+    hs = hs.replace("import android.graphics.BitmapFactory\n", "import android.graphics.BitmapFactory\n")
+    hs = hs.replace("import androidx.compose.ui.graphics.Color\n", "import androidx.compose.ui.graphics.Color\nimport androidx.compose.ui.graphics.asImageBitmap\n")
+    hs = hs.replace("import androidx.compose.foundation.pager.HorizontalPager\n", "import androidx.compose.foundation.pager.HorizontalPager\nimport androidx.compose.ui.layout.ContentScale\n")
+    hs = hs.replace('''        else -> Box(Modifier.fillMaxSize().background(Color(0x55000000)))   // system wallpaper shows through, with a legibility scrim
+    }
+}''', '''        2 -> Box(Modifier.fillMaxSize().background(Color(0x55000000)))   // system wallpaper shows through, with a legibility scrim
+        else -> {
+            val uri = LP.customWallpaperUri
+            val bitmap = remember(uri) {
+                if (uri.isBlank()) null else try {
+                    android.graphics.BitmapFactory.decodeStream(LocalContext.current.contentResolver.openInputStream(android.net.Uri.parse(uri)))
+                } catch (_: Exception) { null }
+            }
+            if (bitmap != null) Image(bitmap.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            else Box(Modifier.fillMaxSize().background(Vx.Graphite))
+        }
+    }
+}''')
+    # Add custom wallpaper document picker in SettingsScreen and persist read permission.
+    hs = hs.replace('''    val resumed = HomeSignal.resume
+    val a11yOn by VyomPlusA11y.enabled.collectAsState()''', '''    val wallpaperPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) try {
+            ctx.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            LP.putString("customWallpaperUri", uri.toString())
+            LP.putInt("wallpaper", 3)
+        } catch (_: Exception) { toast(ctx, "Could not use that wallpaper image.") }
+    }
+    val resumed = HomeSignal.resume
+    val a11yOn by VyomPlusA11y.enabled.collectAsState()''')
+    hs = hs.replace('''                Chips(listOf("DOTS", "SOLID", "SYSTEM"), LP.wallpaper) { LP.putInt("wallpaper", it) }
+                Mono("SYSTEM shows your phone's own wallpaper. Change it from your phone's wallpaper settings.", Vx.Dim, 11)''',
+    '''                Chips(listOf("DOTS", "SOLID", "SYSTEM", "CUSTOM"), LP.wallpaper.coerceIn(0, 3)) { LP.putInt("wallpaper", it) }
+                if (LP.wallpaper == 3 && LP.customWallpaperUri.isNotBlank()) Mono("Custom wallpaper selected.", Vx.Dim, 11)
+                VxButton("CHOOSE WALLPAPER IMAGE", Modifier.fillMaxWidth()) { wallpaperPicker.launch(arrayOf("image/*")) }
+                Mono("Choose a photo from your device. The selected image URI is retained across restarts.", Vx.Dim, 11)''')
+    home.write_text(hs)
+
+# Persist wallpaper choice in each independent branch profile.
+org = p.parent / "Organizer.kt"
+os = org.read_text()
+if 'putString(k("customWallpaperUri")' not in os:
+    os = os.replace('            .putInt(k("wallpaper"), LP.wallpaper)\n',
+                    '            .putInt(k("wallpaper"), LP.wallpaper).putString(k("customWallpaperUri"), LP.customWallpaperUri)\n')
+    os = os.replace('        LP.putInt("wallpaper", p.getInt(k("wallpaper"), LP.wallpaper))\n',
+                    '        LP.putInt("wallpaper", p.getInt(k("wallpaper"), LP.wallpaper))\n        LP.putString("customWallpaperUri", p.getString(k("customWallpaperUri"), LP.customWallpaperUri) ?: "")\n')
+    org.write_text(os)

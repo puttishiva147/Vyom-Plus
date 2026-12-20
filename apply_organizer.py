@@ -1074,3 +1074,21 @@ hs = hs.replace('''        if (pager.currentPage != 1) pager.animateScrollToPage
             if (LP.transitionStyle == 2) pager.scrollToPage(1) else pager.animateScrollToPage(1)
         }''')
 home.write_text(hs)
+
+
+# Correct Compose context access for the custom wallpaper decoder.
+home = p.parent / "HomeScreen.kt"
+hs = home.read_text()
+hs = hs.replace('''            val uri = LP.customWallpaperUri
+            val bitmap = remember(uri) {
+                if (uri.isBlank()) null else try {
+                    android.graphics.BitmapFactory.decodeStream(LocalContext.current.contentResolver.openInputStream(android.net.Uri.parse(uri)))
+                } catch (_: Exception) { null }
+            }''', '''            val context = LocalContext.current
+            val uri = LP.customWallpaperUri
+            val bitmap = remember(uri) {
+                if (uri.isBlank()) null else try {
+                    context.contentResolver.openInputStream(android.net.Uri.parse(uri))?.use { android.graphics.BitmapFactory.decodeStream(it) }
+                } catch (_: Exception) { null }
+            }''')
+home.write_text(hs)

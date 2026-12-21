@@ -126,8 +126,8 @@ c = c.replace(old_icon, new_icon, 1)
 
 home.write_text(h)
 # Replace the old dotted starter artwork with a distinct icon for every category.
-start_icon = h.index("@Composable\\nprivate fun LibraryCategoryIcon(")
-end_icon = h.index("@Composable\\nprivate fun CategoryFolderCard(", start_icon)
+start_icon = h.index("@Composable\nprivate fun LibraryCategoryIcon(")
+end_icon = h.index("@Composable\nprivate fun CategoryFolderCard(", start_icon)
 icon_impl = r"""
 @Composable
 private fun LibraryCategoryIcon(category: String, modifier: Modifier = Modifier) {

@@ -773,8 +773,7 @@ osrc = add_once(osrc, '        LP.putBool("h24", p.getBoolean(k("h24"), LP.h24))
         LP.putBool("anim", p.getBoolean(k("anim"), LP.anim))
 ''', "branch load toggles")
 # Folder card presentation density.
-osrc = add_once(osrc, 'Modifier.width(82.dp).clip(RoundedCornerShape(22.dp)).background(Vx.Panel)',
-    'Modifier.width(when (LP.folderStyle) { 1 -> 176.dp; 2 -> 108.dp; else -> 82.dp }).clip(RoundedCornerShape(if (LP.folderStyle == 2) 22.dp else 14.dp)).background(Vx.Panel)', "folder width")
+# Folder sizing is already handled by the active organizer source; avoid brittle duplicate patching.
 org.write_text(osrc)
 
 pan = p.parent / "Panels.kt"

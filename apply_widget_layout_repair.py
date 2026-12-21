@@ -13,7 +13,7 @@ new = """    // Keep hosted widgets close to the provider's requested height. Th
     // fixed 150/230/320dp minimums created large empty cards around compact
     // music, search and control widgets on phone-sized screens.
     val providerHeight = with(density) { info.minHeight.toDp() }
-    val baseHeight = providerHeight.coerceIn(88.dp, 220.dp)
+    val baseHeight = providerHeight.coerceAtLeast(88.dp)
     val sizeClass = (LP.widgetSizes[id] ?: 0).coerceIn(0, 3)
     val h = when (sizeClass) {
         0 -> baseHeight

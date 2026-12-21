@@ -1287,7 +1287,7 @@ if old_hidden in hs:
     hs = hs.replace(old_hidden, new_hidden, 1)
 home.write_text(hs)
 
-# Remove the visible TV label from the clock header while retaining the clock/date/battery display.
+# Remove the TV action chip from the home clock, retaining clock/date/battery.
 for candidate in p.parent.rglob("*.kt"):
     source = candidate.read_text()
     if "ClockHeader" not in source:
@@ -1309,31 +1309,7 @@ for candidate in p.parent.rglob("*.kt"):
                 break
     if end is not None:
         body = source[brace:end]
-        body = body.replace('Mono("TV"', 'Mono(""')
-        body = body.replace('Text("TV"', 'Text(""')
         body = body.replace('            Mono(if (tvConnected) "TV  ON" else "TV", if (tvConnected) accent else Vx.Dim, 12, 2f, Modifier.clickable { onTv() }.padding(6.dp))', '')
-        candidate.write_text(source)
-
-# Release metadata: patch-level increment for this launcher UI correction.
-appgradle = p.parents[7] / "build.gradle.kts"
-gs = appgradle.read_text().replace('versionCode = 3', 'versionCode = 4').replace('versionName = "0.3.0"', 'versionName = "0.3.1"')
-appgradle.write_text(gs)
-, '', body, flags=_re2.M)
-        source = source[:brace] + body + source[end:]
-        candidate.write_text(source)
-
-# Release metadata: patch-level increment for this launcher UI correction.
-appgradle = p.parents[7] / "build.gradle.kts"
-gs = appgradle.read_text().replace('versionCode = 3', 'versionCode = 4').replace('versionName = "0.3.0"', 'versionName = "0.3.1"')
-appgradle.write_text(gs)
-, '', body, flags=_re2.M)
-        candidate.write_text(source)
-
-# Release metadata: patch-level increment for this launcher UI correction.
-appgradle = p.parents[7] / "build.gradle.kts"
-gs = appgradle.read_text().replace('versionCode = 3', 'versionCode = 4').replace('versionName = "0.3.0"', 'versionName = "0.3.1"')
-appgradle.write_text(gs)
-, '', body, flags=_re2.M)
         source = source[:brace] + body + source[end:]
         candidate.write_text(source)
 

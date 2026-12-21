@@ -43,7 +43,8 @@ jobs:
         with:
           name: Vyom-Plus-source-inspection
           path: source-inspection.log
-\n      - name: Apply Vyom+ feature updates
+
+      - name: Apply Vyom+ feature updates
         run: |
           set -euo pipefail
           cat organizer-u1.part0 organizer-u1.part1 organizer-u1.part2 > /tmp/organizer.patch.b64

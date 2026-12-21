@@ -773,7 +773,7 @@ osrc = add_once(osrc, '        LP.putBool("h24", p.getBoolean(k("h24"), LP.h24))
         LP.putBool("anim", p.getBoolean(k("anim"), LP.anim))
 ''', "branch load toggles")
 # Folder card presentation density.
-osrc = add_once(osrc, 'Modifier.width(82.dp).clip(RoundedCornerShape(14.dp)).background(Vx.Panel)',
+osrc = add_once(osrc, 'Modifier.width(82.dp).clip(RoundedCornerShape(22.dp)).background(Vx.Panel)',
     'Modifier.width(when (LP.folderStyle) { 1 -> 176.dp; 2 -> 108.dp; else -> 82.dp }).clip(RoundedCornerShape(if (LP.folderStyle == 2) 22.dp else 14.dp)).background(Vx.Panel)', "folder width")
 org.write_text(osrc)
 
@@ -1480,7 +1480,7 @@ private fun HiddenAppsScreen(apps: List<AppInfo>, unlocked: Boolean, onUnlock: (
             Spacer(Modifier.height(10.dp))
             BasicTextField(pin, { pin = it.filter(Char::isDigit).take(8); error = "" }, singleLine = true,
                 textStyle = TextStyle(color = Vx.Ivory, fontSize = 22.sp),
-                decorationBox = { inner -> Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Vx.Panel).padding(14.dp)) { if (pin.isEmpty()) Text("4–8 digit PIN", color = Vx.Dim); inner() } })
+                decorationBox = { inner -> Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Vx.Panel).padding(14.dp)) { if (pin.isEmpty()) Text("4–8 digit PIN", color = Vx.Dim); inner() } })
             Spacer(Modifier.height(10.dp))
             VxButton(if (configured) "UNLOCK WITH PIN" else "CREATE PRIVATE PIN", Modifier.fillMaxWidth(), accent = true) {
                 if (configured) { if (VyomPinVault.verify(ctx, pin)) onUnlock() else error = "Incorrect PIN." }
@@ -1640,8 +1640,8 @@ if old_members not in o:
     raise SystemExit("Folder member-selection UI anchor not found; refusing to patch wrong source.")
 o = o.replace(old_members, new_members, 1)
 old_tile = '''        Column(
-            Modifier.width(82.dp).clip(RoundedCornerShape(14.dp)).background(Vx.Ghost)
-                .border(1.dp, Vx.Edge, RoundedCornerShape(14.dp)).clickable { onManage() }
+            Modifier.width(82.dp).clip(RoundedCornerShape(22.dp)).background(Vx.Ghost)
+                .border(1.dp, Vx.Edge, RoundedCornerShape(22.dp)).clickable { onManage() }
                 .padding(horizontal = 8.dp, vertical = 9.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -1795,8 +1795,8 @@ private fun LeftAppLibrary(
         }
         Spacer(Modifier.height(12.dp))
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Vx.Panel)
-                .border(1.dp, Vx.Edge, RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 11.dp),
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Vx.Panel)
+                .border(1.dp, Vx.Edge, RoundedCornerShape(22.dp)).padding(horizontal = 12.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Mono("⌕", Vx.Dim, 19)
@@ -1838,7 +1838,7 @@ private fun LeftAppLibrary(
                     if (members.isNotEmpty()) {
                         item(key = "library_group_${group.name}") {
                             Row(
-                                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
                                     .clickable { expanded = if (group.name in expanded) expanded - group.name else expanded + group.name }
                                     .padding(horizontal = 9.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -1854,7 +1854,7 @@ private fun LeftAppLibrary(
                         if (group.name in expanded || query.isNotBlank()) {
                             items(members, key = { it.pkg }) { app ->
                                 Row(
-                                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                    Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
                                         .combinedClickable(onClick = {
                                             if (!repo.launch(app.pkg)) toast(ctx, "Cannot open ${app.label}") else onClose()
                                         }, onLongClick = { onMenu(app) })
@@ -1965,9 +1965,9 @@ private fun LeftAppLibrary(
             VxButton("×") { onClose() }
         }
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp))
                 .background(Color(0xFF17191C))
-                .border(1.dp, Vx.Edge, RoundedCornerShape(18.dp))
+                .border(1.dp, Vx.Edge, RoundedCornerShape(26.dp))
                 .padding(horizontal = 14.dp, vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -2010,7 +2010,7 @@ private fun LeftAppLibrary(
                     if (members.isNotEmpty()) {
                         item(key = "library_header_${group.name}") {
                             Row(
-                                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
                                     .clickable {
                                         collapsed = if (group.name in collapsed) collapsed - group.name else collapsed + group.name
                                     }
@@ -2037,7 +2037,7 @@ private fun LeftAppLibrary(
                                     ) {
                                         rowApps.forEach { app ->
                                             Column(
-                                                Modifier.weight(1f).clip(RoundedCornerShape(15.dp))
+                                                Modifier.weight(1f).clip(RoundedCornerShape(22.dp))
                                                     .combinedClickable(
                                                         onClick = {
                                                             if (!repo.launch(app.pkg)) toast(ctx, "Cannot open ${app.label}") else onClose()
@@ -2088,9 +2088,9 @@ private_anchor = '''            VxButton("⚙") { onSettings() }
             Spacer(Modifier.width(8.dp))
             VxButton("×") { onClose() }'''
 private_replacement = '''            Box(
-                Modifier.clip(RoundedCornerShape(12.dp))
+                Modifier.clip(RoundedCornerShape(20.dp))
                     .background(Color(0xFF17191C))
-                    .border(1.dp, Vx.Edge, RoundedCornerShape(12.dp))
+                    .border(1.dp, Vx.Edge, RoundedCornerShape(20.dp))
                     .combinedClickable(
                         onClick = {},
                         onDoubleClick = onHidden,
@@ -2167,7 +2167,7 @@ if 'FOLDER WINDOW ·' not in o:
                         items(members.size, key = { members[it].pkg }) { index ->
                             val app = members[index]
                             Column(
-                                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
                                     .clickable { repo.launch(app.pkg) }
                                     .padding(vertical = 9.dp, horizontal = 3.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -2308,8 +2308,8 @@ private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) 
 }'''
 new_section = '''@Composable
 private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Vx.Panel)
-        .border(1.dp, Vx.Edge, RoundedCornerShape(18.dp)).padding(horizontal = 14.dp, vertical = 13.dp),
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Vx.Panel)
+        .border(1.dp, Vx.Edge, RoundedCornerShape(26.dp)).padding(horizontal = 14.dp, vertical = 13.dp),
         verticalArrangement = Arrangement.spacedBy(11.dp)) {
         Mono(title, Vx.Ivory, 11, 2f)
         Box(Modifier.fillMaxWidth().height(1.dp).background(Vx.Edge))
@@ -2358,7 +2358,7 @@ new_header = '''        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, 
             VxButton("DONE", accent = true) { onClose() }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
-            .clip(RoundedCornerShape(15.dp)).background(Vx.Panel).border(1.dp, Vx.Edge, RoundedCornerShape(15.dp))
+            .clip(RoundedCornerShape(22.dp)).background(Vx.Panel).border(1.dp, Vx.Edge, RoundedCornerShape(22.dp))
             .padding(horizontal = 13.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Mono("⌕", Vx.Dim, 20)
             Spacer(Modifier.width(10.dp))
@@ -2450,11 +2450,11 @@ new = '''        } else {
             Mono("Private Space unlocked. It locks when you close it.", Vx.Dim, 11)
             Spacer(Modifier.height(12.dp))
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Vx.Panel)
-                    .border(1.dp, Vx.Edge, RoundedCornerShape(18.dp)).clickable { notesOpen = true }
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Vx.Panel)
+                    .border(1.dp, Vx.Edge, RoundedCornerShape(26.dp)).clickable { notesOpen = true }
                     .padding(14.dp), verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFFFFC857)), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(48.dp).clip(RoundedCornerShape(22.dp)).background(Color(0xFFFFC857)), contentAlignment = Alignment.Center) {
                     Text("✎", color = Color(0xFF171717), style = TextStyle(fontSize = 25.sp))
                 }
                 Spacer(Modifier.width(12.dp))
@@ -2559,7 +2559,7 @@ internal fun PrivateNotesApp(onClose:()->Unit) {
             Column(Modifier.weight(1f)) { Mono("VYOM NOTES",Vx.Ivory,18,2f); Mono("PRIVATE NOTEBOOK",Vx.Dim,9,1.2f) }
             VxButton("DONE"){onClose()}
         }
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Vx.Panel).padding(13.dp),verticalAlignment=Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Vx.Panel).padding(13.dp),verticalAlignment=Alignment.CenterVertically) {
             Text("⌕",color=Vx.Dim,fontSize=20.sp); Spacer(Modifier.width(8.dp))
             Box(Modifier.weight(1f)) {
                 if(search.isBlank()) Mono("Search notes",Vx.Dim,11)
@@ -2612,8 +2612,8 @@ internal fun PrivateNotesApp(onClose:()->Unit) {
                     OutlinedTextField(body,{body=it},label={Text("Write your note")},minLines=5)
                     Text("NOTE COLOUR",color=Vx.Dim,fontSize=9.sp)
                     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) { colors.forEach{c->
-                        Box(Modifier.size(27.dp).clip(RoundedCornerShape(8.dp)).background(Color(c))
-                            .border(if(color==c)2.dp else 1.dp,if(color==c)LocalAccent.current else Vx.Edge,RoundedCornerShape(8.dp))
+                        Box(Modifier.size(27.dp).clip(RoundedCornerShape(24.dp)).background(Color(c))
+                            .border(if(color==c)2.dp else 1.dp,if(color==c)LocalAccent.current else Vx.Edge,RoundedCornerShape(24.dp))
                             .clickable{color=c})
                     } }
                 }

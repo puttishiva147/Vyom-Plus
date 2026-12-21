@@ -42,6 +42,8 @@ if "fun allAcrossBranches(ctx: Context)" not in s:
 '''
     if s.count(old) != 1: raise SystemExit(f"FolderStore anchor mismatch: {s.count(old)}")
     s = s.replace(old, new, 1)
+s = s.replace('ctx.getSharedPreferences(prefs(ctx), Context.MODE_PRIVATE).edit().putString(KEY, arr.toString()).apply()', 'ctx.getSharedPreferences(prefs(BranchProfiles.selected(ctx)), Context.MODE_PRIVATE).edit().putString(KEY, arr.toString()).apply()')
+s = s.replace('data class VyomFolder(val id: String, val name: String, val packages: List<String>, val icon: String = "▦")', 'data class VyomFolder(val id: String, val name: String, val packages: List<String>, val icon: String = "◈")')
 s = s.replace('fun create(ctx: Context, name: String, packages: List<String>, icon: String = "▦")', 'fun create(ctx: Context, name: String, packages: List<String>, icon: String = "◈")')
 s = s.replace('var newIcon by remember { mutableStateOf("▦") }', 'var newIcon by remember { mutableStateOf("◈") }')
 old_icons = """                val folderIcons = listOf("▦", "▤", "▣", "◈", "✦", "★", "♥", "●", "◆", "◉", "♫", "☼")

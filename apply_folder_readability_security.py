@@ -777,3 +777,12 @@ h = h.replace(
     1,
 )
 p.write_text(h)
+
+# Keep the custom icon overlay Compose-safe inside the folder preview column.
+o = org.read_text()
+o = o.replace(
+    'Text(folder.icon, Modifier.align(Alignment.BottomEnd).clip(CircleShape).background(Vx.Panel).padding(2.dp), color = LocalAccent.current, style = androidx.compose.ui.text.TextStyle(fontSize = 11.sp))',
+    'Text(folder.icon, color = LocalAccent.current, style = androidx.compose.ui.text.TextStyle(fontSize = 12.sp))',
+    1,
+)
+org.write_text(o)

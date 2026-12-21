@@ -1866,3 +1866,14 @@ private fun LeftAppLibrary(
 for imp in ["import androidx.compose.foundation.lazy.items", "import androidx.compose.foundation.gestures.detectHorizontalDragGestures"]:
     if imp not in h: h = h.replace("import androidx.compose.foundation.*\\n", "import androidx.compose.foundation.*\\n" + imp + "\\n", 1)
 home.write_text(h)
+
+
+# Remove the now-unused legacy Settings-as-drawer-tile implementation as well.
+h = _re.subn(r'@Composable\\s*private fun SettingsDrawerAppTile\\(.*?\\n\\}', '', h, count=1, flags=_re.S)[0]
+home.write_text(h)
+
+# Ship the drawer replacement as the next patch release.
+appgradle = p.parents[7] / "build.gradle.kts"
+gs = appgradle.read_text()
+gs = gs.replace('versionCode = 7', 'versionCode = 8').replace('versionName = "0.3.4"', 'versionName = "0.3.5"')
+appgradle.write_text(gs)

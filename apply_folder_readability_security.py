@@ -494,3 +494,48 @@ private fun AppLockHub(repo: AppRepo, apps: List<AppInfo>, onClose: () -> Unit) 
 }
 """
 p.write_text(h)
+
+
+# Enforce folder locks when opening a custom App Library folder.
+h = p.read_text()
+h = h.replace(
+    '    var libraryFolders by remember { mutableStateOf(FolderStore.all(LocalContext.current)) }',
+    '    var libraryFolders by remember { mutableStateOf(FolderStore.all(LocalContext.current)) }\n    var pendingLockedFolder by remember { mutableStateOf<String?>(null) }\n    var folderUnlockPin by remember { mutableStateOf("") }\n    var folderUnlockError by remember { mutableStateOf("") }'
+)
+h = h.replace(
+    'onOpen = { openLibraryFolderId = it; manageLibraryFolders = true },',
+    '''onOpen = { id ->
+                        val locked = ctx.getSharedPreferences("vyomplus_applock", android.content.Context.MODE_PRIVATE)
+                            .getStringSet("locked_folders", emptySet()).orEmpty().contains(id)
+                        if (locked) { pendingLockedFolder = id; folderUnlockPin = ""; folderUnlockError = "" }
+                        else { openLibraryFolderId = id; manageLibraryFolders = true }
+                    },'''
+)
+anchor = '''    if (manageLibraryFolders) {
+        FolderManagerDialog('''
+dialog = '''    if (pendingLockedFolder != null) {
+        AlertDialog(
+            onDismissRequest = { pendingLockedFolder = null; folderUnlockPin = ""; folderUnlockError = "" },
+            containerColor = Vx.Panel,
+            title = { Text("Unlock folder", color = Vx.Ivory) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Enter your AppLock security PIN to open this folder.", color = Vx.Dim)
+                    BasicTextField(folderUnlockPin, { folderUnlockPin = it.filter(Char::isDigit).take(8); folderUnlockError = "" },
+                        singleLine = true, textStyle = TextStyle(color = Vx.Ivory, fontSize = 20.sp),
+                        decorationBox = { inner -> Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFF111113)).padding(13.dp)) { if (folderUnlockPin.isEmpty()) Text("Security PIN", color = Vx.Dim); inner() } })
+                    if (folderUnlockError.isNotBlank()) Text(folderUnlockError, color = Color(0xFFFF8C82))
+                }
+            },
+            confirmButton = { TextButton(onClick = {
+                if (VyomPinVault.verify(ctx, folderUnlockPin)) { openLibraryFolderId = pendingLockedFolder; pendingLockedFolder = null; manageLibraryFolders = true; folderUnlockPin = "" }
+                else folderUnlockError = "Incorrect PIN"
+            }) { Text("UNLOCK", color = LocalAccent.current) } },
+            dismissButton = { TextButton(onClick = { pendingLockedFolder = null; folderUnlockPin = "" }) { Text("CANCEL", color = Vx.Dim) } },
+        )
+    }
+    if (manageLibraryFolders) {
+        FolderManagerDialog('''
+if anchor not in h: raise SystemExit("Folder manager dialog anchor missing")
+h=h.replace(anchor,dialog,1)
+p.write_text(h)

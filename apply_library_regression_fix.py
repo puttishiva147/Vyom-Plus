@@ -1,6 +1,13 @@
 from pathlib import Path
 p = Path("src/Vyom-Plus/app/src/main/java/com/shiva/vyomplus/launcher/HomeScreen.kt")
 s = p.read_text()
+for imp in [
+    "import androidx.compose.ui.graphics.drawscope.Stroke",
+    "import androidx.compose.ui.graphics.StrokeCap",
+    "import androidx.compose.ui.graphics.StrokeJoin",
+]:
+    if imp not in s:
+        s = s.replace("import androidx.compose.ui.graphics.Color\\n", "import androidx.compose.ui.graphics.Color\\n" + imp + "\\n", 1)
 
 # Restore the App Library's custom monochrome vector icon language.
 start = s.index("@Composable\\nprivate fun LibraryCategoryIcon(")

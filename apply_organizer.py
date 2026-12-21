@@ -1317,3 +1317,184 @@ for candidate in p.parent.rglob("*.kt"):
 appgradle = p.parents[7] / "build.gradle.kts"
 gs = appgradle.read_text().replace('versionCode = 3', 'versionCode = 4').replace('versionName = "0.3.0"', 'versionName = "0.3.1"')
 appgradle.write_text(gs)
+
+# Dock position, private-space authentication and app locks.
+import re as _R
+home = p.parent / "HomeScreen.kt"
+hs = home.read_text()
+lp = p.parent / "LP.kt"
+ls = lp.read_text()
+if 'val lockedApps = mutableStateListOf<String>()' not in ls:
+    ls = ls.replace('    val hidden = mutableStateListOf<String>()\n', '    val hidden = mutableStateListOf<String>()\n    val lockedApps = mutableStateListOf<String>()\n')
+    ls = ls.replace('pins.clear(); dock.clear(); hidden.clear(); widgetIds.clear()', 'pins.clear(); dock.clear(); hidden.clear(); lockedApps.clear(); widgetIds.clear()')
+    ls = ls.replace('hidden.addAll(strings("hidden"))', 'hidden.addAll(strings("hidden")); lockedApps.addAll(strings("lockedApps"))')
+    ls = ls.replace('.putString("hidden", hidden.joinToString("|")).putString("widgets", widgetIds.joinToString("|"))', '.putString("hidden", hidden.joinToString("|")).putString("lockedApps", lockedApps.joinToString("|")).putString("widgets", widgetIds.joinToString("|"))')
+    ls = ls.replace('    fun addWidget(id: Int)', '    fun toggleAppLock(pkg: String) { if (!lockedApps.remove(pkg)) lockedApps.add(pkg); saveLists() }\n    fun addWidget(id: Int)')
+    ls = ls.replace('hidden.remove(pkg); saveLists()', 'hidden.remove(pkg); lockedApps.remove(pkg); saveLists()')
+lp.write_text(ls)
+hs = hs.replace('''                Dock(vm.repo, apps, onMenu = { menu = it }, onDrawer = {
+                    buzz()
+                    drawerTapCount += 1
+                    if (drawerTapCount >= 3) {
+                        drawerTapCount = 0
+                        hiddenReveal = true
+                    } else {
+                        focusSearch = false
+                        drawer = true
+                    }
+                })''', '''                Dock(vm.repo, apps, onMenu = { menu = it }, onDrawer = { focusSearch = false; drawer = true }, onHidden = { drawer = false; hiddenScreen = true; hiddenUnlocked = false })''')
+hs = hs.replace('Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {', 'Column(Modifier.fillMaxSize().statusBarsPadding()) {', 1)
+a = hs.index('@Composable\nprivate fun Dock('); b = hs.index('\n}\n', a) + 3
+hs = hs[:a] + '''@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun Dock(repo: AppRepo, apps: List<AppInfo>, onMenu: (AppInfo) -> Unit, onDrawer: () -> Unit, onHidden: () -> Unit) {
+    val accent = LocalAccent.current
+    val shape = RoundedCornerShape(26.dp)
+    val items = LP.dock.mapNotNull { p -> apps.firstOrNull { it.pkg == p } }.take(LP.dockSlots - 1)
+    val scope = rememberCoroutineScope()
+    var taps by remember { mutableIntStateOf(0) }
+    var pending by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp).padding(bottom = 4.dp)
+        .clip(shape).background(Color(0xCC111113)).border(1.dp, Vx.Edge, shape).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        val leftCount = (LP.dockSlots - 1) / 2
+        val rightCount = LP.dockSlots - 1 - leftCount
+        val left = items.take(leftCount); val right = items.drop(leftCount)
+        left.forEach { Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { AppCell(repo, it, false, onMenu) } }
+        repeat((leftCount - left.size).coerceAtLeast(0)) { Spacer(Modifier.weight(1f)) }
+        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(50.dp).clip(CircleShape).background(Vx.Ghost).border(1.dp, accent, CircleShape)
+                .combinedClickable(onClick = {
+                    taps++
+                    if (taps >= 3) { pending?.cancel(); pending = null; taps = 0; onHidden() }
+                    else { pending?.cancel(); pending = scope.launch { kotlinx.coroutines.delay(520); taps = 0; onDrawer() } }
+                }, onLongClick = { pending?.cancel(); taps = 0; onHidden() }), contentAlignment = Alignment.Center) {
+                Canvas(Modifier.size(22.dp)) {
+                    for (r in 0..2) for (c in 0..2) drawCircle(accent, 2.2.dp.toPx(), Offset((c + 0.5f) * size.width / 3, (r + 0.5f) * size.height / 3))
+                }
+            }
+        }
+        right.forEach { Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { AppCell(repo, it, false, onMenu) } }
+        repeat((rightCount - right.size).coerceAtLeast(0)) { Spacer(Modifier.weight(1f)) }
+    }
+}
+''' + hs[b:]
+if 'private object VyomPinVault' not in hs:
+    hs += '''
+private object VyomPinVault {
+    private fun prefs(ctx: android.content.Context) = ctx.getSharedPreferences("vyomplus_security", android.content.Context.MODE_PRIVATE)
+    fun configured(ctx: android.content.Context) = prefs(ctx).contains("pin_hash")
+    fun set(ctx: android.content.Context, pin: String): Boolean {
+        if (pin.length !in 4..8 || pin.any { !it.isDigit() }) return false
+        val salt = ByteArray(16).also { java.security.SecureRandom().nextBytes(it) }
+        val spec = javax.crypto.spec.PBEKeySpec(pin.toCharArray(), salt, 160_000, 256)
+        val hash = try { javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded } finally { spec.clearPassword() }
+        prefs(ctx).edit().putString("pin_salt", android.util.Base64.encodeToString(salt, android.util.Base64.NO_WRAP)).putString("pin_hash", android.util.Base64.encodeToString(hash, android.util.Base64.NO_WRAP)).apply()
+        return true
+    }
+    fun verify(ctx: android.content.Context, pin: String): Boolean {
+        return try {
+            val p = prefs(ctx)
+            val salt = android.util.Base64.decode(p.getString("pin_salt", null) ?: return false, android.util.Base64.NO_WRAP)
+            val expected = android.util.Base64.decode(p.getString("pin_hash", null) ?: return false, android.util.Base64.NO_WRAP)
+            val spec = javax.crypto.spec.PBEKeySpec(pin.toCharArray(), salt, 160_000, 256)
+            val actual = try { javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded } finally { spec.clearPassword() }
+            java.security.MessageDigest.isEqual(expected, actual)
+        } catch (_: Exception) { false }
+    }
+}
+'''
+a = hs.index('@OptIn(ExperimentalFoundationApi::class)\n@Composable\nprivate fun AppCell('); b = hs.index('\n}\n', a) + 3
+cell = hs[a:b]
+cell = cell.replace('    val count = NotifCounts.counts.collectAsState().value[app.pkg] ?: 0\n', '''    val count = NotifCounts.counts.collectAsState().value[app.pkg] ?: 0
+    var askPin by remember(app.pkg) { mutableStateOf(false) }
+    var enteredPin by remember(app.pkg) { mutableStateOf("") }
+    var pinError by remember(app.pkg) { mutableStateOf("") }
+    fun launchApp() {
+        if (app.pkg in LP.lockedApps) { askPin = true; enteredPin = ""; pinError = "" }
+        else if (!repo.launch(app.pkg)) toast(ctx, "Cannot open " + app.label)
+    }
+''')
+old_click = 'onClick = { buzz(); if (!repo.launch(app.pkg)) toast(ctx, "Cannot open ' + chr(36) + '{app.label}") }'
+cell = cell.replace(old_click, 'onClick = { buzz(); launchApp() }')
+cell = cell[:-3] + '''
+    if (askPin) AlertDialog(onDismissRequest = { askPin = false }, title = { Text("Unlock " + app.label) },
+        text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            BasicTextField(enteredPin, { enteredPin = it.filter(Char::isDigit).take(8) }, singleLine = true,
+                textStyle = TextStyle(color = Vx.Ivory, fontSize = 20.sp),
+                decorationBox = { inner -> Box(Modifier.fillMaxWidth().background(Vx.Panel).padding(12.dp)) {
+                    if (enteredPin.isEmpty()) Text("Enter your 4–8 digit PIN", color = Vx.Dim); inner()
+                } })
+            if (pinError.isNotBlank()) Text(pinError, color = Color(0xFFFF6B57))
+        } },
+        confirmButton = { TextButton(onClick = { if (VyomPinVault.verify(ctx, enteredPin)) { askPin = false; if (!repo.launch(app.pkg)) toast(ctx, "Cannot open " + app.label) } else pinError = "Incorrect PIN" }) { Text("UNLOCK") } },
+        dismissButton = { TextButton(onClick = { askPin = false }) { Text("CANCEL") } })
+}
+'''
+hs = hs[:a] + cell + hs[b:]
+hs = hs.replace('''            VxButton("ADD TO FOLDER / GROUP", Modifier.fillMaxWidth()) { onOrganize() }
+            VxButton("HIDE APP", Modifier.fillMaxWidth())''', '''            VxButton("ADD TO FOLDER / GROUP", Modifier.fillMaxWidth()) { onOrganize() }
+            VxButton(if (app.pkg in LP.lockedApps) "REMOVE APP LOCK" else "LOCK APP", Modifier.fillMaxWidth()) {
+                if (!VyomPinVault.configured(ctx)) toast(ctx, "Set a Private Space PIN first") else LP.toggleAppLock(app.pkg)
+                onClose()
+            }
+            VxButton("HIDE APP", Modifier.fillMaxWidth())''')
+pat = _R.compile(r'@Composable\s+private fun HiddenAppsScreen\(apps: List<AppInfo>, unlocked: Boolean, onUnlock: \(\) -> Unit, onClose: \(\) -> Unit\) \{.*?\n\}', _R.S)
+m = pat.search(hs)
+if not m: raise SystemExit("HiddenAppsScreen anchor missing")
+hs = hs[:m.start()] + '''@Composable
+private fun HiddenAppsScreen(apps: List<AppInfo>, unlocked: Boolean, onUnlock: () -> Unit, onClose: () -> Unit) {
+    val ctx = LocalContext.current
+    val activity = ctx as? androidx.fragment.app.FragmentActivity
+    var pin by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf("") }
+    var configured by remember { mutableStateOf(VyomPinVault.configured(ctx)) }
+    fun fingerprint() {
+        if (activity == null) { error = "Fingerprint unavailable. Use your PIN."; return }
+        if (androidx.biometric.BiometricManager.from(ctx).canAuthenticate(androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG) != androidx.biometric.BiometricManager.BIOMETRIC_SUCCESS) { error = "Set up fingerprint in Android Settings, or use your PIN."; return }
+        val executor = java.util.concurrent.Executors.newSingleThreadExecutor()
+        val prompt = androidx.biometric.BiometricPrompt(activity, executor, object : androidx.biometric.BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: androidx.biometric.BiometricPrompt.AuthenticationResult) { onUnlock() }
+            override fun onAuthenticationError(code: Int, message: CharSequence) { error = message.toString() }
+            override fun onAuthenticationFailed() { error = "Fingerprint not recognised." }
+        })
+        prompt.authenticate(androidx.biometric.BiometricPrompt.PromptInfo.Builder().setTitle("Unlock Private Space").setSubtitle("Fingerprint or PIN").setNegativeButtonText("Use PIN").setAllowedAuthenticators(androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG).build())
+    }
+    Column(Modifier.fillMaxSize().background(Vx.Graphite).statusBarsPadding().navigationBarsPadding().padding(18.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) { Mono("PRIVATE SPACE", Vx.Ivory, 15, 2f); Spacer(Modifier.weight(1f)); VxButton("CLOSE") { onClose() } }
+        Spacer(Modifier.height(16.dp))
+        if (!unlocked) {
+            Mono(if (configured) "Enter your PIN to continue." else "Create a 4–8 digit PIN for Private Space.", Vx.Dim, 12)
+            Spacer(Modifier.height(10.dp))
+            BasicTextField(pin, { pin = it.filter(Char::isDigit).take(8); error = "" }, singleLine = true,
+                textStyle = TextStyle(color = Vx.Ivory, fontSize = 22.sp),
+                decorationBox = { inner -> Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Vx.Panel).padding(14.dp)) { if (pin.isEmpty()) Text("4–8 digit PIN", color = Vx.Dim); inner() } })
+            Spacer(Modifier.height(10.dp))
+            VxButton(if (configured) "UNLOCK WITH PIN" else "CREATE PRIVATE PIN", Modifier.fillMaxWidth(), accent = true) {
+                if (configured) { if (VyomPinVault.verify(ctx, pin)) onUnlock() else error = "Incorrect PIN." }
+                else if (VyomPinVault.set(ctx, pin)) { configured = true; pin = ""; error = "PIN saved. Enter it again to unlock." } else error = "PIN must be 4–8 digits."
+            }
+            if (configured) { Spacer(Modifier.height(8.dp)); VxButton("USE FINGERPRINT", Modifier.fillMaxWidth()) { fingerprint() } }
+            if (error.isNotBlank()) { Spacer(Modifier.height(8.dp)); Mono(error, Vx.Ivory, 11) }
+        } else {
+            Mono("Private Space unlocked. It locks when you close it.", Vx.Dim, 11)
+            Spacer(Modifier.height(12.dp))
+            val hidden = LP.hidden.toList().distinct()
+            if (hidden.isEmpty()) Mono("No hidden apps yet. Long-press an app and choose HIDE APP.", Vx.Dim, 12)
+            else Column(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                hidden.forEach { pkg -> Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Mono(apps.firstOrNull { it.pkg == pkg }?.label ?: pkg, Vx.Ivory, 13, 0f, Modifier.weight(1f))
+                    VxButton("RESTORE") { LP.toggleHidden(pkg) }
+                } }
+            }
+            Spacer(Modifier.height(12.dp)); VxButton("LOCK PRIVATE SPACE", Modifier.fillMaxWidth()) { onClose() }
+        }
+    }
+}''' + hs[m.end():]
+hs = _R.sub(r'@Composable\s+private fun HiddenAppsReveal\(apps: List<AppInfo>, onClose: \(\) -> Unit\) \{.*?\n\}', '', hs, flags=_R.S)
+home.write_text(hs)
+
+
+# Increment the launcher patch version for the security and dock release.
+appgradle = p.parents[7] / "build.gradle.kts"
+gs = appgradle.read_text().replace('versionCode = 4', 'versionCode = 5').replace('versionName = "0.3.1"', 'versionName = "0.3.2"')
+appgradle.write_text(gs)

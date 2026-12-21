@@ -2231,3 +2231,177 @@ appgradle = p.parents[7] / "build.gradle.kts"
 gs = appgradle.read_text()
 gs = gs.replace('versionCode = 10', 'versionCode = 11').replace('versionName = "0.3.7"', 'versionName = "0.3.8"')
 appgradle.write_text(gs)
+
+
+# v0.3.9: refine native icon rendering and build a searchable, categorized Settings page.
+core = p.parent / "Core.kt"
+cs = core.read_text()
+if "ContentScale.Fit" not in cs:
+    cs = cs.replace("import androidx.compose.ui.graphics.Shape\n", "import androidx.compose.ui.graphics.Shape\nimport androidx.compose.ui.Alignment\nimport androidx.compose.ui.draw.shadow\nimport androidx.compose.ui.layout.ContentScale\n")
+    cs = cs.replace("import androidx.compose.ui.unit.Dp\n", "import androidx.compose.ui.unit.Dp\nimport androidx.compose.ui.unit.dp\n")
+    old = '''    Box(Modifier.size(size).clip(shapeOf(LP.shape)).background(Vx.Ghost)) {
+        bmp?.let { Image(it, null, Modifier.fillMaxSize()) }
+    }'''
+    new = '''    val iconShape = shapeOf(LP.shape)
+    Box(Modifier.size(size).shadow(4.dp, iconShape, clip = false).clip(iconShape).background(Vx.Ghost), contentAlignment = Alignment.Center) {
+        bmp?.let { Image(it, null, Modifier.fillMaxSize().padding(0.5.dp), contentScale = ContentScale.Fit) }
+    }'''
+    if old not in cs: raise SystemExit("AppIcon block missing")
+    cs = cs.replace(old, new, 1)
+    core.write_text(cs)
+
+repo = p.parent / "AppRepo.kt"
+rs = repo.read_text()
+old_render = '''    private fun render(d: Drawable): ImageBitmap {
+        val s = 192
+        val b = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
+        val c = Canvas(b)
+        if (d is AdaptiveIconDrawable) {
+            val pad = (s * 0.25f).toInt()   // layers are 108dp, the visible window is the middle 72dp
+            d.background?.let { it.setBounds(-pad, -pad, s + pad, s + pad); it.draw(c) }
+            d.foreground?.let { it.setBounds(-pad, -pad, s + pad, s + pad); it.draw(c) }
+        } else {
+            val inset = (s * 0.12f).toInt()
+            d.setBounds(inset, inset, s - inset, s - inset)
+            d.draw(c)
+        }
+        return b.asImageBitmap()
+    }'''
+new_render = '''    private fun render(d: Drawable): ImageBitmap {
+        // Use Android's own adaptive icon renderer and mask; do not enlarge layers manually.
+        val side = 256
+        val bitmap = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        d.setBounds(0, 0, side, side)
+        d.draw(canvas)
+        return bitmap.asImageBitmap()
+    }'''
+if old_render not in rs: raise SystemExit("AppRepo icon renderer missing")
+rs = rs.replace(old_render, new_render, 1).replace("import android.graphics.drawable.AdaptiveIconDrawable\n", "")
+repo.write_text(rs)
+
+panels = p.parent / "Panels.kt"
+ps = panels.read_text()
+if "import androidx.compose.foundation.text.BasicTextField" not in ps:
+    ps = ps.replace("import androidx.compose.foundation.*\n", "import androidx.compose.foundation.*\nimport androidx.compose.foundation.text.BasicTextField\n")
+    ps = ps.replace("import androidx.compose.ui.graphics.Color\n", "import androidx.compose.ui.graphics.Color\nimport androidx.compose.ui.graphics.SolidColor\nimport androidx.compose.ui.text.TextStyle\nimport androidx.compose.ui.text.font.FontFamily\nimport androidx.compose.ui.unit.sp\n")
+old_section = '''@Composable
+private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Spacer(Modifier.height(10.dp))
+        Mono(title, LocalAccent.current, 11, 3f)
+        content()
+    }
+}'''
+new_section = '''@Composable
+private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Vx.Panel)
+        .border(1.dp, Vx.Edge, RoundedCornerShape(18.dp)).padding(horizontal = 14.dp, vertical = 13.dp),
+        verticalArrangement = Arrangement.spacedBy(11.dp)) {
+        Mono(title, Vx.Ivory, 11, 2f)
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Vx.Edge))
+        content()
+    }
+}'''
+if old_section not in ps: raise SystemExit("Settings Section component missing")
+ps = ps.replace(old_section, new_section, 1)
+old_toggle = '''@Composable
+private fun Toggle(label: String, on: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Mono(label, Vx.Ivory, 13, 1f, Modifier.weight(1f))
+        VxButton(if (on) "ON" else "OFF", active = on) { onChange(!on) }
+    }
+}'''
+new_toggle = '''@Composable
+private fun Toggle(label: String, on: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+        Mono(label, Vx.Ivory, 12, 0.2f, Modifier.weight(1f))
+        androidx.compose.material3.Switch(checked = on, onCheckedChange = onChange)
+    }
+}'''
+if old_toggle not in ps: raise SystemExit("Settings Toggle component missing")
+ps = ps.replace(old_toggle, new_toggle, 1)
+needle = '''    val ctx = LocalContext.current
+    var backupMessage by remember { mutableStateOf("") }'''
+if needle not in ps: raise SystemExit("Settings state anchor missing")
+ps = ps.replace(needle, '''    val ctx = LocalContext.current
+    var settingsQuery by remember { mutableStateOf("") }
+    var backupMessage by remember { mutableStateOf("") }''', 1)
+header = '''        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            DotLogo(28)
+            Spacer(Modifier.width(10.dp))
+            Mono("HOME SETTINGS", Vx.Ivory, 14, 3f)
+            Spacer(Modifier.weight(1f))
+            VxButton("DONE", accent = true) { onClose() }
+        }
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {'''
+new_header = '''        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            DotLogo(30)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Mono("SETTINGS", Vx.Ivory, 17, 2.5f)
+                Mono("Personalise your launcher", Vx.Dim, 9, 0.4f)
+            }
+            VxButton("DONE", accent = true) { onClose() }
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(15.dp)).background(Vx.Panel).border(1.dp, Vx.Edge, RoundedCornerShape(15.dp))
+            .padding(horizontal = 13.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Mono("⌕", Vx.Dim, 20)
+            Spacer(Modifier.width(10.dp))
+            Box(Modifier.weight(1f)) {
+                if (settingsQuery.isBlank()) Mono("Search settings", Vx.Dim, 12)
+                BasicTextField(value = settingsQuery, onValueChange = { settingsQuery = it }, singleLine = true,
+                    cursorBrush = SolidColor(LocalAccent.current),
+                    textStyle = TextStyle(color = Vx.Ivory, fontFamily = FontFamily.Monospace, fontSize = 13.sp),
+                    modifier = Modifier.fillMaxWidth())
+            }
+            if (settingsQuery.isNotBlank()) VxButton("×") { settingsQuery = "" }
+        }
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {'''
+if header not in ps: raise SystemExit("Settings header anchor missing")
+ps = ps.replace(header, new_header, 1)
+
+sections = [
+("ACCESS","access permissions default home launcher navigation notification dots brightness rotation"),
+("ACCENT COLOUR","accent colour color theme appearance"),("ICONS","icons app icon shape size label names"),
+("HOME GRID","home grid columns rows layout"),("CLOCK","clock time 24 hour"),
+("WALLPAPER","wallpaper background photo image"),("GESTURES","gestures swipe double tap lock"),
+("FEEL","feel haptics vibration animation"),("APP DRAWER","app drawer applications search sort columns"),
+("FOLDERS","folders groups folder size"),("WIDGETS","widgets home screen manage"),
+("DOCK","dock apps slots launcher button"),("TRANSITIONS","transitions animations slide fade"),
+("PRIVACY","privacy hidden apps security"),("BACKUP & RESTORE","backup restore export import data"),
+("TV","tv connect remote television"),
+]
+for title, terms in sections:
+    target = '            Section("' + title + '") {'
+    if target in ps:
+        ps = ps.replace(target, '            if (settingsQuery.isBlank() || "' + terms + '".contains(settingsQuery.trim(), ignoreCase = true)) Section("' + title + '") {', 1)
+dollar = chr(36)
+hidden_target = '            Section("HIDDEN APPS (' + dollar + '{LP.hidden.size})") {'
+if hidden_target in ps:
+    hidden_new = '            if (settingsQuery.isBlank() || "hidden apps privacy private hide show".contains(settingsQuery.trim(), ignoreCase = true)) Section("HIDDEN APPS (' + dollar + '{LP.hidden.size})") {'
+    ps = ps.replace(hidden_target, hidden_new, 1)
+no_match = '''            if (settingsQuery.isNotBlank() && listOf(
+                "access permissions default home launcher navigation notification dots brightness rotation",
+                "accent colour color theme appearance", "icons app icon shape size label names",
+                "home grid columns rows layout", "clock time 24 hour", "wallpaper background photo image",
+                "gestures swipe double tap lock", "feel haptics vibration animation", "hidden apps privacy private hide show",
+                "app drawer applications search sort columns", "folders groups folder size", "widgets home screen manage",
+                "dock apps slots launcher button", "transitions animations slide fade", "privacy hidden apps security",
+                "backup restore export import data", "tv connect remote television",
+            ).none { it.contains(settingsQuery.trim(), ignoreCase = true) }) {
+                Column(Modifier.fillMaxWidth().padding(top = 42.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Mono("NO MATCHING SETTINGS", Vx.Ivory, 13, 1.5f)
+                    Mono("Try another keyword.", Vx.Dim, 10)
+                }
+            }
+'''
+anchor = '            Spacer(Modifier.height(30.dp))'
+if anchor not in ps: raise SystemExit("Settings bottom spacer anchor missing")
+ps = ps.replace(anchor, no_match + anchor, 1)
+panels.write_text(ps)
+
+appgradle = p.parents[7] / "build.gradle.kts"
+gs = appgradle.read_text().replace('versionCode = 11', 'versionCode = 12').replace('versionName = "0.3.8"', 'versionName = "0.3.9"')
+appgradle.write_text(gs)

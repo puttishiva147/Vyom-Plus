@@ -1659,8 +1659,8 @@ h = h.replace('var hiddenReveal by remember { mutableStateOf(false) }', '')
 h = h.replace('var drawerTapCount by remember { mutableIntStateOf(0) }', '')
 h = h.replace('drawer = false; qs = false; settings = false; picker = false; menu = null', 'appLibrary = false; qs = false; settings = false; picker = false; menu = null')
 h = h.replace('BackHandler(enabled = drawer || qs || settings || picker || menu != null || hiddenScreen || widgetManager)', 'BackHandler(enabled = appLibrary || qs || settings || picker || menu != null || hiddenScreen || widgetManager || lockStudio)')
-h = h.replace('            hiddenReveal -> hiddenReveal = false\\n', '')
-h = h.replace('            else -> drawer = false', '            appLibrary -> appLibrary = false\\n            else -> qs = false')
+h = h.replace('            hiddenReveal -> hiddenReveal = false\n', '')
+h = h.replace('            else -> drawer = false', '            appLibrary -> appLibrary = false\n            else -> qs = false')
 h = h.replace('else -> { focusSearch = true; drawer = true }', 'else -> appLibrary = true')
 h = h.replace('if (acc[0] < -140f) { focusSearch = false; drawer = true }', 'if (acc[0] < -140f) { /* App Library opens only from the dock or left-edge gesture. */ }')
 h = h.replace('Dock(vm.repo, apps, onMenu = { menu = it }, onDrawer = { focusSearch = false; drawer = true }, onHidden = { drawer = false; hiddenScreen = true; hiddenUnlocked = false })',
@@ -1688,7 +1688,7 @@ new_overlay = '''            AnimatedVisibility(
             }'''
 if old_overlay not in h: raise SystemExit("Legacy drawer overlay anchor missing; refusing to leave two app discovery surfaces.")
 h = h.replace(old_overlay, new_overlay, 1)
-edge_anchor = '            Wallpaper()\\n'
+edge_anchor = '            Wallpaper()\n'
 edge_code = '''            Wallpaper()
             val edgeThresholdPx = with(androidx.compose.ui.platform.LocalDensity.current) { 76.dp.toPx() }
             Box(
@@ -1717,11 +1717,11 @@ old_dock_click = '''.combinedClickable(onClick = {
 new_dock_click = '''.combinedClickable(onClick = { onLibrary() }, onLongClick = { onHidden() })'''
 if old_dock_click not in h: raise SystemExit("Dock 9-dot interaction anchor missing")
 h = h.replace(old_dock_click, new_dock_click, 1)
-h = h.replace('    val scope = rememberCoroutineScope()\\n    var taps by remember { mutableIntStateOf(0) }\\n    var pending by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }\\n', '', 1)
+h = h.replace('    val scope = rememberCoroutineScope()\n    var taps by remember { mutableIntStateOf(0) }\n    var pending by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }\n', '', 1)
 import re as _re
-h, drawer_count = _re.subn(r'// -{8,} drawer\\s*@Composable\\s*private fun Drawer\\(.*?(?=@Composable\\s*private fun AppMenu\\()', '', h, count=1, flags=_re.S)
+h, drawer_count = _re.subn(r'// -{8,} drawer\s*@Composable\s*private fun Drawer\(.*?(?=@Composable\s*private fun AppMenu\()', '', h, count=1, flags=_re.S)
 if drawer_count != 1: raise SystemExit("Could not fully remove legacy Drawer composable")
-h = h.replace('// ------------------------------------------------------------------------ drawer\\n', '')
+h = h.replace('// ------------------------------------------------------------------------ drawer\n', '')
 h += r"""
 
 private data class LibraryGroup(val name: String, val symbol: String)
@@ -1777,7 +1777,7 @@ private fun LeftAppLibrary(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Mono("APP LIBRARY", Vx.Ivory, 15, 3f)
-                Mono("\${visibleApps.size} INSTALLED APPS", Vx.Dim, 9, 1.5f)
+                Mono("${visibleApps.size} INSTALLED APPS", Vx.Dim, 9, 1.5f)
             }
             VxButton("×") { onClose() }
         }
@@ -1824,7 +1824,7 @@ private fun LeftAppLibrary(
                 libraryGroups.forEach { group ->
                     val members = grouped[group.name].orEmpty()
                     if (members.isNotEmpty()) {
-                        item(key = "library_group_\${group.name}") {
+                        item(key = "library_group_${group.name}") {
                             Row(
                                 Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
                                     .clickable { expanded = if (group.name in expanded) expanded - group.name else expanded + group.name }
@@ -1834,7 +1834,7 @@ private fun LeftAppLibrary(
                                 Mono(group.symbol, LocalAccent.current, 16)
                                 Spacer(Modifier.width(10.dp))
                                 Mono(group.name.uppercase(), Vx.Ivory, 10, 1.5f, Modifier.weight(1f))
-                                Mono("\${members.size}", Vx.Dim, 10)
+                                Mono("${members.size}", Vx.Dim, 10)
                                 Spacer(Modifier.width(8.dp))
                                 Mono(if (group.name in expanded || query.isNotBlank()) "−" else "+", Vx.Dim, 14)
                             }
@@ -1844,7 +1844,7 @@ private fun LeftAppLibrary(
                                 Row(
                                     Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
                                         .combinedClickable(onClick = {
-                                            if (!repo.launch(app.pkg)) toast(ctx, "Cannot open \${app.label}") else onClose()
+                                            if (!repo.launch(app.pkg)) toast(ctx, "Cannot open ${app.label}") else onClose()
                                         }, onLongClick = { onMenu(app) })
                                         .padding(horizontal = 8.dp, vertical = 7.dp),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -1864,12 +1864,12 @@ private fun LeftAppLibrary(
 }
 """
 for imp in ["import androidx.compose.foundation.lazy.items", "import androidx.compose.foundation.gestures.detectHorizontalDragGestures"]:
-    if imp not in h: h = h.replace("import androidx.compose.foundation.*\\n", "import androidx.compose.foundation.*\\n" + imp + "\\n", 1)
+    if imp not in h: h = h.replace("import androidx.compose.foundation.*\n", "import androidx.compose.foundation.*\n" + imp + "\n", 1)
 home.write_text(h)
 
 
 # Remove the now-unused legacy Settings-as-drawer-tile implementation as well.
-h = _re.subn(r'@Composable\\s*private fun SettingsDrawerAppTile\\(.*?\\n\\}', '', h, count=1, flags=_re.S)[0]
+h = _re.subn(r'@Composable\s*private fun SettingsDrawerAppTile\(.*?\n\}', '', h, count=1, flags=_re.S)[0]
 home.write_text(h)
 
 # Ship the drawer replacement as the next patch release.

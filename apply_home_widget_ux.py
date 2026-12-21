@@ -108,7 +108,7 @@ private fun WidgetEditControls(widgets: WidgetController, id: Int, index: Int, t
     }
 }
 '''
-s = s[:start] + new_block + s[end:]
+s = s[:start] + new_block + '\n@Composable\n' + s[end:]
 old = '''                ids.forEach { id -> HostedWidget(widgets, id, editable = true) }'''
 new = '''                ids.forEachIndexed { index, id ->
                     HostedWidget(widgets, id)

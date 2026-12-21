@@ -368,7 +368,7 @@ if "import androidx.compose.foundation.lazy.LazyColumn" not in s:
     lines = s.splitlines(True)
     package_index = next((i for i,line in enumerate(lines) if line.startswith("package ")), -1)
     if package_index >= 0:
-        lines.insert(package_index + 1, "\\n" + imports)
+        lines.insert(package_index + 1, imports)
         s = "".join(lines)
         p.write_text(s)
 
@@ -514,8 +514,8 @@ p.write_text(h)
 # Enforce folder locks when opening a custom App Library folder.
 h = p.read_text()
 h = h.replace(
-    '    var libraryFolders by remember { mutableStateOf(FolderStore.all(LocalContext.current)) }',
-    '    var libraryFolders by remember { mutableStateOf(FolderStore.all(LocalContext.current)) }\n    var pendingLockedFolder by remember { mutableStateOf<String?>(null) }\n    var folderUnlockPin by remember { mutableStateOf("") }\n    var folderUnlockError by remember { mutableStateOf("") }'
+    'var libraryFolders by remember { mutableStateOf(FolderStore.all(LocalContext.current)) }',
+    'var libraryFolders by remember { mutableStateOf(FolderStore.all(LocalContext.current)) }\n    var pendingLockedFolder by remember { mutableStateOf<String?>(null) }\n    var folderUnlockPin by remember { mutableStateOf("") }\n    var folderUnlockError by remember { mutableStateOf("") }'
 )
 h = h.replace(
     'onOpen = { openLibraryFolderId = it; manageLibraryFolders = true },',

@@ -640,3 +640,74 @@ private fun PinKeypad(
 
 """
 p.write_text(h)
+# Final App Library corrections: keep custom folders live, move compact global search
+# to the bottom, and make folder contents comfortably readable.
+h = p.read_text()
+h = h.replace(
+    'var openLibraryFolderId by remember { mutableStateOf<String?>(null) }',
+    'var openLibraryFolderId by remember { mutableStateOf<String?>(null) }\\n    var libraryFolders by remember { mutableStateOf(FolderStore.all(LocalContext.current)) }',
+    1,
+)
+h = h.replace('val userFolders = FolderStore.all(ctx)', 'val userFolders = libraryFolders', 1)
+h = h.replace(
+    'onClose = { manageLibraryFolders = false; openLibraryFolderId = null },',
+    'onClose = { libraryFolders = FolderStore.all(ctx); manageLibraryFolders = false; openLibraryFolderId = null },',
+    1,
+)
+# The first matching search field is the oversized top search. Remove it so it
+# cannot consume the vertical space intended for categories and user folders.
+import re
+h, removed = re.subn(
+    r'        Row\\(\\n            Modifier\\.fillMaxWidth\\(\\)\\.height\\(54\\.dp\\).*?        Spacer\\(Modifier\\.height\\(12\\.dp\\)\\)\\n',
+    '',
+    h,
+    count=1,
+    flags=re.S,
+)
+# Global results are shown from the root, not only after opening a category.
+h = h.replace('if (selectedCategory == null) {\\n            val userFolders = libraryFolders',
+              'if (selectedCategory == null && query.isBlank()) {\\n            val userFolders = libraryFolders', 1)
+h = h.replace('if (selectedCategory == null) "\\u0024{visibleApps.size} APPLICATIONS" else "\\u0024{folderApps.size} APPLICATIONS"',
+              'if (query.isNotBlank()) "\\u0024{folderApps.size} SEARCH RESULTS" else if (selectedCategory == null) "\\u0024{visibleApps.size} APPLICATIONS" else "\\u0024{folderApps.size} APPLICATIONS"', 1)
+# New Folder belongs immediately beneath the custom-folder strip. Folder Lock
+# is a separate security/settings control beside the bottom search field.
+h = h.replace(
+    'VxButton("+ NEW FOLDER") { openLibraryFolderId = null; manageLibraryFolders = true }',
+    'VxButton("+ NEW FOLDER", accent = true) { openLibraryFolderId = null; manageLibraryFolders = true }',
+    1,
+)
+# Give folder app tiles more room and use native wrapping labels.
+h = h.replace('columns = GridCells.Fixed(4), modifier = Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)',
+              'columns = GridCells.Fixed(3), modifier = Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)', 1)
+h = h.replace('AppIcon(repo, app.pkg, 52.dp)', 'AppIcon(repo, app.pkg, 66.dp)', 1)
+h = h.replace('Text(app.label, color = Vx.Ivory, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, style = androidx.compose.ui.text.TextStyle(fontSize = 10.sp))',
+              'Text(app.label, color = Vx.Ivory, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, style = androidx.compose.ui.text.TextStyle(fontSize = 11.sp, lineHeight = 14.sp))', 1)
+# Add bottom search and independent lock/settings button before folder dialogs.
+bottom = '''
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            Modifier.weight(1f).height(42.dp).clip(RoundedCornerShape(22.dp))
+                .background(Color(0xFF111113)).border(1.dp, Vx.Edge, RoundedCornerShape(22.dp))
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Mono("⌕", Vx.Dim, 17)
+            Spacer(Modifier.width(8.dp))
+            Box(Modifier.weight(1f)) {
+                if (query.isBlank()) Mono("Search all installed apps", Vx.Dim, 10)
+                BasicTextField(value = query, onValueChange = { query = it }, singleLine = true,
+                    cursorBrush = SolidColor(Vx.Ember),
+                    textStyle = TextStyle(color = Vx.Ivory, fontFamily = FontFamily.Monospace, fontSize = 12.sp),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    modifier = Modifier.fillMaxWidth())
+            }
+            if (query.isNotBlank()) VxButton("×") { query = "" }
+        }
+        VxButton("⚙ LOCK") { onLockStudio() }
+    }
+'''
+h = h.replace('    if (pendingLockedFolder != null) {', bottom + '    if (pendingLockedFolder != null) {', 1)
+# Make the dotted category artwork calmer without changing the app-library entry button.
+h = h.replace('val radius = minOf(w, h) * .035f', 'val radius = minOf(w, h) * .022f', 1)
+h = h.replace('line(x1, y1, x2, y2, ember, count)', 'line(x1, y1, x2, y2, ember, (count * .62f).toInt().coerceAtLeast(2))')
+p.write_text(h)

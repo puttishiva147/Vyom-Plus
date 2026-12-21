@@ -2422,6 +2422,203 @@ if panels.exists():
             raise SystemExit("Panels.kt: cannot locate Material3 Slider import")
         panels.write_text(panel_source.replace(anchor, anchor + "import androidx.compose.material3.Text\n", 1))
 
-# v0.4.1: Private Vyom Notes app (local encrypted notes inside Private Space)
-import zlib, base64
-exec(zlib.decompress(base64.b64decode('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')))
+
+# v0.4.1 — add the built-in encrypted notebook to authenticated Private Space.
+home = p.parent / "HomeScreen.kt"
+hs = home.read_text()
+old = '    var configured by remember { mutableStateOf(VyomPinVault.configured(ctx)) }'
+if old not in hs: raise SystemExit("Private Space state anchor missing")
+hs = hs.replace(old, old + '\n    var notesOpen by remember { mutableStateOf(false) }', 1)
+old = '''        } else {
+            Mono("Private Space unlocked. It locks when you close it.", Vx.Dim, 11)
+            Spacer(Modifier.height(12.dp))'''
+new = '''        } else {
+            if (notesOpen) { PrivateNotesApp(onClose = { notesOpen = false }); return }
+            Mono("Private Space unlocked. It locks when you close it.", Vx.Dim, 11)
+            Spacer(Modifier.height(12.dp))
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Vx.Panel)
+                    .border(1.dp, Vx.Edge, RoundedCornerShape(18.dp)).clickable { notesOpen = true }
+                    .padding(14.dp), verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFFFFC857)), contentAlignment = Alignment.Center) {
+                    Text("✎", color = Color(0xFF171717), style = TextStyle(fontSize = 25.sp))
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Mono("VYOM NOTES", Vx.Ivory, 13, 1.2f)
+                    Mono("Private notebook · saved on this device", Vx.Dim, 9)
+                }
+                Mono("OPEN  ›", LocalAccent.current, 10, 1f)
+            }
+            Spacer(Modifier.height(10.dp))'''
+if old not in hs: raise SystemExit("Private Space unlocked panel anchor missing")
+hs = hs.replace(old, new, 1)
+home.write_text(hs)
+
+notes = r'''package com.shiva.vyomplus.launcher
+
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import org.json.JSONArray
+import org.json.JSONObject
+import java.nio.ByteBuffer
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+
+private data class VyomNote(val id:String,val title:String,val body:String,val color:Int,val pinned:Boolean,val updated:Long)
+
+private object VyomNotesVault {
+    private const val alias = "vyom_private_notes_aes"
+    private const val prefs = "vyom_private_notes"
+    private fun key(): SecretKey {
+        val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (ks.getKey(alias, null) as? SecretKey)?.let { return it }
+        val kg = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        kg.init(KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setRandomizedEncryptionRequired(true).build())
+        return kg.generateKey()
+    }
+    fun read(ctx:Context):List<VyomNote> = try {
+        val packed = ctx.getSharedPreferences(prefs, Context.MODE_PRIVATE).getString("blob", null) ?: return emptyList()
+        val bytes = Base64.decode(packed, Base64.NO_WRAP)
+        val bb = ByteBuffer.wrap(bytes)
+        val iv = ByteArray(12).also { bb.get(it) }
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, key(), javax.crypto.spec.GCMParameterSpec(128, iv))
+        val arr = JSONArray(String(cipher.doFinal(ByteArray(bb.remaining()).also { bb.get(it) }), Charsets.UTF_8))
+        (0 until arr.length()).map { n -> arr.getJSONObject(n).let { o ->
+            VyomNote(o.optString("id"),o.optString("title"),o.optString("body"),o.optInt("color"),o.optBoolean("pin"),o.optLong("time"))
+        } }
+    } catch (_:Exception) { emptyList() }
+    fun write(ctx:Context, notes:List<VyomNote>) {
+        val arr=JSONArray()
+        notes.forEach { arr.put(JSONObject().put("id",it.id).put("title",it.title).put("body",it.body).put("color",it.color).put("pin",it.pinned).put("time",it.updated)) }
+        val cipher=Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE,key())
+        val data=cipher.doFinal(arr.toString().toByteArray(Charsets.UTF_8))
+        val packed=ByteBuffer.allocate(cipher.iv.size+data.size).put(cipher.iv).put(data).array()
+        ctx.getSharedPreferences(prefs,Context.MODE_PRIVATE).edit().putString("blob",Base64.encodeToString(packed,Base64.NO_WRAP)).apply()
+    }
+}
+
+@Composable
+internal fun PrivateNotesApp(onClose:()->Unit) {
+    val ctx=LocalContext.current
+    val notes=remember { mutableStateListOf<VyomNote>().apply { addAll(VyomNotesVault.read(ctx)) } }
+    val colors=listOf(0xFF252A31.toInt(),0xFF3B3024.toInt(),0xFF24372F.toInt(),0xFF302A43.toInt(),0xFF3D292D.toInt(),0xFF293744.toInt())
+    var search by remember { mutableStateOf("") }
+    var showEditor by remember { mutableStateOf(false) }
+    var selected by remember { mutableStateOf<VyomNote?>(null) }
+    fun save(){ VyomNotesVault.write(ctx,notes.toList()) }
+    Column(Modifier.fillMaxSize().background(Vx.Graphite).statusBarsPadding().navigationBarsPadding().padding(horizontal=16.dp)) {
+        Row(Modifier.fillMaxWidth().padding(vertical=12.dp),verticalAlignment=Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) { Mono("VYOM NOTES",Vx.Ivory,18,2f); Mono("PRIVATE NOTEBOOK",Vx.Dim,9,1.2f) }
+            VxButton("DONE"){onClose()}
+        }
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Vx.Panel).padding(13.dp),verticalAlignment=Alignment.CenterVertically) {
+            Text("⌕",color=Vx.Dim,fontSize=20.sp); Spacer(Modifier.width(8.dp))
+            Box(Modifier.weight(1f)) {
+                if(search.isBlank()) Mono("Search notes",Vx.Dim,11)
+                BasicTextField(search,{search=it},singleLine=true,cursorBrush=SolidColor(LocalAccent.current),
+                    textStyle=TextStyle(color=Vx.Ivory,fontSize=13.sp,fontFamily=FontFamily.Monospace),modifier=Modifier.fillMaxWidth())
+            }
+            if(search.isNotBlank()) Text("×",Modifier.clickable{search=""}.padding(4.dp),color=Vx.Dim)
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+            Mono("\${notes.size} NOTES",Vx.Dim,9,1.2f); Spacer(Modifier.weight(1f))
+            VxButton("+ NEW NOTE",accent=true){selected=null;showEditor=true}
+        }
+        Spacer(Modifier.height(10.dp))
+        val visible=notes.filter{search.isBlank()||it.title.contains(search,true)||it.body.contains(search,true)}
+            .sortedWith(compareByDescending<VyomNote>{it.pinned}.thenByDescending{it.updated})
+        if(visible.isEmpty()) Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
+            Column(horizontalAlignment=Alignment.CenterHorizontally) {
+                Mono(if(search.isBlank())"YOUR NOTEBOOK IS EMPTY" else "NO MATCHING NOTES",Vx.Ivory,12,1f)
+                Mono("Create a note to get started.",Vx.Dim,10)
+            }
+        } else LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(10.dp),contentPadding=PaddingValues(bottom=20.dp)) {
+            items(visible,key={it.id}) { note ->
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(17.dp)).background(Color(note.color))
+                    .clickable{selected=note;showEditor=true}.padding(14.dp)) {
+                    Row(verticalAlignment=Alignment.CenterVertically) {
+                        Text(note.title.ifBlank{"Untitled note"},Modifier.weight(1f),color=Vx.Ivory,fontSize=14.sp,fontFamily=FontFamily.Monospace,maxLines=1,overflow=TextOverflow.Ellipsis)
+                        if(note.pinned) Text("PINNED",color=LocalAccent.current,fontSize=9.sp)
+                    }
+                    if(note.body.isNotBlank()) { Spacer(Modifier.height(7.dp)); Text(note.body,color=Vx.Ivory.copy(alpha=.82f),fontSize=12.sp,maxLines=5,overflow=TextOverflow.Ellipsis) }
+                    Spacer(Modifier.height(8.dp))
+                    Row(verticalAlignment=Alignment.CenterVertically) {
+                        Text(java.text.SimpleDateFormat("dd MMM · HH:mm",java.util.Locale.getDefault()).format(java.util.Date(note.updated)),Modifier.weight(1f),color=Vx.Ivory.copy(alpha=.55f),fontSize=9.sp)
+                        Text(if(note.pinned)"UNPIN" else "PIN",Modifier.clickable{val i=notes.indexOfFirst{it.id==note.id};if(i>=0)notes[i]=note.copy(pinned=!note.pinned);save()}.padding(6.dp),color=Vx.Ivory,fontSize=9.sp)
+                        Text("DELETE",Modifier.clickable{notes.removeAll{it.id==note.id};save()}.padding(6.dp),color=Color(0xFFFF8C82),fontSize=9.sp)
+                    }
+                }
+            }
+        }
+    }
+    if(showEditor) {
+        var title by remember(selected?.id){mutableStateOf(selected?.title?:"")}
+        var body by remember(selected?.id){mutableStateOf(selected?.body?:"")}
+        var color by remember(selected?.id){mutableIntStateOf(selected?.color?:colors.first())}
+        AlertDialog(onDismissRequest={showEditor=false;selected=null},containerColor=Vx.Panel,
+            title={Text(if(selected==null)"New note" else "Edit note",color=Vx.Ivory)},
+            text={
+                Column(verticalArrangement=Arrangement.spacedBy(9.dp)) {
+                    OutlinedTextField(title,{title=it},label={Text("Title")},singleLine=true)
+                    OutlinedTextField(body,{body=it},label={Text("Write your note")},minLines=5)
+                    Text("NOTE COLOUR",color=Vx.Dim,fontSize=9.sp)
+                    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) { colors.forEach{c->
+                        Box(Modifier.size(27.dp).clip(RoundedCornerShape(8.dp)).background(Color(c))
+                            .border(if(color==c)2.dp else 1.dp,if(color==c)LocalAccent.current else Vx.Edge,RoundedCornerShape(8.dp))
+                            .clickable{color=c})
+                    } }
+                }
+            },
+            confirmButton={TextButton(onClick={
+                val now=System.currentTimeMillis();val old=selected
+                val note=VyomNote(old?.id?:java.util.UUID.randomUUID().toString(),title.trim(),body.trim(),color,old?.pinned?:false,now)
+                val i=notes.indexOfFirst{it.id==note.id};if(i>=0)notes[i]=note else notes.add(0,note)
+                save();showEditor=false;selected=null
+            }){Text("SAVE",color=LocalAccent.current)}},
+            dismissButton={TextButton(onClick={showEditor=false;selected=null}){Text("CANCEL",color=Vx.Dim)}}
+        )
+    }
+}
+'''
+notes_path = p.parent / "Notes.kt"
+notes_path.write_text(notes)
+
+gradle = p.parents[7] / "build.gradle.kts"
+if not gradle.exists(): gradle = p.parents[6] / "build.gradle.kts"
+gs = gradle.read_text()
+if 'versionName = "0.4.0"' in gs:
+    gs = gs.replace('versionName = "0.4.0"', 'versionName = "0.4.1"').replace('versionCode = 13', 'versionCode = 14')
+gradle.write_text(gs)

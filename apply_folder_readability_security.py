@@ -12,7 +12,7 @@ s = s.replace(
 )
 s = s.replace(
     ".padding(horizontal = 3.dp, vertical = 7.dp),\n                            horizontalAlignment = Alignment.CenterHorizontally,\n                        ) {\n                            // Real installed app artwork is shown only after entering its category folder.\n                            AppIcon(repo, app.pkg, 50.dp, original = true)\n                            Spacer(Modifier.height(7.dp))\n                            Mono(app.label, Vx.Ivory, 9, 0f, Modifier.fillMaxWidth(), maxLines = 2)",
-    ".padding(horizontal = 5.dp, vertical = 9.dp),\n                            horizontalAlignment = Alignment.CenterHorizontally,\n                        ) {\n                            // Larger native artwork improves recognition and avoids tiny, low-visibility icons.\n                            AppIcon(repo, app.pkg, 68.dp, original = true)\n                            Spacer(Modifier.height(9.dp))\n                            Mono(app.label, Vx.Ivory, 11, 0f, Modifier.fillMaxWidth(), maxLines = 2)"
+    ".padding(horizontal = 5.dp, vertical = 9.dp),\n                            horizontalAlignment = Alignment.CenterHorizontally,\n                        ) {\n                            // Larger native artwork improves recognition and avoids tiny, low-visibility icons.\n                            AppIcon(repo, app.pkg, 68.dp)\n                            Spacer(Modifier.height(9.dp))\n                            Mono(app.label, Vx.Ivory, 11, 0f, Modifier.fillMaxWidth(), maxLines = 2)"
 )
 
 # Give the Private Space unlock flow a centered, uncluttered surface with clear hierarchy.

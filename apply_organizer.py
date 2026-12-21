@@ -1904,3 +1904,165 @@ h = h.replace(
     '@OptIn(ExperimentalFoundationApi::class)' + chr(10) + '@Composable' + chr(10) + 'private fun LeftAppLibrary('
 )
 home.write_text(h)
+
+
+# Redesign the App Library as a full-screen native launcher grid, not a website-style navigation rail.
+import re as _re
+library_ui = r"""
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun LeftAppLibrary(
+    repo: AppRepo, apps: List<AppInfo>, onClose: () -> Unit, onMenu: (AppInfo) -> Unit,
+    onSettings: () -> Unit, onHidden: () -> Unit, onLockStudio: () -> Unit,
+) {
+    var query by remember { mutableStateOf("") }
+    var collapsed by remember { mutableStateOf(emptySet<String>()) }
+    val ctx = LocalContext.current
+    val visibleApps = remember(apps) {
+        apps.filter { it.pkg !in LP.hidden }.distinctBy { it.pkg }.sortedBy { it.label.lowercase() }
+    }
+    val matching = remember(visibleApps, query) {
+        if (query.isBlank()) visibleApps
+        else visibleApps.filter {
+            it.label.contains(query.trim(), ignoreCase = true) ||
+                it.pkg.contains(query.trim(), ignoreCase = true)
+        }
+    }
+    val grouped = remember(matching) {
+        libraryGroups.associate { group ->
+            group.name to matching.filter { appLibraryCategory(ctx, it) == group.name }
+        }
+    }
+    Column(
+        Modifier.fillMaxSize()
+            .background(Color(0xFF090A0B))
+            .statusBarsPadding().navigationBarsPadding()
+            .padding(horizontal = 18.dp, vertical = 12.dp)
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(bottom = 15.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Mono("APP LIBRARY", Vx.Ivory, 17, 2.5f)
+                Mono("${matching.size} APPLICATIONS", Vx.Dim, 9, 1.4f)
+            }
+            VxButton("⚙") { onSettings() }
+            Spacer(Modifier.width(8.dp))
+            VxButton("×") { onClose() }
+        }
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+                .background(Color(0xFF17191C))
+                .border(1.dp, Vx.Edge, RoundedCornerShape(18.dp))
+                .padding(horizontal = 14.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Mono("⌕", Vx.Dim, 20)
+            Spacer(Modifier.width(10.dp))
+            Box(Modifier.weight(1f)) {
+                if (query.isBlank()) Mono("Search apps", Vx.Dim, 13)
+                BasicTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    singleLine = true,
+                    cursorBrush = SolidColor(LocalAccent.current),
+                    textStyle = TextStyle(color = Vx.Ivory, fontFamily = FontFamily.Monospace, fontSize = 14.sp),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            if (query.isNotBlank()) VxButton("×") { query = "" }
+        }
+        Spacer(Modifier.height(12.dp))
+        if (matching.isEmpty()) {
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Mono("NO APPS FOUND", Vx.Ivory, 14, 2f)
+                    Spacer(Modifier.height(5.dp))
+                    Mono("Try a different app name or package.", Vx.Dim, 10)
+                    if (query.isNotBlank()) {
+                        Spacer(Modifier.height(12.dp))
+                        VxButton("CLEAR SEARCH") { query = "" }
+                    }
+                }
+            }
+        } else {
+            androidx.compose.foundation.lazy.LazyColumn(
+                Modifier.weight(1f).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(7.dp),
+            ) {
+                libraryGroups.forEach { group ->
+                    val members = grouped[group.name].orEmpty()
+                    if (members.isNotEmpty()) {
+                        item(key = "library_header_${group.name}") {
+                            Row(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        collapsed = if (group.name in collapsed) collapsed - group.name else collapsed + group.name
+                                    }
+                                    .padding(top = 13.dp, bottom = 7.dp, start = 3.dp, end = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Box(
+                                    Modifier.size(29.dp).clip(RoundedCornerShape(9.dp)).background(Color(0xFF1C1F22)),
+                                    contentAlignment = Alignment.Center,
+                                ) { Mono(group.symbol, LocalAccent.current, 15) }
+                                Spacer(Modifier.width(10.dp))
+                                Mono(group.name, Vx.Ivory, 12, 0.5f, Modifier.weight(1f))
+                                Mono("${members.size}", Vx.Dim, 10)
+                                Spacer(Modifier.width(8.dp))
+                                Mono(if (group.name in collapsed && query.isBlank()) "+" else "−", Vx.Dim, 15)
+                            }
+                        }
+                        if (group.name !in collapsed || query.isNotBlank()) {
+                            members.chunked(4).forEachIndexed { rowIndex, rowApps ->
+                                item(key = "library_grid_${group.name}_$rowIndex") {
+                                    Row(
+                                        Modifier.fillMaxWidth().padding(top = 5.dp, bottom = 7.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        rowApps.forEach { app ->
+                                            Column(
+                                                Modifier.weight(1f).clip(RoundedCornerShape(15.dp))
+                                                    .combinedClickable(
+                                                        onClick = {
+                                                            if (!repo.launch(app.pkg)) toast(ctx, "Cannot open ${app.label}") else onClose()
+                                                        },
+                                                        onLongClick = { onMenu(app) },
+                                                    )
+                                                    .padding(horizontal = 3.dp, vertical = 8.dp),
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                            ) {
+                                                AppIcon(repo, app.pkg, 44.dp)
+                                                Spacer(Modifier.height(7.dp))
+                                                Mono(app.label, Vx.Ivory, 9, 0f, Modifier.fillMaxWidth())
+                                            }
+                                        }
+                                        repeat(4 - rowApps.size) { Spacer(Modifier.weight(1f)) }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.Center) {
+            Mono("Swipe from left edge or tap the dock button to open", Vx.Dim, 8)
+        }
+    }
+}
+"""
+h, count = _re.subn(
+    r'@OptIn\(ExperimentalFoundationApi::class\)\s*@Composable\s*private fun LeftAppLibrary\(.*?\n\}',
+    library_ui, h, count=1, flags=_re.S,
+)
+if count != 1:
+    raise SystemExit("Could not replace the current App Library UI")
+home.write_text(h)
+
+# Increment the launcher patch version for the redesigned grid experience.
+gs = appgradle.read_text()
+gs = gs.replace('versionCode = 8', 'versionCode = 9').replace('versionName = "0.3.5"', 'versionName = "0.3.6"')
+appgradle.write_text(gs)

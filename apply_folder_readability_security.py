@@ -179,6 +179,11 @@ org.write_text(o)
 # Keep App Library folder shortcuts in Compose state and refresh after create/edit/delete.
 h = p.read_text()
 h = h.replace(
+    'var manageLibraryFolders by remember { mutableStateOf(false) }',
+    'var manageLibraryFolders by remember { mutableStateOf(false) }\\n    var pendingLockedFolder by remember { mutableStateOf<String?>(null) }\\n    var folderUnlockPin by remember { mutableStateOf("") }\\n    var folderUnlockError by remember { mutableStateOf("") }',
+    1,
+)
+h = h.replace(
     'var openLibraryFolderId by remember { mutableStateOf<String?>(null) }',
     'var openLibraryFolderId by remember { mutableStateOf<String?>(null) }\n    var libraryFolders by remember { mutableStateOf(FolderStore.all(LocalContext.current)) }'
 )

@@ -82,3 +82,13 @@ QR scanning uses Google Play services' code scanner (`play-services-code-scanner
 - Adds left/right lock-screen shortcut choices to the Lock Screen Studio design preview.
 - Persists clock style, colour, position, and shortcut preview selections.
 - The preview does not override Android/OEM lock-screen UI or system shortcuts; wallpaper selection applies to the lock-screen wallpaper where supported.
+
+
+## Vyom+ 0.3.5 — Left App Library
+
+- Replaces the traditional full-screen app drawer with a single left-side App Library.
+- The dock's central 9-dot control opens the library on one tap; a left-edge inward swipe opens the same surface.
+- Searches installed launchable apps by label or package name and launches directly from results.
+- Organizes apps dynamically into expandable categories using installed app metadata and app labels/package identifiers; no app catalogue is hardcoded.
+- Keeps original app icons, long-press app actions, and existing installed-app discovery intact.
+- The old drawer composable and its drawer-only Settings tile are removed from the generated launcher source.

@@ -963,3 +963,15 @@ import re
 h = p.read_text()
 h = h.replace('@Composable\\n\\n@Composable\\nprivate fun HiddenAppsScreen(', '@Composable\\nprivate fun HiddenAppsScreen(', 1)
 p.write_text(h)
+
+# Keep exactly one Compose annotation on the Hidden Apps screen.
+h = p.read_text()
+lines = h.splitlines()
+idx = next((i for i, line in enumerate(lines) if line.startswith("private fun HiddenAppsScreen(")), -1)
+if idx >= 0:
+    annotations = [i for i in range(max(0, idx - 6), idx) if lines[i].strip() == "@Composable"]
+    while len(annotations) > 1:
+        del lines[annotations[0]]
+        idx -= 1
+        annotations = [i for i in range(max(0, idx - 6), idx) if lines[i].strip() == "@Composable"]
+p.write_text("\n".join(lines) + "\n")

@@ -74,6 +74,7 @@ jobs:
           python3 apply_folder_lock_refresh.py
           python3 apply_final_library_audit.py
           python3 apply_library_regression_fix.py
+          python3 apply_dock_center_and_library_spacing.py
 
       - name: Package source for repair
         if: always()

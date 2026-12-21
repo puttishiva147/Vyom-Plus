@@ -1648,3 +1648,259 @@ appgradle = p.parents[7] / "build.gradle.kts"
 gs = appgradle.read_text()
 gs = gs.replace('versionCode = 6', 'versionCode = 7').replace('versionName = "0.3.3"', 'versionName = "0.3.4"')
 appgradle.write_text(gs)
+
+
+# Replace the legacy full-screen App Drawer with one left-side App Library.
+home = p.parent / "HomeScreen.kt"
+h = home.read_text()
+h = h.replace('var drawer by remember { mutableStateOf(false) }', 'var appLibrary by remember { mutableStateOf(false) }')
+h = h.replace('var focusSearch by remember { mutableStateOf(false) }', '')
+h = h.replace('var hiddenReveal by remember { mutableStateOf(false) }', '')
+h = h.replace('var drawerTapCount by remember { mutableIntStateOf(0) }', '')
+h = h.replace('drawer = false; qs = false; settings = false; picker = false; menu = null', 'appLibrary = false; qs = false; settings = false; picker = false; menu = null')
+h = h.replace('BackHandler(enabled = drawer || qs || settings || picker || menu != null || hiddenScreen || widgetManager)', 'BackHandler(enabled = appLibrary || qs || settings || picker || menu != null || hiddenScreen || widgetManager || lockStudio)')
+h = h.replace('            hiddenReveal -> hiddenReveal = false\n', '')
+h = h.replace('            else -> drawer = false', '            appLibrary -> appLibrary = false\n            else -> qs = false')
+h = h.replace('else -> { focusSearch = true; drawer = true }', 'else -> appLibrary = true')
+h = h.replace('if (acc[0] < -140f) { focusSearch = false; drawer = true }', 'if (acc[0] < -140f) { /* App Library opens only from the dock or left-edge gesture. */ }')
+h = h.replace('Dock(vm.repo, apps, onMenu = { menu = it }, onDrawer = { focusSearch = false; drawer = true }, onHidden = { drawer = false; hiddenScreen = true; hiddenUnlocked = false })',
+              'Dock(vm.repo, apps, onMenu = { menu = it }, onLibrary = { appLibrary = true }, onHidden = { appLibrary = false; hiddenScreen = true; hiddenUnlocked = false })')
+old_overlay = '''            AnimatedVisibility(drawer, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
+                Drawer(vm.repo, apps, focusSearch, onClose = { drawer = false }, onMenu = { menu = it }, onSettings = { drawer = false; settings = true }, onLockStudio = { drawer = false; lockStudio = true }, onHidden = { drawer = false; hiddenScreen = true; hiddenUnlocked = false })
+            }'''
+new_overlay = '''            AnimatedVisibility(
+                visible = appLibrary,
+                enter = androidx.compose.animation.slideInHorizontally(initialOffsetX = { -it }) + fadeIn(),
+                exit = androidx.compose.animation.slideOutHorizontally(targetOffsetX = { -it }) + fadeOut(),
+            ) {
+                Box(Modifier.fillMaxSize()) {
+                    Box(Modifier.fillMaxSize().background(Color(0x99000000)).clickable { appLibrary = false })
+                    LeftAppLibrary(
+                        repo = vm.repo,
+                        apps = apps,
+                        onClose = { appLibrary = false },
+                        onMenu = { menu = it },
+                        onSettings = { appLibrary = false; settings = true },
+                        onHidden = { appLibrary = false; hiddenScreen = true; hiddenUnlocked = false },
+                        onLockStudio = { appLibrary = false; lockStudio = true },
+                    )
+                }
+            }'''
+if old_overlay not in h: raise SystemExit("Legacy drawer overlay anchor missing; refusing to leave two app discovery surfaces.")
+h = h.replace(old_overlay, new_overlay, 1)
+edge_code = '''            val edgeThresholdPx = with(androidx.compose.ui.platform.LocalDensity.current) { 76.dp.toPx() }
+            Box(
+                Modifier.align(Alignment.CenterStart).offset(x = 24.dp).width(28.dp).fillMaxHeight()
+                    .statusBarsPadding().navigationBarsPadding()
+                    .pointerInput(Unit) {
+                        var distance = 0f
+                        androidx.compose.foundation.gestures.detectHorizontalDragGestures(
+                            onHorizontalDrag = { _, amount -> distance += amount },
+                            onDragEnd = { if (distance > edgeThresholdPx) appLibrary = true; distance = 0f },
+                            onDragCancel = { distance = 0f },
+                        )
+                    }
+            )
+'''
+if edge_code.strip() not in h:
+    anchor = '            Column(Modifier.fillMaxSize().statusBarsPadding()) {'
+    if anchor not in h: raise SystemExit("Home root content column anchor missing")
+    h = h.replace(anchor, edge_code + '\n' + anchor, 1)
+h = h.replace('private fun Dock(repo: AppRepo, apps: List<AppInfo>, onMenu: (AppInfo) -> Unit, onDrawer: () -> Unit, onHidden: () -> Unit)',
+              'private fun Dock(repo: AppRepo, apps: List<AppInfo>, onMenu: (AppInfo) -> Unit, onLibrary: () -> Unit, onHidden: () -> Unit)')
+old_dock_click = '''.combinedClickable(onClick = {
+                    taps++
+                    if (taps >= 3) { pending?.cancel(); pending = null; taps = 0; onHidden() }
+                    else { pending?.cancel(); pending = scope.launch { kotlinx.coroutines.delay(520); taps = 0; onDrawer() } }
+                }, onLongClick = { pending?.cancel(); taps = 0; onHidden() })'''
+new_dock_click = '''.combinedClickable(onClick = { onLibrary() }, onLongClick = { onHidden() })'''
+if old_dock_click not in h: raise SystemExit("Dock 9-dot interaction anchor missing")
+h = h.replace(old_dock_click, new_dock_click, 1)
+h = h.replace('    val scope = rememberCoroutineScope()\n    var taps by remember { mutableIntStateOf(0) }\n    var pending by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }\n', '', 1)
+import re as _re
+h, drawer_count = _re.subn(r'// -{8,} drawer\s*@Composable\s*private fun Drawer\(.*?(?=@Composable\s*private fun AppMenu\()', '', h, count=1, flags=_re.S)
+if drawer_count != 1: raise SystemExit("Could not fully remove legacy Drawer composable")
+h = h.replace('// ------------------------------------------------------------------------ drawer\n', '')
+h += r"""
+
+private data class LibraryGroup(val name: String, val symbol: String)
+private val libraryGroups = listOf(
+    LibraryGroup("Communication", "◉"), LibraryGroup("Social", "◎"),
+    LibraryGroup("Productivity", "▤"), LibraryGroup("Education", "⌑"),
+    LibraryGroup("Entertainment", "▷"), LibraryGroup("Media", "♫"),
+    LibraryGroup("Tools", "⚒"), LibraryGroup("Utilities", "⊞"),
+    LibraryGroup("Games", "✣"), LibraryGroup("System Apps", "⚙"),
+)
+
+private fun appLibraryCategory(context: android.content.Context, app: AppInfo): String {
+    val key = (app.label + " " + app.pkg).lowercase()
+    val appInfo = try { context.packageManager.getApplicationInfo(app.pkg, 0) } catch (_: Exception) { null }
+    if (appInfo?.category == android.content.pm.ApplicationInfo.CATEGORY_GAME) return "Games"
+    fun has(vararg terms: String) = terms.any { key.contains(it) }
+    return when {
+        has("whatsapp", "telegram", "signal", "messag", "sms", "dialer", "phone", "contact", "gmail", "outlook", "mail") -> "Communication"
+        has("instagram", "facebook", "snapchat", "reddit", "linkedin", "pinterest", "twitter", "threads", "social") -> "Social"
+        has("classroom", "school", "learn", "education", "course", "duolingo", "khan", "student", "study") -> "Education"
+        has("netflix", "hotstar", "primevideo", "disney", "stream", "movie", "ott", "video") -> "Entertainment"
+        has("music", "spotify", "player", "podcast", "gallery", "photos", "camera", "editor", "recorder") -> "Media"
+        has("docs", "sheets", "slides", "office", "word", "excel", "drive", "notion", "calendar", "notes", "task", "todo", "meet", "zoom") -> "Productivity"
+        has("browser", "chrome", "firefox", "file", "manager", "scanner", "qr", "terminal", "vpn", "security") -> "Tools"
+        has("calculator", "clock", "alarm", "weather", "compass", "flashlight", "torch", "unit", "converter") -> "Utilities"
+        appInfo != null && (appInfo.flags and (android.content.pm.ApplicationInfo.FLAG_SYSTEM or android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0 -> "System Apps"
+        else -> "Tools"
+    }
+}
+
+@Composable
+private fun LeftAppLibrary(
+    repo: AppRepo, apps: List<AppInfo>, onClose: () -> Unit, onMenu: (AppInfo) -> Unit,
+    onSettings: () -> Unit, onHidden: () -> Unit, onLockStudio: () -> Unit,
+) {
+    var query by remember { mutableStateOf("") }
+    var expanded by remember { mutableStateOf(setOf("Communication", "Productivity")) }
+    val ctx = LocalContext.current
+    val visibleApps = remember(apps) { apps.filter { it.pkg !in LP.hidden }.sortedBy { it.label.lowercase() } }
+    val matching = remember(visibleApps, query) {
+        if (query.isBlank()) visibleApps
+        else visibleApps.filter { it.label.contains(query.trim(), ignoreCase = true) || it.pkg.contains(query.trim(), ignoreCase = true) }
+    }
+    val grouped = remember(matching) {
+        libraryGroups.associate { group -> group.name to matching.filter { appLibraryCategory(ctx, it) == group.name } }
+    }
+    Column(
+        Modifier.fillMaxHeight().fillMaxWidth(0.88f).widthIn(max = 380.dp)
+            .background(Color(0xF20B0B0C), RoundedCornerShape(topEnd = 26.dp, bottomEnd = 26.dp))
+            .border(1.dp, Vx.Edge, RoundedCornerShape(topEnd = 26.dp, bottomEnd = 26.dp))
+            .statusBarsPadding().navigationBarsPadding().padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Mono("APP LIBRARY", Vx.Ivory, 15, 3f)
+                Mono("${visibleApps.size} INSTALLED APPS", Vx.Dim, 9, 1.5f)
+            }
+            VxButton("×") { onClose() }
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Vx.Panel)
+                .border(1.dp, Vx.Edge, RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Mono("⌕", Vx.Dim, 19)
+            Spacer(Modifier.width(8.dp))
+            Box(Modifier.weight(1f)) {
+                if (query.isBlank()) Mono("Search all apps", Vx.Dim, 12)
+                BasicTextField(
+                    value = query, onValueChange = { query = it }, singleLine = true,
+                    cursorBrush = SolidColor(LocalAccent.current),
+                    textStyle = TextStyle(color = Vx.Ivory, fontFamily = FontFamily.Monospace, fontSize = 13.sp),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            if (query.isNotBlank()) VxButton("×") { query = "" }
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            VxButton("EXPAND ALL") { expanded = libraryGroups.map { it.name }.toSet() }
+            VxButton("SETTINGS") { onSettings() }
+            VxButton("PRIVATE") { onHidden() }
+            VxButton("LOCK SCREEN") { onLockStudio() }
+        }
+        Spacer(Modifier.height(8.dp))
+        if (matching.isEmpty()) {
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Mono("NO APPS FOUND", Vx.Ivory, 13, 2f)
+                    Mono("Try another app name.", Vx.Dim, 10)
+                    if (query.isNotBlank()) VxButton("CLEAR SEARCH") { query = "" }
+                }
+            }
+        } else {
+            androidx.compose.foundation.lazy.LazyColumn(
+                Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                libraryGroups.forEach { group ->
+                    val members = grouped[group.name].orEmpty()
+                    if (members.isNotEmpty()) {
+                        item(key = "library_group_${group.name}") {
+                            Row(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                    .clickable { expanded = if (group.name in expanded) expanded - group.name else expanded + group.name }
+                                    .padding(horizontal = 9.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Mono(group.symbol, LocalAccent.current, 16)
+                                Spacer(Modifier.width(10.dp))
+                                Mono(group.name.uppercase(), Vx.Ivory, 10, 1.5f, Modifier.weight(1f))
+                                Mono("${members.size}", Vx.Dim, 10)
+                                Spacer(Modifier.width(8.dp))
+                                Mono(if (group.name in expanded || query.isNotBlank()) "−" else "+", Vx.Dim, 14)
+                            }
+                        }
+                        if (group.name in expanded || query.isNotBlank()) {
+                            items(members, key = { it.pkg }) { app ->
+                                Row(
+                                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                        .combinedClickable(onClick = {
+                                            if (!repo.launch(app.pkg)) toast(ctx, "Cannot open ${app.label}") else onClose()
+                                        }, onLongClick = { onMenu(app) })
+                                        .padding(horizontal = 8.dp, vertical = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    AppIcon(repo, app.pkg, 38.dp)
+                                    Spacer(Modifier.width(12.dp))
+                                    Mono(app.label, Vx.Ivory, 12, 0f, Modifier.weight(1f))
+                                    Mono("›", Vx.Dim, 17)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+"""
+for imp in ["import androidx.compose.foundation.lazy.items", "import androidx.compose.foundation.gestures.detectHorizontalDragGestures"]:
+    if imp not in h: h = h.replace("import androidx.compose.foundation.*\n", "import androidx.compose.foundation.*\n" + imp + "\n", 1)
+home.write_text(h)
+
+
+# Remove the now-unused legacy Settings-as-drawer-tile implementation as well.
+h = _re.subn(r'@Composable\s*private fun SettingsDrawerAppTile\(.*?\n\}', '', h, count=1, flags=_re.S)[0]
+home.write_text(h)
+
+# Ship the drawer replacement as the next patch release.
+appgradle = p.parents[7] / "build.gradle.kts"
+gs = appgradle.read_text()
+gs = gs.replace('versionCode = 7', 'versionCode = 8').replace('versionName = "0.3.4"', 'versionName = "0.3.5"')
+appgradle.write_text(gs)
+
+
+# Final navigation cleanup: BackHandler must reference the replacement library state only.
+h = h.replace(
+    'BackHandler(enabled = drawer || qs || settings || picker || menu != null || hiddenScreen || widgetManager || lockStudio)',
+    'BackHandler(enabled = appLibrary || qs || settings || picker || menu != null || hiddenScreen || widgetManager || lockStudio)'
+)
+home.write_text(h)
+
+
+# Kotlin compile fixes for the new edge gesture and combined-click app rows.
+h = h.replace(
+    'androidx.compose.foundation.gestures.detectHorizontalDragGestures(',
+    'detectHorizontalDragGestures('
+)
+h = h.replace(
+    '@Composable\\nprivate fun LeftAppLibrary(',
+    '@OptIn(ExperimentalFoundationApi::class)\\n@Composable\\nprivate fun LeftAppLibrary('
+)
+home.write_text(h)
+
+
+# Ensure the Library's combinedClickable API is explicitly opted into.
+h = h.replace(
+    '@Composable' + chr(10) + 'private fun LeftAppLibrary(',
+    '@OptIn(ExperimentalFoundationApi::class)' + chr(10) + '@Composable' + chr(10) + 'private fun LeftAppLibrary('
+)
+home.write_text(h)

@@ -645,7 +645,7 @@ p.write_text(h)
 h = p.read_text()
 h = h.replace(
     'var openLibraryFolderId by remember { mutableStateOf<String?>(null) }',
-    'var openLibraryFolderId by remember { mutableStateOf<String?>(null) }\\n    var libraryFolders by remember { mutableStateOf(FolderStore.all(LocalContext.current)) }',
+    'var openLibraryFolderId by remember { mutableStateOf<String?>(null) }\n    var libraryFolders by remember { mutableStateOf(FolderStore.all(LocalContext.current)) }',
     1,
 )
 h = h.replace('val userFolders = FolderStore.all(ctx)', 'val userFolders = libraryFolders', 1)
@@ -658,15 +658,15 @@ h = h.replace(
 # cannot consume the vertical space intended for categories and user folders.
 import re
 h, removed = re.subn(
-    r'        Row\\(\\n            Modifier\\.fillMaxWidth\\(\\)\\.height\\(54\\.dp\\).*?        Spacer\\(Modifier\\.height\\(12\\.dp\\)\\)\\n',
+    r'        Row\(\n            Modifier\.fillMaxWidth\(\)\.height\(54\.dp\).*?        Spacer\(Modifier\.height\(12\.dp\)\)\n',
     '',
     h,
     count=1,
     flags=re.S,
 )
 # Global results are shown from the root, not only after opening a category.
-h = h.replace('if (selectedCategory == null) {\\n            val userFolders = libraryFolders',
-              'if (selectedCategory == null && query.isBlank()) {\\n            val userFolders = libraryFolders', 1)
+h = h.replace('if (selectedCategory == null) {\n            val userFolders = libraryFolders',
+              'if (selectedCategory == null && query.isBlank()) {\n            val userFolders = libraryFolders', 1)
 h = h.replace('if (selectedCategory == null) "\\u0024{visibleApps.size} APPLICATIONS" else "\\u0024{folderApps.size} APPLICATIONS"',
               'if (query.isNotBlank()) "\\u0024{folderApps.size} SEARCH RESULTS" else if (selectedCategory == null) "\\u0024{visibleApps.size} APPLICATIONS" else "\\u0024{folderApps.size} APPLICATIONS"', 1)
 # New Folder belongs immediately beneath the custom-folder strip. Folder Lock

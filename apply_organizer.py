@@ -2401,6 +2401,13 @@ if old not in hs: raise SystemExit("Private Space unlocked panel anchor missing"
 hs = hs.replace(old, new, 1)
 home.write_text(hs)
 
+home = p.parent / "HomeScreen.kt"
+h = home.read_text()
+old_visibility = "private object VyomPinVault"
+if old_visibility in h:
+    h = h.replace(old_visibility, "object VyomPinVault", 1)
+    home.write_text(h)
+
 notes = r'''package com.shiva.vyomplus.launcher
 
 import android.content.Context

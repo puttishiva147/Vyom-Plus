@@ -49,12 +49,12 @@ edit("Core.kt", [
         if (LP.iconThemeMode == 0) {
             // Launcher-only dot framing; never alters the installed app's icon resource.
             androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-                val minSide = minOf(size.width, size.height)
+                val minSide = minOf(this.size.width, this.size.height)
                 val dot = minSide * .035f
                 val pitch = minSide * .16f
                 for (row in 0..2) for (col in 0..2) {
                     drawCircle(Vx.Ivory.copy(alpha = .22f), dot,
-                        androidx.compose.ui.geometry.Offset(size.width * .13f + col * pitch, size.height * .13f + row * pitch))
+                        androidx.compose.ui.geometry.Offset(this.size.width * .13f + col * pitch, this.size.height * .13f + row * pitch))
                 }
             }
             bmp?.let { Image(it, null, Modifier.fillMaxSize(.76f), contentScale = ContentScale.Fit) }

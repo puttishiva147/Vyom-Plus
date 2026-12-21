@@ -40,7 +40,10 @@ s = s.replace('Mono(group.name, Vx.Ivory, 13, .1f', 'Mono(group.name, Vx.Ivory, 
 s = s.replace('    var selectedCategory by remember { mutableStateOf<String?>(null) }',
 '''    var selectedCategory by remember { mutableStateOf<String?>(null) }
     var manageLibraryFolders by remember { mutableStateOf(false) }
-    var openLibraryFolderId by remember { mutableStateOf<String?>(null) }''')
+    var openLibraryFolderId by remember { mutableStateOf<String?>(null) }
+    var pendingLockedFolder by remember { mutableStateOf<String?>(null) }
+    var folderUnlockPin by remember { mutableStateOf("") }
+    var folderUnlockError by remember { mutableStateOf("") }''')
 s = s.replace(
 '''        if (selectedCategory == null) {
             if (visibleGroups.isEmpty()) {''',

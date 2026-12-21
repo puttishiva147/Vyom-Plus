@@ -46,7 +46,7 @@ private fun LibraryCategoryIcon(category: String, modifier: Modifier = Modifier)
 s = s[:start] + vector + s[end:]
 
 old = 'LaunchedEffect(BranchProfiles.selected(ctx)) { libraryFolders = FolderStore.all(ctx) }'
-new = 'LaunchedEffect(appLibrary, HomeSignal.tick, BranchProfiles.selected(ctx)) { if (appLibrary) libraryFolders = FolderStore.all(ctx) }'
+new = 'LaunchedEffect(HomeSignal.tick, BranchProfiles.selected(ctx)) { libraryFolders = FolderStore.all(ctx) }'
 if old in s: s = s.replace(old, new, 1)
 elif new not in s: raise SystemExit("App Library folder refresh effect anchor missing")
 

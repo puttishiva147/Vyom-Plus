@@ -1641,3 +1641,10 @@ if old_tile not in o:
     raise SystemExit("Permanent NEW GROUP tile anchor not found; refusing to patch wrong source.")
 o = o.replace(old_tile, "", 1)
 organizer.write_text(o)
+
+
+# Version the folder UX correction as a patch release.
+appgradle = p.parents[7] / "build.gradle.kts"
+gs = appgradle.read_text()
+gs = gs.replace('versionCode = 6', 'versionCode = 7').replace('versionName = "0.3.3"', 'versionName = "0.3.4"')
+appgradle.write_text(gs)

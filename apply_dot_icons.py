@@ -39,8 +39,8 @@ new = """    val iconShape = shapeOf(LP.shape)
                 val cellW = this.size.width / columns
                 val cellH = this.size.height / rows
                 for (row in 0 until rows) for (col in 0 until columns) {
-                    val px = ((col + .5f) * sourceBitmap.width / columns).toInt().coerceIn(0, bmp.width - 1)
-                    val py = ((row + .5f) * sourceBitmap.height / rows).toInt().coerceIn(0, bmp.height - 1)
+                    val px = ((col + .5f) * sourceBitmap.width / columns).toInt().coerceIn(0, sourceBitmap.width - 1)
+                    val py = ((row + .5f) * sourceBitmap.height / rows).toInt().coerceIn(0, sourceBitmap.height - 1)
                     val color = dotPixels[px, py]
                     if (color.alpha > .12f) {
                         drawCircle(color, minOf(cellW, cellH) * .37f,
@@ -49,7 +49,7 @@ new = """    val iconShape = shapeOf(LP.shape)
                 }
             }
         } else if (LP.iconThemeMode == 1) {
-            sourceBitmap?.let { Image(it, null, Modifier.fillMaxSize().padding(0.5.dp), contentScale = ContentScale.Fit)
+            sourceBitmap?.let { Image(it, null, Modifier.fillMaxSize().padding(0.5.dp), contentScale = ContentScale.Fit) }
         }
     }"""
 if new not in s:

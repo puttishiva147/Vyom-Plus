@@ -66,6 +66,7 @@ jobs:
           python3 apply_folder_readability_security.py src/Vyom-Plus
           python3 apply_ux_motion_icons.py src/Vyom-Plus
           python3 apply_app_library_layout_fix.py
+          python3 apply_app_category_grid_fix.py
 
       - name: Package source for repair
         if: always()

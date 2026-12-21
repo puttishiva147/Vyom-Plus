@@ -630,8 +630,7 @@ private fun HomeEditSheet(onClose: () -> Unit, onWidgets: () -> Unit, onFolders:
                 Spacer(Modifier.weight(1f))
                 VxButton("CLOSE") { onClose() }
             }
-            VxButton("ADD WIDGETS", Modifier.fillMaxWidth(), accent = true) { onWidgets() }
-            VxButton("CREATE / MANAGE FOLDERS", Modifier.fillMaxWidth()) { onFolders() }
+                    VxButton("CREATE / MANAGE FOLDERS", Modifier.fillMaxWidth()) { onFolders() }
             VxButton("HOME LAYOUT & SETTINGS", Modifier.fillMaxWidth()) { onSettings() }
             Mono("Long-press an app to move it, add it to a folder, or manage it.", Vx.Dim, 10)
         }
@@ -1121,7 +1120,7 @@ hs = hs.replace("""        Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), h
 """, "")
 
 # Insert a native-looking Settings app tile in the same grid as installed applications.
-drawer_anchor = "items(sortedApps, key = { it.pkg }) { AppCell(repo, it, true, onMenu) }"
+drawer_anchor = "items(sorted, key = { it.pkg }) { AppCell(repo, it, true, onMenu) }"
 if "SettingsDrawerAppTile(onClick = onSettings)" not in hs:
     if drawer_anchor not in hs:
         raise SystemExit("Settings app tile: app drawer grid anchor missing")
@@ -1159,8 +1158,8 @@ if "var widgetManager by remember" not in hs:
                     "    var settings by remember { mutableStateOf(false) }\n    var widgetManager by remember { mutableStateOf(false) }", 1)
 
 hs = hs.replace(
-    "BackHandler(enabled = drawer || qs || settings || picker || menu != null || homeEditMenu || hiddenReveal)",
-    "BackHandler(enabled = drawer || qs || settings || picker || menu != null || homeEditMenu || hiddenReveal || widgetManager)"
+    "BackHandler(enabled = drawer || qs || settings || picker || menu != null || hiddenScreen)",
+    "BackHandler(enabled = drawer || qs || settings || picker || menu != null || hiddenScreen || widgetManager)"
 )
 
 hs = hs.replace(

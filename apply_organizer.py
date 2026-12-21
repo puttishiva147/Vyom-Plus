@@ -1904,3 +1904,330 @@ h = h.replace(
     '@OptIn(ExperimentalFoundationApi::class)' + chr(10) + '@Composable' + chr(10) + 'private fun LeftAppLibrary('
 )
 home.write_text(h)
+
+
+# Redesign the App Library as a full-screen native launcher grid, not a website-style navigation rail.
+import re as _re
+library_ui = r"""
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun LeftAppLibrary(
+    repo: AppRepo, apps: List<AppInfo>, onClose: () -> Unit, onMenu: (AppInfo) -> Unit,
+    onSettings: () -> Unit, onHidden: () -> Unit, onLockStudio: () -> Unit,
+) {
+    var query by remember { mutableStateOf("") }
+    var collapsed by remember { mutableStateOf(emptySet<String>()) }
+    val ctx = LocalContext.current
+    val visibleApps = remember(apps) {
+        apps.filter { it.pkg !in LP.hidden }.distinctBy { it.pkg }.sortedBy { it.label.lowercase() }
+    }
+    val matching = remember(visibleApps, query) {
+        if (query.isBlank()) visibleApps
+        else visibleApps.filter {
+            it.label.contains(query.trim(), ignoreCase = true) ||
+                it.pkg.contains(query.trim(), ignoreCase = true)
+        }
+    }
+    val grouped = remember(matching) {
+        libraryGroups.associate { group ->
+            group.name to matching.filter { appLibraryCategory(ctx, it) == group.name }
+        }
+    }
+    Column(
+        Modifier.fillMaxSize()
+            .background(Color(0xFF090A0B))
+            .statusBarsPadding().navigationBarsPadding()
+            .padding(horizontal = 18.dp, vertical = 12.dp)
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(bottom = 15.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Mono("APP LIBRARY", Vx.Ivory, 17, 2.5f)
+                Mono("${matching.size} APPLICATIONS", Vx.Dim, 9, 1.4f)
+            }
+            VxButton("⚙") { onSettings() }
+            Spacer(Modifier.width(8.dp))
+            VxButton("×") { onClose() }
+        }
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+                .background(Color(0xFF17191C))
+                .border(1.dp, Vx.Edge, RoundedCornerShape(18.dp))
+                .padding(horizontal = 14.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Mono("⌕", Vx.Dim, 20)
+            Spacer(Modifier.width(10.dp))
+            Box(Modifier.weight(1f)) {
+                if (query.isBlank()) Mono("Search apps", Vx.Dim, 13)
+                BasicTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    singleLine = true,
+                    cursorBrush = SolidColor(LocalAccent.current),
+                    textStyle = TextStyle(color = Vx.Ivory, fontFamily = FontFamily.Monospace, fontSize = 14.sp),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            if (query.isNotBlank()) VxButton("×") { query = "" }
+        }
+        Spacer(Modifier.height(12.dp))
+        if (matching.isEmpty()) {
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Mono("NO APPS FOUND", Vx.Ivory, 14, 2f)
+                    Spacer(Modifier.height(5.dp))
+                    Mono("Try a different app name or package.", Vx.Dim, 10)
+                    if (query.isNotBlank()) {
+                        Spacer(Modifier.height(12.dp))
+                        VxButton("CLEAR SEARCH") { query = "" }
+                    }
+                }
+            }
+        } else {
+            androidx.compose.foundation.lazy.LazyColumn(
+                Modifier.weight(1f).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(7.dp),
+            ) {
+                libraryGroups.forEach { group ->
+                    val members = grouped[group.name].orEmpty()
+                    if (members.isNotEmpty()) {
+                        item(key = "library_header_${group.name}") {
+                            Row(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        collapsed = if (group.name in collapsed) collapsed - group.name else collapsed + group.name
+                                    }
+                                    .padding(top = 13.dp, bottom = 7.dp, start = 3.dp, end = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Box(
+                                    Modifier.size(29.dp).clip(RoundedCornerShape(9.dp)).background(Color(0xFF1C1F22)),
+                                    contentAlignment = Alignment.Center,
+                                ) { Mono(group.symbol, LocalAccent.current, 15) }
+                                Spacer(Modifier.width(10.dp))
+                                Mono(group.name, Vx.Ivory, 12, 0.5f, Modifier.weight(1f))
+                                Mono("${members.size}", Vx.Dim, 10)
+                                Spacer(Modifier.width(8.dp))
+                                Mono(if (group.name in collapsed && query.isBlank()) "+" else "−", Vx.Dim, 15)
+                            }
+                        }
+                        if (group.name !in collapsed || query.isNotBlank()) {
+                            members.chunked(4).forEachIndexed { rowIndex, rowApps ->
+                                item(key = "library_grid_${group.name}_$rowIndex") {
+                                    Row(
+                                        Modifier.fillMaxWidth().padding(top = 5.dp, bottom = 7.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        rowApps.forEach { app ->
+                                            Column(
+                                                Modifier.weight(1f).clip(RoundedCornerShape(15.dp))
+                                                    .combinedClickable(
+                                                        onClick = {
+                                                            if (!repo.launch(app.pkg)) toast(ctx, "Cannot open ${app.label}") else onClose()
+                                                        },
+                                                        onLongClick = { onMenu(app) },
+                                                    )
+                                                    .padding(horizontal = 3.dp, vertical = 8.dp),
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                            ) {
+                                                AppIcon(repo, app.pkg, 44.dp)
+                                                Spacer(Modifier.height(7.dp))
+                                                Mono(app.label, Vx.Ivory, 9, 0f, Modifier.fillMaxWidth())
+                                            }
+                                        }
+                                        repeat(4 - rowApps.size) { Spacer(Modifier.weight(1f)) }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.Center) {
+            Mono("Swipe from left edge or tap the dock button to open", Vx.Dim, 8)
+        }
+    }
+}
+"""
+h, count = _re.subn(
+    r'@OptIn\(ExperimentalFoundationApi::class\)\s*@Composable\s*private fun LeftAppLibrary\(.*?\n\}',
+    library_ui, h, count=1, flags=_re.S,
+)
+if count != 1:
+    raise SystemExit("Could not replace the current App Library UI")
+home.write_text(h)
+
+# Increment the launcher patch version for the redesigned grid experience.
+gs = appgradle.read_text()
+gs = gs.replace('versionCode = 8', 'versionCode = 9').replace('versionName = "0.3.5"', 'versionName = "0.3.6"')
+appgradle.write_text(gs)
+
+
+# Add a dedicated Private Space affordance to the App Library.
+home = p.parent / "HomeScreen.kt"
+h = home.read_text()
+private_anchor = '''            VxButton("⚙") { onSettings() }
+            Spacer(Modifier.width(8.dp))
+            VxButton("×") { onClose() }'''
+private_replacement = '''            Box(
+                Modifier.clip(RoundedCornerShape(12.dp))
+                    .background(Color(0xFF17191C))
+                    .border(1.dp, Vx.Edge, RoundedCornerShape(12.dp))
+                    .combinedClickable(
+                        onClick = {},
+                        onDoubleClick = onHidden,
+                        onLongClick = onHidden,
+                    )
+                    .padding(horizontal = 11.dp, vertical = 10.dp),
+                contentAlignment = Alignment.Center,
+            ) { Mono("PRIVATE", Vx.Dim, 8, 1f) }
+            Spacer(Modifier.width(7.dp))
+            VxButton("⚙") { onSettings() }
+            Spacer(Modifier.width(8.dp))
+            VxButton("×") { onClose() }'''
+if 'onDoubleClick = onHidden' not in h:
+    if private_anchor not in h: raise SystemExit("App Library header anchor not found")
+    h = h.replace(private_anchor, private_replacement, 1)
+home.write_text(h)
+
+# Folder size controls and a native icon-grid folder window.
+organizer = p.parent / "Organizer.kt"
+o = organizer.read_text()
+if 'FOLDER DISPLAY SIZE' not in o:
+    size_controls = '''                    Text("FOLDER DISPLAY SIZE", color = Vx.Dim)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        VxButton("SMALL", Modifier.weight(1f), active = LP.folderStyle == 0) { LP.putInt("folderStyle", 0); HomeSignal.tick++ }
+                        VxButton("MEDIUM", Modifier.weight(1f), active = LP.folderStyle == 2) { LP.putInt("folderStyle", 2); HomeSignal.tick++ }
+                        VxButton("LARGE", Modifier.weight(1f), active = LP.folderStyle == 1) { LP.putInt("folderStyle", 1); HomeSignal.tick++ }
+                    }
+'''
+    anchor = '                    OutlinedTextField(newName, { newName = it }, label = { Text("New folder name") }, singleLine = true)'
+    if anchor not in o: raise SystemExit("Folder manager size controls anchor missing")
+    o = o.replace(anchor, size_controls + anchor, 1)
+
+if 'FOLDER WINDOW ·' not in o:
+    detail = '''    if (folder != null) androidx.compose.ui.window.Dialog(
+        onDismissRequest = onClose,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        val members = apps.filter { it.pkg in folder.packages && it.pkg !in LP.hidden }
+        val iconSize = when (LP.folderStyle) { 1 -> 64.dp; 2 -> 54.dp; else -> 44.dp }
+        androidx.compose.material3.Surface(
+            modifier = Modifier.fillMaxWidth().fillMaxHeight(0.86f).padding(horizontal = 12.dp),
+            color = Vx.Panel,
+            shape = RoundedCornerShape(26.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Vx.Edge),
+        ) {
+            Column(Modifier.fillMaxSize().padding(18.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(folder.name, color = Vx.Ivory, fontSize = 21.sp)
+                        Text("FOLDER WINDOW · KOTLIN_DOLLAR{members.size} APPS", color = Vx.Dim, fontSize = 10.sp)
+                    }
+                    TextButton(onClick = { editing = folder.id; editName = folder.name }) { Text("RENAME") }
+                    TextButton(onClick = onClose) { Text("DONE") }
+                }
+                Spacer(Modifier.height(12.dp))
+                Text("ICON SIZE", color = Vx.Dim, fontSize = 10.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    VxButton("SMALL", Modifier.weight(1f), active = LP.folderStyle == 0) { LP.putInt("folderStyle", 0); HomeSignal.tick++ }
+                    VxButton("MEDIUM", Modifier.weight(1f), active = LP.folderStyle == 2) { LP.putInt("folderStyle", 2); HomeSignal.tick++ }
+                    VxButton("LARGE", Modifier.weight(1f), active = LP.folderStyle == 1) { LP.putInt("folderStyle", 1); HomeSignal.tick++ }
+                }
+                Spacer(Modifier.height(12.dp))
+                if (members.isEmpty()) {
+                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        Text("This folder is empty.", color = Vx.Dim)
+                    }
+                } else {
+                    androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+                        columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(if (LP.folderStyle == 1) 3 else 4),
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(15.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        items(members.size, key = { members[it].pkg }) { index ->
+                            val app = members[index]
+                            Column(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                                    .clickable { repo.launch(app.pkg) }
+                                    .padding(vertical = 9.dp, horizontal = 3.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                AppIcon(repo, app.pkg, iconSize)
+                                Spacer(Modifier.height(7.dp))
+                                Text(
+                                    app.label,
+                                    color = Vx.Ivory,
+                                    fontSize = 10.sp,
+                                    maxLines = 2,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+                TextButton(onClick = { openFolder = null }) { Text("BACK TO FOLDERS") }
+            }
+        }
+    }
+'''
+    detail = detail.replace("KOTLIN_DOLLAR", "$")
+    marker = '''    AlertDialog(
+        onDismissRequest = onClose,
+        containerColor = Vx.Panel,
+        title = { Text(if (folder != null) folder.name else "FOLDERS & APP GROUPS", color = Vx.Ivory) },'''
+    if marker not in o: raise SystemExit("Folder manager dialog anchor missing")
+    o = o.replace(marker, detail + '''
+    if (folder == null) AlertDialog(
+        onDismissRequest = onClose,
+        containerColor = Vx.Panel,
+        title = { Text("FOLDERS & APP GROUPS", color = Vx.Ivory) },''', 1)
+
+# Version 0.3.7 / code 10 includes private access and folder sizing/window.
+appgradle = p.parents[7] / "build.gradle.kts"
+gs = appgradle.read_text()
+gs = gs.replace('versionCode = 9', 'versionCode = 10').replace('versionName = "0.3.6"', 'versionName = "0.3.7"')
+appgradle.write_text(gs)
+
+
+# Final App Library visual correction: denser launcher grid and no Private button in the drawer.
+home = p.parent / "HomeScreen.kt"
+h = home.read_text()
+import re as _re_private
+h, private_count = _re_private.subn(
+    r'\n            Box\(\n                Modifier\.clip\(RoundedCornerShape\(12\.dp\)\).*?\) \{ Mono\("PRIVATE", Vx\.Dim, 8, 1f\) \}\n            Spacer\(Modifier\.width\(7\.dp\)\)',
+    '',
+    h,
+    count=1,
+    flags=_re_private.S,
+)
+# Keep Private Space reachable through its existing launcher control, not inside App Library.
+if private_count == 0 and 'Mono("PRIVATE", Vx.Dim, 8, 1f)' in h:
+    raise SystemExit("Private button found but its exact header block could not be safely removed")
+
+# Five-column, tighter native launcher grid; reduce unused vertical whitespace.
+h = h.replace('members.chunked(4)', 'members.chunked(5)')
+h = h.replace('repeat(4 - rowApps.size)', 'repeat(5 - rowApps.size)')
+h = h.replace('verticalArrangement = Arrangement.spacedBy(7.dp),\n            ) {\n                libraryGroups.forEach', 'verticalArrangement = Arrangement.spacedBy(2.dp),\n            ) {\n                libraryGroups.forEach', 1)
+h = h.replace('.padding(bottom = 15.dp),\n            verticalAlignment = Alignment.CenterVertically,', '.padding(bottom = 8.dp),\n            verticalAlignment = Alignment.CenterVertically,', 1)
+h = h.replace('.padding(horizontal = 14.dp, vertical = 13.dp),', '.padding(horizontal = 13.dp, vertical = 9.dp),', 1)
+h = h.replace('Spacer(Modifier.height(12.dp))\n        if (matching.isEmpty())', 'Spacer(Modifier.height(7.dp))\n        if (matching.isEmpty())', 1)
+h = h.replace('.padding(top = 13.dp, bottom = 7.dp, start = 3.dp, end = 4.dp)', '.padding(top = 7.dp, bottom = 3.dp, start = 3.dp, end = 4.dp)', 1)
+h = h.replace('Modifier.fillMaxWidth().padding(top = 5.dp, bottom = 7.dp)', 'Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 2.dp)', 1)
+h = h.replace('.padding(horizontal = 3.dp, vertical = 8.dp),\n                                                horizontalAlignment = Alignment.CenterHorizontally,', '.padding(horizontal = 2.dp, vertical = 3.dp),\n                                                horizontalAlignment = Alignment.CenterHorizontally,', 1)
+h = h.replace('AppIcon(repo, app.pkg, 44.dp)\n                                                Spacer(Modifier.height(7.dp))\n                                                Mono(app.label, Vx.Ivory, 9, 0f, Modifier.fillMaxWidth())',
+              'AppIcon(repo, app.pkg, 42.dp)\n                                                Spacer(Modifier.height(3.dp))\n                                                Mono(app.label, Vx.Ivory, 8, 0f, Modifier.fillMaxWidth())', 1)
+home.write_text(h)
+
+# Increment patch release for the visual correction.
+appgradle = p.parents[7] / "build.gradle.kts"
+gs = appgradle.read_text()
+gs = gs.replace('versionCode = 10', 'versionCode = 11').replace('versionName = "0.3.7"', 'versionName = "0.3.8"')
+appgradle.write_text(gs)

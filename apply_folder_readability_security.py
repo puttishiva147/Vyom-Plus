@@ -360,3 +360,137 @@ new = '''        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Cent
 if old not in h: raise SystemExit("Bottom search row anchor missing")
 h = h.replace(old,new,1)
 p.write_text(h)
+
+
+# Dedicated AppLock hub: authenticate once before managing folder locks,
+# hidden apps, and normal app locks. Keep all three controls in one native screen.
+h = p.read_text()
+h = h.replace('''    var lockStudio by remember { mutableStateOf(false) }
+    var hiddenScreen''','''    var lockStudio by remember { mutableStateOf(false) }
+    var hiddenScreen''',1)
+# Route the App Library lock button into the dedicated AppLock hub.
+h = h.replace('''            if (lockStudio) LockScreenStudio(onClose = { lockStudio = false })''',
+'''            if (lockStudio) AppLockHub(
+                repo = vm.repo, apps = apps,
+                onClose = { lockStudio = false },
+            )''',1)
+# AppLock screen is a single managed surface; its auth gate protects every category.
+h += r"""
+
+@Composable
+private fun AppLockHub(repo: AppRepo, apps: List<AppInfo>, onClose: () -> Unit) {
+    val ctx = LocalContext.current
+    val activity = ctx as? androidx.fragment.app.FragmentActivity
+    val folders = remember { mutableStateListOf<VyomFolder>().apply { addAll(FolderStore.all(ctx)) } }
+    var section by remember { mutableStateOf("FOLDERS") }
+    var authenticated by remember { mutableStateOf(false) }
+    var pin by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf("") }
+    var configured by remember { mutableStateOf(VyomPinVault.configured(ctx)) }
+    fun folderLocks(): MutableSet<String> {
+        val prefs = ctx.getSharedPreferences("vyomplus_applock", android.content.Context.MODE_PRIVATE)
+        return prefs.getStringSet("locked_folders", emptySet())?.toMutableSet() ?: mutableSetOf()
+    }
+    var lockedFolders by remember { mutableStateOf(folderLocks()) }
+    fun authenticateFingerprint() {
+        if (activity == null) { error = "Fingerprint unavailable. Use your PIN."; return }
+        if (androidx.biometric.BiometricManager.from(ctx).canAuthenticate(androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG) != androidx.biometric.BiometricManager.BIOMETRIC_SUCCESS) {
+            error = "Set up fingerprint in Android Settings, or use your PIN."; return
+        }
+        val executor = java.util.concurrent.Executors.newSingleThreadExecutor()
+        val prompt = androidx.biometric.BiometricPrompt(activity, executor, object : androidx.biometric.BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: androidx.biometric.BiometricPrompt.AuthenticationResult) { authenticated = true; error = "" }
+            override fun onAuthenticationError(code: Int, message: CharSequence) { error = message.toString() }
+            override fun onAuthenticationFailed() { error = "Fingerprint not recognised." }
+        })
+        prompt.authenticate(androidx.biometric.BiometricPrompt.PromptInfo.Builder()
+            .setTitle("Unlock AppLock").setSubtitle("Authenticate to manage app and folder security")
+            .setNegativeButtonText("Use PIN")
+            .setAllowedAuthenticators(androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG).build())
+    }
+    Column(Modifier.fillMaxSize().background(Vx.Graphite).statusBarsPadding().navigationBarsPadding().padding(horizontal = 18.dp, vertical = 14.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) { Mono("APPLOCK", Vx.Ivory, 18, 2f); Mono("VYOM+ SECURITY MANAGER", Vx.Dim, 9, 1.2f) }
+            VxButton("×") { onClose() }
+        }
+        Spacer(Modifier.height(18.dp))
+        if (!authenticated) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Vx.Panel).border(1.dp, Vx.Edge, RoundedCornerShape(24.dp)).padding(18.dp)) {
+                Mono("AUTHENTICATION REQUIRED", Vx.Ivory, 13, 1.2f)
+                Spacer(Modifier.height(8.dp))
+                Mono(if (configured) "Enter your security PIN to manage AppLock." else "Create a 4–8 digit security PIN to activate AppLock.", Vx.Dim, 11)
+                Spacer(Modifier.height(14.dp))
+                BasicTextField(pin, { pin = it.filter(Char::isDigit).take(8); error = "" }, singleLine = true,
+                    textStyle = TextStyle(color = Vx.Ivory, fontSize = 21.sp),
+                    decorationBox = { inner -> Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0xFF111113)).padding(14.dp)) { if (pin.isEmpty()) Text("Security PIN", color = Vx.Dim); inner() } })
+                Spacer(Modifier.height(10.dp))
+                VxButton(if (configured) "UNLOCK APPLOCK" else "CREATE SECURITY PIN", Modifier.fillMaxWidth(), accent = true) {
+                    if (configured) { if (VyomPinVault.verify(ctx, pin)) { authenticated = true; error = "" } else error = "Incorrect PIN." }
+                    else if (VyomPinVault.set(ctx, pin)) { configured = true; pin = ""; error = "PIN created. Enter it to unlock AppLock." } else error = "PIN must contain 4–8 digits."
+                }
+                if (configured) { Spacer(Modifier.height(8.dp)); VxButton("USE FINGERPRINT", Modifier.fillMaxWidth()) { authenticateFingerprint() } }
+                if (error.isNotBlank()) { Spacer(Modifier.height(10.dp)); Mono(error, Vx.Ivory, 10) }
+            }
+        } else {
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Vx.Panel).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                listOf("FOLDERS", "HIDE APPS", "APP LOCK").forEach { tab ->
+                    VxButton(tab, Modifier.weight(1f), active = section == tab) { section = tab }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            when (section) {
+                "FOLDERS" -> {
+                    Mono("APP LIBRARY FOLDER LOCKS", Vx.Dim, 10, 1f)
+                    Spacer(Modifier.height(8.dp))
+                    if (folders.isEmpty()) Mono("Create a custom folder in App Library first.", Vx.Dim, 11)
+                    else LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        items(folders, key = { it.id }) { folder ->
+                            val locked = folder.id in lockedFolders
+                            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(Vx.Panel).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(folder.icon, color = LocalAccent.current, fontSize = 21.sp)
+                                Spacer(Modifier.width(10.dp))
+                                Column(Modifier.weight(1f)) { Mono(folder.name, Vx.Ivory, 12); Mono("${folder.packages.size} APPS", Vx.Dim, 9) }
+                                VxButton(if (locked) "UNLOCK" else "LOCK") {
+                                    val next = lockedFolders.toMutableSet()
+                                    if (locked) next.remove(folder.id) else next.add(folder.id)
+                                    lockedFolders = next
+                                    ctx.getSharedPreferences("vyomplus_applock", android.content.Context.MODE_PRIVATE).edit().putStringSet("locked_folders", next).apply()
+                                }
+                            }
+                        }
+                    }
+                }
+                "HIDE APPS" -> {
+                    Mono("HIDDEN APPLICATIONS", Vx.Dim, 10, 1f)
+                    Spacer(Modifier.height(8.dp))
+                    LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        items(apps.filter { it.pkg in LP.hidden }, key = { it.pkg }) { app ->
+                            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(Vx.Panel).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                AppIcon(repo, app.pkg, 38.dp); Spacer(Modifier.width(10.dp))
+                                Mono(app.label, Vx.Ivory, 11, 0f, Modifier.weight(1f))
+                                VxButton("RESTORE") { LP.toggleHidden(app.pkg) }
+                            }
+                        }
+                    }
+                    VxButton("HIDE AN APP", Modifier.fillMaxWidth()) { section = "APP LOCK"; error = "Use an app's menu in App Library to hide it." }
+                }
+                else -> {
+                    Mono("LOCK NORMAL APPLICATIONS", Vx.Dim, 10, 1f)
+                    Spacer(Modifier.height(8.dp))
+                    LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        items(apps.filter { it.pkg !in LP.hidden }, key = { it.pkg }) { app ->
+                            val locked = app.pkg in LP.lockedApps
+                            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(Vx.Panel).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                AppIcon(repo, app.pkg, 38.dp); Spacer(Modifier.width(10.dp))
+                                Mono(app.label, Vx.Ivory, 11, 0f, Modifier.weight(1f))
+                                VxButton(if (locked) "UNLOCK" else "LOCK") { LP.toggleAppLock(app.pkg) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+"""
+p.write_text(h)

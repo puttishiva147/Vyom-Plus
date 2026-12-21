@@ -1163,9 +1163,9 @@ hs = hs.replace(
 )
 hs = hs.replace(
     "            hiddenScreen -> { hiddenScreen = false; hiddenUnlocked = false }",
-    "            widgetManager -> widgetManager = false\\n            hiddenScreen -> { hiddenScreen = false; hiddenUnlocked = false }"
+    "            widgetManager -> widgetManager = false\n            hiddenScreen -> { hiddenScreen = false; hiddenUnlocked = false }"
 )
-hs = hs.replace('VxButton("ADD WIDGETS", Modifier.fillMaxWidth(), accent = true) { onWidgets() }\\n', "")
+hs = hs.replace('VxButton("ADD WIDGETS", Modifier.fillMaxWidth(), accent = true) { onWidgets() }\n', "")
 
 
 hs = hs.replace(

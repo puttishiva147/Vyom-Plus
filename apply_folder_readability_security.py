@@ -288,3 +288,75 @@ o = org.read_text().replace(
     'if (members.isEmpty()) Text(folder.icon, color = LocalAccent.current, style = androidx.compose.ui.text.TextStyle(fontSize = 34.sp))'
 )
 org.write_text(o)
+
+
+# Search must always render matching installed apps, even from the library root.
+# Only show category/folder browsing when the query is empty.
+h = p.read_text()
+h = h.replace('if (selectedCategory == null) {\n            if (libraryFolders.isNotEmpty()) {',
+              'if (selectedCategory == null && query.isBlank()) {\n            if (libraryFolders.isNotEmpty()) {', 1)
+h = h.replace('''            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                VxButton("FOLDER LOCK ⚙") { onLockStudio() }
+                Spacer(Modifier.width(8.dp))
+                VxButton("+ NEW FOLDER", accent = true) { openLibraryFolderId = null; manageLibraryFolders = true }
+            }''',
+'''            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                VxButton("+ NEW FOLDER", accent = true) { openLibraryFolderId = null; manageLibraryFolders = true }
+            }''',1)
+# Root-level search now enters the same app grid as category search.
+h = h.replace('''            if (query.isNotBlank()) {
+                Mono("SEARCH RESULTS · ALL APPS", Vx.Dim, 9, 1f)''',
+'''            if (query.isNotBlank()) {
+                Mono("SEARCH RESULTS · ALL INSTALLED APPS", Vx.Dim, 9, 1f)''',1)
+# Show a result count in the header whenever a global search is active.
+h = h.replace('''if (selectedCategory == null) "${visibleApps.size} APPLICATIONS" else "${folderApps.size} APPLICATIONS",''',
+'''if (query.isNotBlank()) "${folderApps.size} SEARCH RESULTS" else if (selectedCategory == null) "${visibleApps.size} APPLICATIONS" else "${folderApps.size} APPLICATIONS",''',1)
+# Dedicated folder-lock control at the bottom, separate from the search field.
+old = '''        Row(
+            Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(24.dp))
+                .background(Color(0xFF111113))
+                .border(1.dp, Color(0xFF66666A), RoundedCornerShape(24.dp))
+                .padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Mono("⌕", Vx.Dim, 18)
+            Spacer(Modifier.width(9.dp))
+            Box(Modifier.weight(1f)) {
+                if (query.isBlank()) Mono(if (selectedCategory == null) "Search apps" else "Search in ${selectedCategory}", Vx.Dim, 11)
+                BasicTextField(
+                    value = query, onValueChange = { query = it }, singleLine = true,
+                    cursorBrush = SolidColor(Vx.Ember),
+                    textStyle = TextStyle(color = Vx.Ivory, fontFamily = FontFamily.Monospace, fontSize = 12.sp),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            if (query.isNotBlank()) VxButton("×") { query = "" }
+        }'''
+new = '''        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(24.dp))
+                    .background(Color(0xFF111113))
+                    .border(1.dp, Color(0xFF66666A), RoundedCornerShape(24.dp))
+                    .padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Mono("⌕", Vx.Dim, 18)
+                Spacer(Modifier.width(9.dp))
+                Box(Modifier.weight(1f)) {
+                    if (query.isBlank()) Mono(if (selectedCategory == null) "Search all apps" else "Search all apps", Vx.Dim, 11)
+                    BasicTextField(
+                        value = query, onValueChange = { query = it }, singleLine = true,
+                        cursorBrush = SolidColor(Vx.Ember),
+                        textStyle = TextStyle(color = Vx.Ivory, fontFamily = FontFamily.Monospace, fontSize = 12.sp),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                if (query.isNotBlank()) VxButton("×") { query = "" }
+            }
+            VxButton("🔒") { onLockStudio() }
+        }'''
+if old not in h: raise SystemExit("Bottom search row anchor missing")
+h = h.replace(old,new,1)
+p.write_text(h)

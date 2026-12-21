@@ -39,7 +39,7 @@ s = s[:hidden_start] + hidden + s[hidden_end:]
 
 # Shared selector used by both Hidden Apps and App Lock PIN setup.
 if "private fun PinLengthSelector(" not in s:
-    marker = "@Composable\\nprivate fun AppLockHub("
+    marker = "@Composable\nprivate fun AppLockHub("
     marker_at = s.index(marker)
     selector = """@Composable
 private fun PinLengthSelector(selected: Int, onSelect: (Int) -> Unit) {

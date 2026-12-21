@@ -362,6 +362,16 @@ h = h.replace(old,new,1)
 p.write_text(h)
 
 
+# Required Compose imports for the AppLock hub and keypad.
+imports = "import androidx.compose.foundation.lazy.LazyColumn\nimport androidx.compose.foundation.lazy.items\nimport androidx.compose.ui.text.style.TextAlign\n"
+if "import androidx.compose.foundation.lazy.LazyColumn" not in s:
+    lines = s.splitlines(True)
+    package_index = next((i for i,line in enumerate(lines) if line.startswith("package ")), -1)
+    if package_index >= 0:
+        lines.insert(package_index + 1, "\\n" + imports)
+        s = "".join(lines)
+        p.write_text(s)
+
 # Dedicated AppLock hub: authenticate once before managing folder locks,
 # hidden apps, and normal app locks. Keep all three controls in one native screen.
 h = p.read_text()
@@ -381,7 +391,8 @@ h += r"""
 private fun AppLockHub(repo: AppRepo, apps: List<AppInfo>, onClose: () -> Unit) {
     val ctx = LocalContext.current
     val activity = ctx as? androidx.fragment.app.FragmentActivity
-    val folders = remember { mutableStateListOf<VyomFolder>().apply { addAll(FolderStore.all(ctx)) } }
+    val initialFolders = FolderStore.all(ctx)
+    val folders = remember { mutableStateListOf<VyomFolder>().apply { addAll(initialFolders) } }
     var section by remember { mutableStateOf("FOLDERS") }
     var authenticated by remember { mutableStateOf(false) }
     var pin by remember { mutableStateOf("") }

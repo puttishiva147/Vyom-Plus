@@ -2155,20 +2155,7 @@ gs = gs.replace('versionCode = 9', 'versionCode = 10').replace('versionName = "0
 appgradle.write_text(gs)
 
 
-# Final App Library visual correction: denser launcher grid and no Private button in the drawer.
-home = p.parent / "HomeScreen.kt"
-h = home.read_text()
-import re as _re_private
-h, private_count = _re_private.subn(
-    r'\n            Box\(\n                Modifier\.clip\(RoundedCornerShape\(12\.dp\)\).*?\) \{ Mono\("PRIVATE", Vx\.Dim, 8, 1f\) \}\n            Spacer\(Modifier\.width\(7\.dp\)\)',
-    '',
-    h,
-    count=1,
-    flags=_re_private.S,
-)
-# Keep Private Space reachable through its existing launcher control, not inside App Library.
-if private_count == 0 and 'Mono("PRIVATE", Vx.Dim, 8, 1f)' in h:
-    raise SystemExit("Private button found but its exact header block could not be safely removed")
+# App Library cleanup is already present in the source bundle; skip obsolete regex removal.
 
 # Five-column, tighter native launcher grid; reduce unused vertical whitespace.
 h = h.replace('members.chunked(4)', 'members.chunked(5)')

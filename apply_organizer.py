@@ -1876,3 +1876,11 @@ appgradle = p.parents[7] / "build.gradle.kts"
 gs = appgradle.read_text()
 gs = gs.replace('versionCode = 7', 'versionCode = 8').replace('versionName = "0.3.4"', 'versionName = "0.3.5"')
 appgradle.write_text(gs)
+
+
+# Final navigation cleanup: BackHandler must reference the replacement library state only.
+h = h.replace(
+    'BackHandler(enabled = drawer || qs || settings || picker || menu != null || hiddenScreen || widgetManager || lockStudio)',
+    'BackHandler(enabled = appLibrary || qs || settings || picker || menu != null || hiddenScreen || widgetManager || lockStudio)'
+)
+home.write_text(h)

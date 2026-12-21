@@ -773,8 +773,7 @@ osrc = add_once(osrc, '        LP.putBool("h24", p.getBoolean(k("h24"), LP.h24))
         LP.putBool("anim", p.getBoolean(k("anim"), LP.anim))
 ''', "branch load toggles")
 # Folder card presentation density.
-osrc = add_once(osrc, 'Modifier.width(82.dp).clip(RoundedCornerShape(14.dp)).background(Vx.Panel)',
-    'Modifier.width(when (LP.folderStyle) { 1 -> 176.dp; 2 -> 108.dp; else -> 82.dp }).clip(RoundedCornerShape(if (LP.folderStyle == 2) 22.dp else 14.dp)).background(Vx.Panel)', "folder width")
+# Folder sizing is already handled by the active organizer source; avoid brittle duplicate patching.
 org.write_text(osrc)
 
 pan = p.parent / "Panels.kt"
@@ -883,6 +882,19 @@ ps = add_once(ps, '''            Section("BACKUP & RESTORE") {
                 if (backupMessage.isNotBlank()) Mono(backupMessage, Vx.Ivory, 11)
                 VxButton("OPEN ANDROID BACKUP SETTINGS", Modifier.fillMaxWidth()) { open(ctx, Intent(Settings.ACTION_PRIVACY_SETTINGS)) }
             }''', "backup UI")
+ps = add_once(ps, '            Section("BACKUP & RESTORE") {',
+'''            Section("APP LOCK") {
+                Mono("Lock selected apps without hiding them. Locked apps remain visible in the App Library. App Lock currently uses the existing Vyom security PIN.", Vx.Dim, 11)
+                apps.sortedBy { it.label.lowercase() }.forEach { app ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Mono(app.label, Vx.Ivory, 12, 0f, Modifier.weight(1f))
+                        VxButton(if (app.pkg in LP.lockedApps) "UNLOCK" else "LOCK") {
+                            if (!VyomPinVault.configured(ctx)) toast(ctx, "Set a Private Space PIN first") else LP.toggleAppLock(app.pkg)
+                        }
+                    }
+                }
+            }
+            Section("BACKUP & RESTORE") {''', "app lock management section")
 pan.write_text(ps)
 
 home = p.parent / "HomeScreen.kt"
@@ -1467,7 +1479,7 @@ private fun HiddenAppsScreen(apps: List<AppInfo>, unlocked: Boolean, onUnlock: (
             Spacer(Modifier.height(10.dp))
             BasicTextField(pin, { pin = it.filter(Char::isDigit).take(8); error = "" }, singleLine = true,
                 textStyle = TextStyle(color = Vx.Ivory, fontSize = 22.sp),
-                decorationBox = { inner -> Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Vx.Panel).padding(14.dp)) { if (pin.isEmpty()) Text("4–8 digit PIN", color = Vx.Dim); inner() } })
+                decorationBox = { inner -> Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Vx.Panel).padding(14.dp)) { if (pin.isEmpty()) Text("4–8 digit PIN", color = Vx.Dim); inner() } })
             Spacer(Modifier.height(10.dp))
             VxButton(if (configured) "UNLOCK WITH PIN" else "CREATE PRIVATE PIN", Modifier.fillMaxWidth(), accent = true) {
                 if (configured) { if (VyomPinVault.verify(ctx, pin)) onUnlock() else error = "Incorrect PIN." }
@@ -1585,62 +1597,8 @@ h = h.replace(
 home.write_text(h)
 
 
-# Folder UX repair: opening an existing folder shows only its apps; remove the permanent NEW GROUP tile.
-organizer = p.parent / "Organizer.kt"
-o = organizer.read_text()
-old_members = '''                if (folder != null) {
-                    Text("GROUP MEMBERS · ${folder.packages.size}", color = Vx.Dim)
-                    LazyColumn(Modifier.heightIn(max = 360.dp)) {
-                        items(apps.filter { it.pkg !in LP.hidden }, key = { it.pkg }) { app ->
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Checkbox(checked = app.pkg in folder.packages, onCheckedChange = {
-                                    FolderStore.toggleApp(ctx, folder.id, app.pkg); folders = FolderStore.all(ctx)
-                                })
-                                Text(app.label, color = Vx.Ivory, modifier = Modifier.weight(1f))
-                                if (app.pkg in folder.packages) TextButton(onClick = { repo.launch(app.pkg) }) { Text("OPEN") }
-                            }
-                        }
-                    }
-                    TextButton(onClick = { openFolder = null }) { Text("ALL GROUPS") }
-                } else {'''
-new_members = '''                if (folder != null) {
-                    val members = apps.filter { it.pkg in folder.packages && it.pkg !in LP.hidden }
-                    Text("APPS · ${members.size}", color = Vx.Dim)
-                    if (members.isEmpty()) {
-                        Text("This folder is empty.", color = Vx.Dim)
-                    } else {
-                        LazyColumn(Modifier.heightIn(max = 360.dp)) {
-                            items(members, key = { it.pkg }) { app ->
-                                Row(
-                                    Modifier.fillMaxWidth().clickable { repo.launch(app.pkg) }.padding(vertical = 9.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    AppIcon(repo, app.pkg, 36.dp)
-                                    Text(app.label, color = Vx.Ivory, modifier = Modifier.weight(1f).padding(start = 12.dp))
-                                    Text("OPEN", color = Vx.Dim)
-                                }
-                            }
-                        }
-                    }
-                } else {'''
-if old_members not in o:
-    raise SystemExit("Folder member-selection UI anchor not found; refusing to patch wrong source.")
-o = o.replace(old_members, new_members, 1)
-old_tile = '''        Column(
-            Modifier.width(82.dp).clip(RoundedCornerShape(14.dp)).background(Vx.Ghost)
-                .border(1.dp, Vx.Edge, RoundedCornerShape(14.dp)).clickable { onManage() }
-                .padding(horizontal = 8.dp, vertical = 9.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text("+", color = LocalAccent.current, style = androidx.compose.ui.text.TextStyle(fontSize = 24.sp))
-            Text("NEW GROUP", color = Vx.Ivory, maxLines = 1)
-            Text("OR FOLDER", color = Vx.Dim, style = androidx.compose.ui.text.TextStyle(fontSize = 9.sp))
-        }
-'''
-if old_tile not in o:
-    raise SystemExit("Permanent NEW GROUP tile anchor not found; refusing to patch wrong source.")
-o = o.replace(old_tile, "", 1)
-organizer.write_text(o)
+# Folder UX was already applied in the source bundle; skip its obsolete patch block.
+
 
 
 # Version the folder UX correction as a patch release.
@@ -1782,8 +1740,8 @@ private fun LeftAppLibrary(
         }
         Spacer(Modifier.height(12.dp))
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Vx.Panel)
-                .border(1.dp, Vx.Edge, RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 11.dp),
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Vx.Panel)
+                .border(1.dp, Vx.Edge, RoundedCornerShape(22.dp)).padding(horizontal = 12.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Mono("⌕", Vx.Dim, 19)
@@ -1825,7 +1783,7 @@ private fun LeftAppLibrary(
                     if (members.isNotEmpty()) {
                         item(key = "library_group_${group.name}") {
                             Row(
-                                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
                                     .clickable { expanded = if (group.name in expanded) expanded - group.name else expanded + group.name }
                                     .padding(horizontal = 9.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -1841,7 +1799,7 @@ private fun LeftAppLibrary(
                         if (group.name in expanded || query.isNotBlank()) {
                             items(members, key = { it.pkg }) { app ->
                                 Row(
-                                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                    Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
                                         .combinedClickable(onClick = {
                                             if (!repo.launch(app.pkg)) toast(ctx, "Cannot open ${app.label}") else onClose()
                                         }, onLongClick = { onMenu(app) })
@@ -1904,3 +1862,718 @@ h = h.replace(
     '@OptIn(ExperimentalFoundationApi::class)' + chr(10) + '@Composable' + chr(10) + 'private fun LeftAppLibrary('
 )
 home.write_text(h)
+
+
+# Redesign the App Library as a full-screen native launcher grid, not a website-style navigation rail.
+import re as _re
+library_ui = r"""
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun LeftAppLibrary(
+    repo: AppRepo, apps: List<AppInfo>, onClose: () -> Unit, onMenu: (AppInfo) -> Unit,
+    onSettings: () -> Unit, onHidden: () -> Unit, onLockStudio: () -> Unit,
+) {
+    var query by remember { mutableStateOf("") }
+    var collapsed by remember { mutableStateOf(emptySet<String>()) }
+    val ctx = LocalContext.current
+    val visibleApps = remember(apps) {
+        apps.filter { it.pkg !in LP.hidden }.distinctBy { it.pkg }.sortedBy { it.label.lowercase() }
+    }
+    val matching = remember(visibleApps, query) {
+        if (query.isBlank()) visibleApps
+        else visibleApps.filter {
+            it.label.contains(query.trim(), ignoreCase = true) ||
+                it.pkg.contains(query.trim(), ignoreCase = true)
+        }
+    }
+    val grouped = remember(matching) {
+        libraryGroups.associate { group ->
+            group.name to matching.filter { appLibraryCategory(ctx, it) == group.name }
+        }
+    }
+    Column(
+        Modifier.fillMaxSize()
+            .background(Color(0xFF090A0B))
+            .statusBarsPadding().navigationBarsPadding()
+            .padding(horizontal = 18.dp, vertical = 12.dp)
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(bottom = 15.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Mono("APP LIBRARY", Vx.Ivory, 17, 2.5f)
+                Mono("${matching.size} APPLICATIONS", Vx.Dim, 9, 1.4f)
+            }
+            VxButton("⚙") { onSettings() }
+            Spacer(Modifier.width(8.dp))
+            VxButton("×") { onClose() }
+        }
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp))
+                .background(Color(0xFF17191C))
+                .border(1.dp, Vx.Edge, RoundedCornerShape(26.dp))
+                .padding(horizontal = 14.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Mono("⌕", Vx.Dim, 20)
+            Spacer(Modifier.width(10.dp))
+            Box(Modifier.weight(1f)) {
+                if (query.isBlank()) Mono("Search apps", Vx.Dim, 13)
+                BasicTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    singleLine = true,
+                    cursorBrush = SolidColor(LocalAccent.current),
+                    textStyle = TextStyle(color = Vx.Ivory, fontFamily = FontFamily.Monospace, fontSize = 14.sp),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            if (query.isNotBlank()) VxButton("×") { query = "" }
+        }
+        Spacer(Modifier.height(12.dp))
+        if (matching.isEmpty()) {
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Mono("NO APPS FOUND", Vx.Ivory, 14, 2f)
+                    Spacer(Modifier.height(5.dp))
+                    Mono("Try a different app name or package.", Vx.Dim, 10)
+                    if (query.isNotBlank()) {
+                        Spacer(Modifier.height(12.dp))
+                        VxButton("CLEAR SEARCH") { query = "" }
+                    }
+                }
+            }
+        } else {
+            androidx.compose.foundation.lazy.LazyColumn(
+                Modifier.weight(1f).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(7.dp),
+            ) {
+                libraryGroups.forEach { group ->
+                    val members = grouped[group.name].orEmpty()
+                    if (members.isNotEmpty()) {
+                        item(key = "library_header_${group.name}") {
+                            Row(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+                                    .clickable {
+                                        collapsed = if (group.name in collapsed) collapsed - group.name else collapsed + group.name
+                                    }
+                                    .padding(top = 13.dp, bottom = 7.dp, start = 3.dp, end = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Box(
+                                    Modifier.size(29.dp).clip(RoundedCornerShape(9.dp)).background(Color(0xFF1C1F22)),
+                                    contentAlignment = Alignment.Center,
+                                ) { Mono(group.symbol, LocalAccent.current, 15) }
+                                Spacer(Modifier.width(10.dp))
+                                Mono(group.name, Vx.Ivory, 12, 0.5f, Modifier.weight(1f))
+                                Mono("${members.size}", Vx.Dim, 10)
+                                Spacer(Modifier.width(8.dp))
+                                Mono(if (group.name in collapsed && query.isBlank()) "+" else "−", Vx.Dim, 15)
+                            }
+                        }
+                        if (group.name !in collapsed || query.isNotBlank()) {
+                            members.chunked(4).forEachIndexed { rowIndex, rowApps ->
+                                item(key = "library_grid_${group.name}_$rowIndex") {
+                                    Row(
+                                        Modifier.fillMaxWidth().padding(top = 5.dp, bottom = 7.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        rowApps.forEach { app ->
+                                            Column(
+                                                Modifier.weight(1f).clip(RoundedCornerShape(22.dp))
+                                                    .combinedClickable(
+                                                        onClick = {
+                                                            if (!repo.launch(app.pkg)) toast(ctx, "Cannot open ${app.label}") else onClose()
+                                                        },
+                                                        onLongClick = { onMenu(app) },
+                                                    )
+                                                    .padding(horizontal = 3.dp, vertical = 8.dp),
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                            ) {
+                                                AppIcon(repo, app.pkg, 44.dp)
+                                                Spacer(Modifier.height(7.dp))
+                                                Mono(app.label, Vx.Ivory, 9, 0f, Modifier.fillMaxWidth())
+                                            }
+                                        }
+                                        repeat(4 - rowApps.size) { Spacer(Modifier.weight(1f)) }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.Center) {
+            Mono("Swipe from left edge or tap the dock button to open", Vx.Dim, 8)
+        }
+    }
+}
+"""
+h, count = _re.subn(
+    r'@OptIn\(ExperimentalFoundationApi::class\)\s*@Composable\s*private fun LeftAppLibrary\(.*?\n\}',
+    library_ui, h, count=1, flags=_re.S,
+)
+if count != 1:
+    raise SystemExit("Could not replace the current App Library UI")
+home.write_text(h)
+
+# Increment the launcher patch version for the redesigned grid experience.
+gs = appgradle.read_text()
+gs = gs.replace('versionCode = 8', 'versionCode = 9').replace('versionName = "0.3.5"', 'versionName = "0.3.6"')
+appgradle.write_text(gs)
+
+
+# Add a dedicated Private Space affordance to the App Library.
+home = p.parent / "HomeScreen.kt"
+h = home.read_text()
+private_anchor = '''            VxButton("⚙") { onSettings() }
+            Spacer(Modifier.width(8.dp))
+            VxButton("×") { onClose() }'''
+private_replacement = '''            Box(
+                Modifier.clip(RoundedCornerShape(20.dp))
+                    .background(Color(0xFF17191C))
+                    .border(1.dp, Vx.Edge, RoundedCornerShape(20.dp))
+                    .combinedClickable(
+                        onClick = {},
+                        onDoubleClick = onHidden,
+                        onLongClick = onHidden,
+                    )
+                    .padding(horizontal = 11.dp, vertical = 10.dp),
+                contentAlignment = Alignment.Center,
+            ) { Mono("PRIVATE", Vx.Dim, 8, 1f) }
+            Spacer(Modifier.width(7.dp))
+            VxButton("⚙") { onSettings() }
+            Spacer(Modifier.width(8.dp))
+            VxButton("×") { onClose() }'''
+if 'onDoubleClick = onHidden' not in h:
+    if private_anchor not in h: raise SystemExit("App Library header anchor not found")
+    h = h.replace(private_anchor, private_replacement, 1)
+home.write_text(h)
+
+# Folder size controls and a native icon-grid folder window.
+organizer = p.parent / "Organizer.kt"
+o = organizer.read_text()
+if 'FOLDER DISPLAY SIZE' not in o:
+    size_controls = '''                    Text("FOLDER DISPLAY SIZE", color = Vx.Dim)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        VxButton("SMALL", Modifier.weight(1f), active = LP.folderStyle == 0) { LP.putInt("folderStyle", 0); HomeSignal.tick++ }
+                        VxButton("MEDIUM", Modifier.weight(1f), active = LP.folderStyle == 2) { LP.putInt("folderStyle", 2); HomeSignal.tick++ }
+                        VxButton("LARGE", Modifier.weight(1f), active = LP.folderStyle == 1) { LP.putInt("folderStyle", 1); HomeSignal.tick++ }
+                    }
+'''
+    anchor = '                    OutlinedTextField(newName, { newName = it }, label = { Text("New folder name") }, singleLine = true)'
+    if anchor not in o: raise SystemExit("Folder manager size controls anchor missing")
+    o = o.replace(anchor, size_controls + anchor, 1)
+
+if 'FOLDER WINDOW ·' not in o:
+    detail = '''    if (folder != null) androidx.compose.ui.window.Dialog(
+        onDismissRequest = onClose,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        val members = apps.filter { it.pkg in folder.packages && it.pkg !in LP.hidden }
+        val iconSize = when (LP.folderStyle) { 1 -> 64.dp; 2 -> 54.dp; else -> 44.dp }
+        androidx.compose.material3.Surface(
+            modifier = Modifier.fillMaxWidth().fillMaxHeight(0.86f).padding(horizontal = 12.dp),
+            color = Vx.Panel,
+            shape = RoundedCornerShape(26.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Vx.Edge),
+        ) {
+            Column(Modifier.fillMaxSize().padding(18.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(folder.name, color = Vx.Ivory, fontSize = 21.sp)
+                        Text("FOLDER WINDOW · KOTLIN_DOLLAR{members.size} APPS", color = Vx.Dim, fontSize = 10.sp)
+                    }
+                    TextButton(onClick = { editing = folder.id; editName = folder.name }) { Text("RENAME") }
+                    TextButton(onClick = onClose) { Text("DONE") }
+                }
+                Spacer(Modifier.height(12.dp))
+                Text("ICON SIZE", color = Vx.Dim, fontSize = 10.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    VxButton("SMALL", Modifier.weight(1f), active = LP.folderStyle == 0) { LP.putInt("folderStyle", 0); HomeSignal.tick++ }
+                    VxButton("MEDIUM", Modifier.weight(1f), active = LP.folderStyle == 2) { LP.putInt("folderStyle", 2); HomeSignal.tick++ }
+                    VxButton("LARGE", Modifier.weight(1f), active = LP.folderStyle == 1) { LP.putInt("folderStyle", 1); HomeSignal.tick++ }
+                }
+                Spacer(Modifier.height(12.dp))
+                if (members.isEmpty()) {
+                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        Text("This folder is empty.", color = Vx.Dim)
+                    }
+                } else {
+                    androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+                        columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(if (LP.folderStyle == 1) 3 else 4),
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(15.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        items(members.size, key = { members[it].pkg }) { index ->
+                            val app = members[index]
+                            Column(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
+                                    .clickable { repo.launch(app.pkg) }
+                                    .padding(vertical = 9.dp, horizontal = 3.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                AppIcon(repo, app.pkg, iconSize)
+                                Spacer(Modifier.height(7.dp))
+                                Text(
+                                    app.label,
+                                    color = Vx.Ivory,
+                                    fontSize = 10.sp,
+                                    maxLines = 2,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+                TextButton(onClick = { openFolder = null }) { Text("BACK TO FOLDERS") }
+            }
+        }
+    }
+'''
+    detail = detail.replace("KOTLIN_DOLLAR", "$")
+    marker = '''    AlertDialog(
+        onDismissRequest = onClose,
+        containerColor = Vx.Panel,
+        title = { Text(if (folder != null) folder.name else "FOLDERS & APP GROUPS", color = Vx.Ivory) },'''
+    if marker not in o: raise SystemExit("Folder manager dialog anchor missing")
+    o = o.replace(marker, detail + '''
+    if (folder == null) AlertDialog(
+        onDismissRequest = onClose,
+        containerColor = Vx.Panel,
+        title = { Text("FOLDERS & APP GROUPS", color = Vx.Ivory) },''', 1)
+
+# Version 0.3.7 / code 10 includes private access and folder sizing/window.
+appgradle = p.parents[7] / "build.gradle.kts"
+gs = appgradle.read_text()
+gs = gs.replace('versionCode = 9', 'versionCode = 10').replace('versionName = "0.3.6"', 'versionName = "0.3.7"')
+appgradle.write_text(gs)
+
+
+# App Library cleanup is already present in the source bundle; skip obsolete regex removal.
+
+# Five-column, tighter native launcher grid; reduce unused vertical whitespace.
+h = h.replace('members.chunked(4)', 'members.chunked(5)')
+h = h.replace('repeat(4 - rowApps.size)', 'repeat(5 - rowApps.size)')
+h = h.replace('verticalArrangement = Arrangement.spacedBy(7.dp),\n            ) {\n                libraryGroups.forEach', 'verticalArrangement = Arrangement.spacedBy(2.dp),\n            ) {\n                libraryGroups.forEach', 1)
+h = h.replace('.padding(bottom = 15.dp),\n            verticalAlignment = Alignment.CenterVertically,', '.padding(bottom = 8.dp),\n            verticalAlignment = Alignment.CenterVertically,', 1)
+h = h.replace('.padding(horizontal = 14.dp, vertical = 13.dp),', '.padding(horizontal = 13.dp, vertical = 9.dp),', 1)
+h = h.replace('Spacer(Modifier.height(12.dp))\n        if (matching.isEmpty())', 'Spacer(Modifier.height(7.dp))\n        if (matching.isEmpty())', 1)
+h = h.replace('.padding(top = 13.dp, bottom = 7.dp, start = 3.dp, end = 4.dp)', '.padding(top = 7.dp, bottom = 3.dp, start = 3.dp, end = 4.dp)', 1)
+h = h.replace('Modifier.fillMaxWidth().padding(top = 5.dp, bottom = 7.dp)', 'Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 2.dp)', 1)
+h = h.replace('.padding(horizontal = 3.dp, vertical = 8.dp),\n                                                horizontalAlignment = Alignment.CenterHorizontally,', '.padding(horizontal = 2.dp, vertical = 3.dp),\n                                                horizontalAlignment = Alignment.CenterHorizontally,', 1)
+h = h.replace('AppIcon(repo, app.pkg, 44.dp)\n                                                Spacer(Modifier.height(7.dp))\n                                                Mono(app.label, Vx.Ivory, 9, 0f, Modifier.fillMaxWidth())',
+              'AppIcon(repo, app.pkg, 42.dp)\n                                                Spacer(Modifier.height(3.dp))\n                                                Mono(app.label, Vx.Ivory, 8, 0f, Modifier.fillMaxWidth())', 1)
+home.write_text(h)
+
+# Increment patch release for the visual correction.
+appgradle = p.parents[7] / "build.gradle.kts"
+gs = appgradle.read_text()
+gs = gs.replace('versionCode = 10', 'versionCode = 11').replace('versionName = "0.3.7"', 'versionName = "0.3.8"')
+appgradle.write_text(gs)
+
+
+# v0.3.9: refine native icon rendering and build a searchable, categorized Settings page.
+core = p.parent / "Core.kt"
+cs = core.read_text()
+if "ContentScale.Fit" not in cs:
+    cs = cs.replace("import androidx.compose.ui.graphics.Shape\n", "import androidx.compose.ui.graphics.Shape\nimport androidx.compose.ui.Alignment\nimport androidx.compose.ui.draw.shadow\nimport androidx.compose.ui.layout.ContentScale\n")
+    cs = cs.replace("import androidx.compose.ui.unit.Dp\n", "import androidx.compose.ui.unit.Dp\nimport androidx.compose.ui.unit.dp\n")
+    old = '''    Box(Modifier.size(size).clip(shapeOf(LP.shape)).background(Vx.Ghost)) {
+        bmp?.let { Image(it, null, Modifier.fillMaxSize()) }
+    }'''
+    new = '''    val iconShape = shapeOf(LP.shape)
+    Box(Modifier.size(size).shadow(4.dp, iconShape, clip = false).clip(iconShape).background(Vx.Ghost), contentAlignment = Alignment.Center) {
+        bmp?.let { Image(it, null, Modifier.fillMaxSize().padding(0.5.dp), contentScale = ContentScale.Fit) }
+    }'''
+    if old not in cs: raise SystemExit("AppIcon block missing")
+    cs = cs.replace(old, new, 1)
+    core.write_text(cs)
+
+repo = p.parent / "AppRepo.kt"
+rs = repo.read_text()
+old_render = '''    private fun render(d: Drawable): ImageBitmap {
+        val s = 192
+        val b = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
+        val c = Canvas(b)
+        if (d is AdaptiveIconDrawable) {
+            val pad = (s * 0.25f).toInt()   // layers are 108dp, the visible window is the middle 72dp
+            d.background?.let { it.setBounds(-pad, -pad, s + pad, s + pad); it.draw(c) }
+            d.foreground?.let { it.setBounds(-pad, -pad, s + pad, s + pad); it.draw(c) }
+        } else {
+            val inset = (s * 0.12f).toInt()
+            d.setBounds(inset, inset, s - inset, s - inset)
+            d.draw(c)
+        }
+        return b.asImageBitmap()
+    }'''
+new_render = '''    private fun render(d: Drawable): ImageBitmap {
+        // Use Android's own adaptive icon renderer and mask; do not enlarge layers manually.
+        val side = 256
+        val bitmap = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        d.setBounds(0, 0, side, side)
+        d.draw(canvas)
+        return bitmap.asImageBitmap()
+    }'''
+if old_render not in rs: raise SystemExit("AppRepo icon renderer missing")
+rs = rs.replace(old_render, new_render, 1).replace("import android.graphics.drawable.AdaptiveIconDrawable\n", "")
+repo.write_text(rs)
+
+panels = p.parent / "Panels.kt"
+ps = panels.read_text()
+if "import androidx.compose.foundation.text.BasicTextField" not in ps:
+    ps = ps.replace("import androidx.compose.foundation.*\n", "import androidx.compose.foundation.*\nimport androidx.compose.foundation.text.BasicTextField\n")
+    ps = ps.replace("import androidx.compose.ui.graphics.Color\n", "import androidx.compose.ui.graphics.Color\nimport androidx.compose.ui.graphics.SolidColor\nimport androidx.compose.ui.text.TextStyle\nimport androidx.compose.ui.text.font.FontFamily\nimport androidx.compose.ui.unit.sp\n")
+old_section = '''@Composable
+private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Spacer(Modifier.height(10.dp))
+        Mono(title, LocalAccent.current, 11, 3f)
+        content()
+    }
+}'''
+new_section = '''@Composable
+private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Vx.Panel)
+        .border(1.dp, Vx.Edge, RoundedCornerShape(26.dp)).padding(horizontal = 14.dp, vertical = 13.dp),
+        verticalArrangement = Arrangement.spacedBy(11.dp)) {
+        Mono(title, Vx.Ivory, 11, 2f)
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Vx.Edge))
+        content()
+    }
+}'''
+if old_section not in ps: raise SystemExit("Settings Section component missing")
+ps = ps.replace(old_section, new_section, 1)
+old_toggle = '''@Composable
+private fun Toggle(label: String, on: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Mono(label, Vx.Ivory, 13, 1f, Modifier.weight(1f))
+        VxButton(if (on) "ON" else "OFF", active = on) { onChange(!on) }
+    }
+}'''
+new_toggle = '''@Composable
+private fun Toggle(label: String, on: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+        Mono(label, Vx.Ivory, 12, 0.2f, Modifier.weight(1f))
+        androidx.compose.material3.Switch(checked = on, onCheckedChange = onChange)
+    }
+}'''
+if old_toggle not in ps: raise SystemExit("Settings Toggle component missing")
+ps = ps.replace(old_toggle, new_toggle, 1)
+needle = '''    val ctx = LocalContext.current
+    var backupMessage by remember { mutableStateOf("") }'''
+if needle not in ps: raise SystemExit("Settings state anchor missing")
+ps = ps.replace(needle, '''    val ctx = LocalContext.current
+    var settingsQuery by remember { mutableStateOf("") }
+    var backupMessage by remember { mutableStateOf("") }''', 1)
+header = '''        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            DotLogo(28)
+            Spacer(Modifier.width(10.dp))
+            Mono("HOME SETTINGS", Vx.Ivory, 14, 3f)
+            Spacer(Modifier.weight(1f))
+            VxButton("DONE", accent = true) { onClose() }
+        }
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {'''
+new_header = '''        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            DotLogo(30)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Mono("SETTINGS", Vx.Ivory, 17, 2.5f)
+                Mono("Personalise your launcher", Vx.Dim, 9, 0.4f)
+            }
+            VxButton("DONE", accent = true) { onClose() }
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(22.dp)).background(Vx.Panel).border(1.dp, Vx.Edge, RoundedCornerShape(22.dp))
+            .padding(horizontal = 13.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Mono("⌕", Vx.Dim, 20)
+            Spacer(Modifier.width(10.dp))
+            Box(Modifier.weight(1f)) {
+                if (settingsQuery.isBlank()) Mono("Search settings", Vx.Dim, 12)
+                BasicTextField(value = settingsQuery, onValueChange = { settingsQuery = it }, singleLine = true,
+                    cursorBrush = SolidColor(LocalAccent.current),
+                    textStyle = TextStyle(color = Vx.Ivory, fontFamily = FontFamily.Monospace, fontSize = 13.sp),
+                    modifier = Modifier.fillMaxWidth())
+            }
+            if (settingsQuery.isNotBlank()) VxButton("×") { settingsQuery = "" }
+        }
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {'''
+if header not in ps: raise SystemExit("Settings header anchor missing")
+ps = ps.replace(header, new_header, 1)
+
+sections = [
+("ACCESS","access permissions default home launcher navigation notification dots brightness rotation"),
+("ACCENT COLOUR","accent colour color theme appearance"),("ICONS","icons app icon shape size label names"),
+("HOME GRID","home grid columns rows layout"),("CLOCK","clock time 24 hour"),
+("WALLPAPER","wallpaper background photo image"),("GESTURES","gestures swipe double tap lock"),
+("FEEL","feel haptics vibration animation"),("APP DRAWER","app drawer applications search sort columns"),
+("FOLDERS","folders groups folder size"),("WIDGETS","widgets home screen manage"),
+("DOCK","dock apps slots launcher button"),("TRANSITIONS","transitions animations slide fade"),
+("PRIVACY","privacy hidden apps security"),("BACKUP & RESTORE","backup restore export import data"),
+("TV","tv connect remote television"),
+]
+for title, terms in sections:
+    target = '            Section("' + title + '") {'
+    if target in ps:
+        ps = ps.replace(target, '            if (settingsQuery.isBlank() || "' + terms + '".contains(settingsQuery.trim(), ignoreCase = true)) Section("' + title + '") {', 1)
+dollar = chr(36)
+hidden_target = '            Section("HIDDEN APPS (' + dollar + '{LP.hidden.size})") {'
+if hidden_target in ps:
+    hidden_new = '            if (settingsQuery.isBlank() || "hidden apps privacy private hide show".contains(settingsQuery.trim(), ignoreCase = true)) Section("HIDDEN APPS (' + dollar + '{LP.hidden.size})") {'
+    ps = ps.replace(hidden_target, hidden_new, 1)
+no_match = '''            if (settingsQuery.isNotBlank() && listOf(
+                "access permissions default home launcher navigation notification dots brightness rotation",
+                "accent colour color theme appearance", "icons app icon shape size label names",
+                "home grid columns rows layout", "clock time 24 hour", "wallpaper background photo image",
+                "gestures swipe double tap lock", "feel haptics vibration animation", "hidden apps privacy private hide show",
+                "app drawer applications search sort columns", "folders groups folder size", "widgets home screen manage",
+                "dock apps slots launcher button", "transitions animations slide fade", "privacy hidden apps security",
+                "backup restore export import data", "tv connect remote television",
+            ).none { it.contains(settingsQuery.trim(), ignoreCase = true) }) {
+                Column(Modifier.fillMaxWidth().padding(top = 42.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Mono("NO MATCHING SETTINGS", Vx.Ivory, 13, 1.5f)
+                    Mono("Try another keyword.", Vx.Dim, 10)
+                }
+            }
+'''
+anchor = '            Spacer(Modifier.height(30.dp))'
+if anchor not in ps: raise SystemExit("Settings bottom spacer anchor missing")
+ps = ps.replace(anchor, no_match + anchor, 1)
+panels.write_text(ps)
+
+appgradle = p.parents[7] / "build.gradle.kts"
+gs = appgradle.read_text().replace('versionCode = 11', 'versionCode = 12').replace('versionName = "0.3.8"', 'versionName = "0.3.9"')
+appgradle.write_text(gs)
+
+# v0.4.0: native folder window and persistent home layout controls
+root = p.parent
+import zlib,base64
+exec(zlib.decompress(base64.b64decode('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')))
+
+
+# Fix the Material3 Text import used by the clock-position settings controls.
+panels = p.with_name("Panels.kt")
+if panels.exists():
+    panel_source = panels.read_text()
+    if "import androidx.compose.material3.Text" not in panel_source:
+        anchor = "import androidx.compose.material3.Slider\n"
+        if anchor not in panel_source:
+            raise SystemExit("Panels.kt: cannot locate Material3 Slider import")
+        panels.write_text(panel_source.replace(anchor, anchor + "import androidx.compose.material3.Text\n", 1))
+
+
+# v0.4.1 — add the built-in encrypted notebook to authenticated Private Space.
+home = p.parent / "HomeScreen.kt"
+hs = home.read_text()
+old = '    var configured by remember { mutableStateOf(VyomPinVault.configured(ctx)) }'
+if old not in hs: raise SystemExit("Private Space state anchor missing")
+hs = hs.replace(old, old + '\n    var notesOpen by remember { mutableStateOf(false) }', 1)
+old = '''        } else {
+            Mono("Private Space unlocked. It locks when you close it.", Vx.Dim, 11)
+            Spacer(Modifier.height(12.dp))'''
+new = '''        } else {
+            if (notesOpen) { PrivateNotesApp(onClose = { notesOpen = false }); return }
+            Mono("Private Space unlocked. It locks when you close it.", Vx.Dim, 11)
+            Spacer(Modifier.height(12.dp))
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Vx.Panel)
+                    .border(1.dp, Vx.Edge, RoundedCornerShape(26.dp)).clickable { notesOpen = true }
+                    .padding(14.dp), verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(48.dp).clip(RoundedCornerShape(22.dp)).background(Color(0xFFFFC857)), contentAlignment = Alignment.Center) {
+                    Text("✎", color = Color(0xFF171717), style = TextStyle(fontSize = 25.sp))
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Mono("VYOM NOTES", Vx.Ivory, 13, 1.2f)
+                    Mono("Private notebook · saved on this device", Vx.Dim, 9)
+                }
+                Mono("OPEN  ›", LocalAccent.current, 10, 1f)
+            }
+            Spacer(Modifier.height(10.dp))'''
+if old not in hs: raise SystemExit("Private Space unlocked panel anchor missing")
+hs = hs.replace(old, new, 1)
+home.write_text(hs)
+
+home = p.parent / "HomeScreen.kt"
+h = home.read_text()
+old_visibility = "private object VyomPinVault"
+if old_visibility in h:
+    h = h.replace(old_visibility, "object VyomPinVault", 1)
+    home.write_text(h)
+
+notes = r'''package com.shiva.vyomplus.launcher
+
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.shiva.vyomplus.ui.*
+import org.json.JSONArray
+import org.json.JSONObject
+import java.nio.ByteBuffer
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+
+private data class VyomNote(val id:String,val title:String,val body:String,val color:Int,val pinned:Boolean,val updated:Long)
+
+private object VyomNotesVault {
+    private const val alias = "vyom_private_notes_aes"
+    private const val prefs = "vyom_private_notes"
+    private fun key(): SecretKey {
+        val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (ks.getKey(alias, null) as? SecretKey)?.let { return it }
+        val kg = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        kg.init(KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setRandomizedEncryptionRequired(true).build())
+        return kg.generateKey()
+    }
+    fun read(ctx:Context):List<VyomNote> {
+        return try {
+            val packed = ctx.getSharedPreferences(prefs, Context.MODE_PRIVATE).getString("blob", null) ?: return emptyList()
+            val bytes = Base64.decode(packed, Base64.NO_WRAP)
+            val bb = ByteBuffer.wrap(bytes)
+            val iv = ByteArray(12).also { bb.get(it) }
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, key(), javax.crypto.spec.GCMParameterSpec(128, iv))
+            val arr = JSONArray(String(cipher.doFinal(ByteArray(bb.remaining()).also { bb.get(it) }), Charsets.UTF_8))
+            (0 until arr.length()).map { n -> arr.getJSONObject(n).let { o ->
+                VyomNote(o.optString("id"),o.optString("title"),o.optString("body"),o.optInt("color"),o.optBoolean("pin"),o.optLong("time"))
+            } }
+        } catch (_:Exception) { emptyList() }
+    }
+    fun write(ctx:Context, notes:List<VyomNote>) {
+        val arr=JSONArray()
+        notes.forEach { arr.put(JSONObject().put("id",it.id).put("title",it.title).put("body",it.body).put("color",it.color).put("pin",it.pinned).put("time",it.updated)) }
+        val cipher=Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE,key())
+        val data=cipher.doFinal(arr.toString().toByteArray(Charsets.UTF_8))
+        val packed=ByteBuffer.allocate(cipher.iv.size+data.size).put(cipher.iv).put(data).array()
+        ctx.getSharedPreferences(prefs,Context.MODE_PRIVATE).edit().putString("blob",Base64.encodeToString(packed,Base64.NO_WRAP)).apply()
+    }
+}
+
+@Composable
+internal fun PrivateNotesApp(onClose:()->Unit) {
+    val ctx=LocalContext.current
+    val notes=remember { mutableStateListOf<VyomNote>().apply { addAll(VyomNotesVault.read(ctx)) } }
+    val colors=listOf(0xFF252A31.toInt(),0xFF3B3024.toInt(),0xFF24372F.toInt(),0xFF302A43.toInt(),0xFF3D292D.toInt(),0xFF293744.toInt())
+    var search by remember { mutableStateOf("") }
+    var showEditor by remember { mutableStateOf(false) }
+    var selected by remember { mutableStateOf<VyomNote?>(null) }
+    fun save(){ VyomNotesVault.write(ctx,notes.toList()) }
+    Column(Modifier.fillMaxSize().background(Vx.Graphite).statusBarsPadding().navigationBarsPadding().padding(horizontal=16.dp)) {
+        Row(Modifier.fillMaxWidth().padding(vertical=12.dp),verticalAlignment=Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) { Mono("VYOM NOTES",Vx.Ivory,18,2f); Mono("PRIVATE NOTEBOOK",Vx.Dim,9,1.2f) }
+            VxButton("DONE"){onClose()}
+        }
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Vx.Panel).padding(13.dp),verticalAlignment=Alignment.CenterVertically) {
+            Text("⌕",color=Vx.Dim,fontSize=20.sp); Spacer(Modifier.width(8.dp))
+            Box(Modifier.weight(1f)) {
+                if(search.isBlank()) Mono("Search notes",Vx.Dim,11)
+                BasicTextField(search,{search=it},singleLine=true,cursorBrush=SolidColor(LocalAccent.current),
+                    textStyle=TextStyle(color=Vx.Ivory,fontSize=13.sp,fontFamily=FontFamily.Monospace),modifier=Modifier.fillMaxWidth())
+            }
+            if(search.isNotBlank()) Text("×",Modifier.clickable{search=""}.padding(4.dp),color=Vx.Dim)
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+            Mono("\${notes.size} NOTES",Vx.Dim,9,1.2f); Spacer(Modifier.weight(1f))
+            VxButton("+ NEW NOTE",accent=true){selected=null;showEditor=true}
+        }
+        Spacer(Modifier.height(10.dp))
+        val visible=notes.filter{search.isBlank()||it.title.contains(search,true)||it.body.contains(search,true)}
+            .sortedWith(compareByDescending<VyomNote>{it.pinned}.thenByDescending{it.updated})
+        if(visible.isEmpty()) Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
+            Column(horizontalAlignment=Alignment.CenterHorizontally) {
+                Mono(if(search.isBlank())"YOUR NOTEBOOK IS EMPTY" else "NO MATCHING NOTES",Vx.Ivory,12,1f)
+                Mono("Create a note to get started.",Vx.Dim,10)
+            }
+        } else LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(10.dp),contentPadding=PaddingValues(bottom=20.dp)) {
+            items(visible,key={it.id}) { note ->
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(17.dp)).background(Color(note.color))
+                    .clickable{selected=note;showEditor=true}.padding(14.dp)) {
+                    Row(verticalAlignment=Alignment.CenterVertically) {
+                        Text(note.title.ifBlank{"Untitled note"},Modifier.weight(1f),color=Vx.Ivory,fontSize=14.sp,fontFamily=FontFamily.Monospace,maxLines=1,overflow=TextOverflow.Ellipsis)
+                        if(note.pinned) Text("PINNED",color=LocalAccent.current,fontSize=9.sp)
+                    }
+                    if(note.body.isNotBlank()) { Spacer(Modifier.height(7.dp)); Text(note.body,color=Vx.Ivory.copy(alpha=.82f),fontSize=12.sp,maxLines=5,overflow=TextOverflow.Ellipsis) }
+                    Spacer(Modifier.height(8.dp))
+                    Row(verticalAlignment=Alignment.CenterVertically) {
+                        Text(java.text.SimpleDateFormat("dd MMM · HH:mm",java.util.Locale.getDefault()).format(java.util.Date(note.updated)),Modifier.weight(1f),color=Vx.Ivory.copy(alpha=.55f),fontSize=9.sp)
+                        Text(if(note.pinned)"UNPIN" else "PIN",Modifier.clickable{val i=notes.indexOfFirst{it.id==note.id};if(i>=0)notes[i]=note.copy(pinned=!note.pinned);save()}.padding(6.dp),color=Vx.Ivory,fontSize=9.sp)
+                        Text("DELETE",Modifier.clickable{notes.removeAll{it.id==note.id};save()}.padding(6.dp),color=Color(0xFFFF8C82),fontSize=9.sp)
+                    }
+                }
+            }
+        }
+    }
+    if(showEditor) {
+        var title by remember(selected?.id){mutableStateOf(selected?.title?:"")}
+        var body by remember(selected?.id){mutableStateOf(selected?.body?:"")}
+        var color by remember(selected?.id){mutableIntStateOf(selected?.color?:colors.first())}
+        AlertDialog(onDismissRequest={showEditor=false;selected=null},containerColor=Vx.Panel,
+            title={Text(if(selected==null)"New note" else "Edit note",color=Vx.Ivory)},
+            text={
+                Column(verticalArrangement=Arrangement.spacedBy(9.dp)) {
+                    OutlinedTextField(title,{title=it},label={Text("Title")},singleLine=true)
+                    OutlinedTextField(body,{body=it},label={Text("Write your note")},minLines=5)
+                    Text("NOTE COLOUR",color=Vx.Dim,fontSize=9.sp)
+                    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) { colors.forEach{c->
+                        Box(Modifier.size(27.dp).clip(RoundedCornerShape(24.dp)).background(Color(c))
+                            .border(if(color==c)2.dp else 1.dp,if(color==c)LocalAccent.current else Vx.Edge,RoundedCornerShape(24.dp))
+                            .clickable{color=c})
+                    } }
+                }
+            },
+            confirmButton={TextButton(onClick={
+                val now=System.currentTimeMillis();val old=selected
+                val note=VyomNote(old?.id?:java.util.UUID.randomUUID().toString(),title.trim(),body.trim(),color,old?.pinned?:false,now)
+                val i=notes.indexOfFirst{it.id==note.id};if(i>=0)notes[i]=note else notes.add(0,note)
+                save();showEditor=false;selected=null
+            }){Text("SAVE",color=LocalAccent.current)}},
+            dismissButton={TextButton(onClick={showEditor=false;selected=null}){Text("CANCEL",color=Vx.Dim)}}
+        )
+    }
+}
+'''
+notes_path = p.parent / "Notes.kt"
+notes_path.write_text(notes)
+
+gradle = p.parents[7] / "build.gradle.kts"
+if not gradle.exists(): gradle = p.parents[6] / "build.gradle.kts"
+gs = gradle.read_text()
+if 'versionName = "0.4.0"' in gs:
+    gs = gs.replace('versionName = "0.4.0"', 'versionName = "0.4.1"').replace('versionCode = 13', 'versionCode = 14')
+gradle.write_text(gs)

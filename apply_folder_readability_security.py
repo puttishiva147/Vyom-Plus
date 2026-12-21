@@ -957,3 +957,9 @@ p.write_text(h)
 h = p.read_text()
 h = h.replace('@Composable\n@Composable\nprivate fun HiddenAppsScreen(', '@Composable\nprivate fun HiddenAppsScreen(', 1)
 p.write_text(h)
+
+# Normalize duplicated Hidden Apps annotation even when blank lines are present.
+import re
+h = p.read_text()
+h = re.sub(r'@Composable\\s+@Composable\\s+(private fun HiddenAppsScreen\\()', r'@Composable\\n\\1', h, count=1)
+p.write_text(h)

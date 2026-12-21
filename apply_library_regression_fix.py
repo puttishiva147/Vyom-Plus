@@ -7,11 +7,11 @@ for imp in [
     "import androidx.compose.ui.graphics.StrokeJoin",
 ]:
     if imp not in s:
-        s = s.replace("import androidx.compose.ui.graphics.Color\\n", "import androidx.compose.ui.graphics.Color\\n" + imp + "\\n", 1)
+        s = s.replace("import androidx.compose.ui.graphics.Color\n", "import androidx.compose.ui.graphics.Color\n" + imp + "\n", 1)
 
 # Restore the App Library's custom monochrome vector icon language.
-start = s.index("@Composable\\nprivate fun LibraryCategoryIcon(")
-end = s.index("@Composable\\nprivate fun CategoryFolderCard(", start)
+start = s.index("@Composable\nprivate fun LibraryCategoryIcon(")
+end = s.index("@Composable\nprivate fun CategoryFolderCard(", start)
 vector = """@Composable
 private fun LibraryCategoryIcon(category: String, modifier: Modifier = Modifier) {
     val ink = LocalAccent.current

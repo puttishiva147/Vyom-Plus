@@ -71,6 +71,7 @@ jobs:
           echo "Security patch revision 3"
           base64 --decode apply_security.py.gz.b64 | gzip -dc > /tmp/apply_security.py
           python3 /tmp/apply_security.py
+          python3 apply_folder_lock_refresh.py
 
       - name: Package source for repair
         if: always()

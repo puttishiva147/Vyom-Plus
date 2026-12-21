@@ -644,6 +644,16 @@ p.write_text(h)
 # to the bottom, and make folder contents comfortably readable.
 h = p.read_text()
 h = h.replace(
+    'var libraryFolders by remember { mutableStateOf(FolderStore.all(LocalContext.current)) }',
+    'var libraryFolders by remember { mutableStateOf(emptyList<VyomFolder>()) }',
+    1,
+)
+h = h.replace(
+    'val ctx = LocalContext.current',
+    'val ctx = LocalContext.current\\n    LaunchedEffect(Unit) { libraryFolders = FolderStore.all(ctx) }',
+    1,
+)
+h = h.replace(
     'var openLibraryFolderId by remember { mutableStateOf<String?>(null) }',
     'var openLibraryFolderId by remember { mutableStateOf<String?>(null) }\n    var libraryFolders by remember { mutableStateOf(FolderStore.all(LocalContext.current)) }',
     1,

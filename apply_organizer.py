@@ -883,6 +883,19 @@ ps = add_once(ps, '''            Section("BACKUP & RESTORE") {
                 if (backupMessage.isNotBlank()) Mono(backupMessage, Vx.Ivory, 11)
                 VxButton("OPEN ANDROID BACKUP SETTINGS", Modifier.fillMaxWidth()) { open(ctx, Intent(Settings.ACTION_PRIVACY_SETTINGS)) }
             }''', "backup UI")
+ps = add_once(ps, '            Section("BACKUP & RESTORE") {',
+'''            Section("APP LOCK") {
+                Mono("Lock selected apps without hiding them. Locked apps remain visible in the App Library. App Lock currently uses the existing Vyom security PIN.", Vx.Dim, 11)
+                apps.sortedBy { it.label.lowercase() }.forEach { app ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Mono(app.label, Vx.Ivory, 12, 0f, Modifier.weight(1f))
+                        VxButton(if (app.pkg in LP.lockedApps) "UNLOCK" else "LOCK") {
+                            if (!VyomPinVault.configured(ctx)) toast(ctx, "Set a Private Space PIN first") else LP.toggleAppLock(app.pkg)
+                        }
+                    }
+                }
+            }
+            Section("BACKUP & RESTORE") {''', "app lock management section")
 pan.write_text(ps)
 
 home = p.parent / "HomeScreen.kt"

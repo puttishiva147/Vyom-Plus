@@ -1904,3 +1904,513 @@ h = h.replace(
     '@OptIn(ExperimentalFoundationApi::class)' + chr(10) + '@Composable' + chr(10) + 'private fun LeftAppLibrary('
 )
 home.write_text(h)
+
+
+# Redesign the App Library as a full-screen native launcher grid, not a website-style navigation rail.
+import re as _re
+library_ui = r"""
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun LeftAppLibrary(
+    repo: AppRepo, apps: List<AppInfo>, onClose: () -> Unit, onMenu: (AppInfo) -> Unit,
+    onSettings: () -> Unit, onHidden: () -> Unit, onLockStudio: () -> Unit,
+) {
+    var query by remember { mutableStateOf("") }
+    var collapsed by remember { mutableStateOf(emptySet<String>()) }
+    val ctx = LocalContext.current
+    val visibleApps = remember(apps) {
+        apps.filter { it.pkg !in LP.hidden }.distinctBy { it.pkg }.sortedBy { it.label.lowercase() }
+    }
+    val matching = remember(visibleApps, query) {
+        if (query.isBlank()) visibleApps
+        else visibleApps.filter {
+            it.label.contains(query.trim(), ignoreCase = true) ||
+                it.pkg.contains(query.trim(), ignoreCase = true)
+        }
+    }
+    val grouped = remember(matching) {
+        libraryGroups.associate { group ->
+            group.name to matching.filter { appLibraryCategory(ctx, it) == group.name }
+        }
+    }
+    Column(
+        Modifier.fillMaxSize()
+            .background(Color(0xFF090A0B))
+            .statusBarsPadding().navigationBarsPadding()
+            .padding(horizontal = 18.dp, vertical = 12.dp)
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(bottom = 15.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Mono("APP LIBRARY", Vx.Ivory, 17, 2.5f)
+                Mono("${matching.size} APPLICATIONS", Vx.Dim, 9, 1.4f)
+            }
+            VxButton("⚙") { onSettings() }
+            Spacer(Modifier.width(8.dp))
+            VxButton("×") { onClose() }
+        }
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+                .background(Color(0xFF17191C))
+                .border(1.dp, Vx.Edge, RoundedCornerShape(18.dp))
+                .padding(horizontal = 14.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Mono("⌕", Vx.Dim, 20)
+            Spacer(Modifier.width(10.dp))
+            Box(Modifier.weight(1f)) {
+                if (query.isBlank()) Mono("Search apps", Vx.Dim, 13)
+                BasicTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    singleLine = true,
+                    cursorBrush = SolidColor(LocalAccent.current),
+                    textStyle = TextStyle(color = Vx.Ivory, fontFamily = FontFamily.Monospace, fontSize = 14.sp),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            if (query.isNotBlank()) VxButton("×") { query = "" }
+        }
+        Spacer(Modifier.height(12.dp))
+        if (matching.isEmpty()) {
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Mono("NO APPS FOUND", Vx.Ivory, 14, 2f)
+                    Spacer(Modifier.height(5.dp))
+                    Mono("Try a different app name or package.", Vx.Dim, 10)
+                    if (query.isNotBlank()) {
+                        Spacer(Modifier.height(12.dp))
+                        VxButton("CLEAR SEARCH") { query = "" }
+                    }
+                }
+            }
+        } else {
+            androidx.compose.foundation.lazy.LazyColumn(
+                Modifier.weight(1f).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(7.dp),
+            ) {
+                libraryGroups.forEach { group ->
+                    val members = grouped[group.name].orEmpty()
+                    if (members.isNotEmpty()) {
+                        item(key = "library_header_${group.name}") {
+                            Row(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        collapsed = if (group.name in collapsed) collapsed - group.name else collapsed + group.name
+                                    }
+                                    .padding(top = 13.dp, bottom = 7.dp, start = 3.dp, end = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Box(
+                                    Modifier.size(29.dp).clip(RoundedCornerShape(9.dp)).background(Color(0xFF1C1F22)),
+                                    contentAlignment = Alignment.Center,
+                                ) { Mono(group.symbol, LocalAccent.current, 15) }
+                                Spacer(Modifier.width(10.dp))
+                                Mono(group.name, Vx.Ivory, 12, 0.5f, Modifier.weight(1f))
+                                Mono("${members.size}", Vx.Dim, 10)
+                                Spacer(Modifier.width(8.dp))
+                                Mono(if (group.name in collapsed && query.isBlank()) "+" else "−", Vx.Dim, 15)
+                            }
+                        }
+                        if (group.name !in collapsed || query.isNotBlank()) {
+                            members.chunked(4).forEachIndexed { rowIndex, rowApps ->
+                                item(key = "library_grid_${group.name}_$rowIndex") {
+                                    Row(
+                                        Modifier.fillMaxWidth().padding(top = 5.dp, bottom = 7.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        rowApps.forEach { app ->
+                                            Column(
+                                                Modifier.weight(1f).clip(RoundedCornerShape(15.dp))
+                                                    .combinedClickable(
+                                                        onClick = {
+                                                            if (!repo.launch(app.pkg)) toast(ctx, "Cannot open ${app.label}") else onClose()
+                                                        },
+                                                        onLongClick = { onMenu(app) },
+                                                    )
+                                                    .padding(horizontal = 3.dp, vertical = 8.dp),
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                            ) {
+                                                AppIcon(repo, app.pkg, 44.dp)
+                                                Spacer(Modifier.height(7.dp))
+                                                Mono(app.label, Vx.Ivory, 9, 0f, Modifier.fillMaxWidth())
+                                            }
+                                        }
+                                        repeat(4 - rowApps.size) { Spacer(Modifier.weight(1f)) }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.Center) {
+            Mono("Swipe from left edge or tap the dock button to open", Vx.Dim, 8)
+        }
+    }
+}
+"""
+h, count = _re.subn(
+    r'@OptIn\(ExperimentalFoundationApi::class\)\s*@Composable\s*private fun LeftAppLibrary\(.*?\n\}',
+    library_ui, h, count=1, flags=_re.S,
+)
+if count != 1:
+    raise SystemExit("Could not replace the current App Library UI")
+home.write_text(h)
+
+# Increment the launcher patch version for the redesigned grid experience.
+gs = appgradle.read_text()
+gs = gs.replace('versionCode = 8', 'versionCode = 9').replace('versionName = "0.3.5"', 'versionName = "0.3.6"')
+appgradle.write_text(gs)
+
+
+# Add a dedicated Private Space affordance to the App Library.
+home = p.parent / "HomeScreen.kt"
+h = home.read_text()
+private_anchor = '''            VxButton("⚙") { onSettings() }
+            Spacer(Modifier.width(8.dp))
+            VxButton("×") { onClose() }'''
+private_replacement = '''            Box(
+                Modifier.clip(RoundedCornerShape(12.dp))
+                    .background(Color(0xFF17191C))
+                    .border(1.dp, Vx.Edge, RoundedCornerShape(12.dp))
+                    .combinedClickable(
+                        onClick = {},
+                        onDoubleClick = onHidden,
+                        onLongClick = onHidden,
+                    )
+                    .padding(horizontal = 11.dp, vertical = 10.dp),
+                contentAlignment = Alignment.Center,
+            ) { Mono("PRIVATE", Vx.Dim, 8, 1f) }
+            Spacer(Modifier.width(7.dp))
+            VxButton("⚙") { onSettings() }
+            Spacer(Modifier.width(8.dp))
+            VxButton("×") { onClose() }'''
+if 'onDoubleClick = onHidden' not in h:
+    if private_anchor not in h: raise SystemExit("App Library header anchor not found")
+    h = h.replace(private_anchor, private_replacement, 1)
+home.write_text(h)
+
+# Folder size controls and a native icon-grid folder window.
+organizer = p.parent / "Organizer.kt"
+o = organizer.read_text()
+if 'FOLDER DISPLAY SIZE' not in o:
+    size_controls = '''                    Text("FOLDER DISPLAY SIZE", color = Vx.Dim)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        VxButton("SMALL", Modifier.weight(1f), active = LP.folderStyle == 0) { LP.putInt("folderStyle", 0); HomeSignal.tick++ }
+                        VxButton("MEDIUM", Modifier.weight(1f), active = LP.folderStyle == 2) { LP.putInt("folderStyle", 2); HomeSignal.tick++ }
+                        VxButton("LARGE", Modifier.weight(1f), active = LP.folderStyle == 1) { LP.putInt("folderStyle", 1); HomeSignal.tick++ }
+                    }
+'''
+    anchor = '                    OutlinedTextField(newName, { newName = it }, label = { Text("New folder name") }, singleLine = true)'
+    if anchor not in o: raise SystemExit("Folder manager size controls anchor missing")
+    o = o.replace(anchor, size_controls + anchor, 1)
+
+if 'FOLDER WINDOW ·' not in o:
+    detail = '''    if (folder != null) androidx.compose.ui.window.Dialog(
+        onDismissRequest = onClose,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        val members = apps.filter { it.pkg in folder.packages && it.pkg !in LP.hidden }
+        val iconSize = when (LP.folderStyle) { 1 -> 64.dp; 2 -> 54.dp; else -> 44.dp }
+        androidx.compose.material3.Surface(
+            modifier = Modifier.fillMaxWidth().fillMaxHeight(0.86f).padding(horizontal = 12.dp),
+            color = Vx.Panel,
+            shape = RoundedCornerShape(26.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Vx.Edge),
+        ) {
+            Column(Modifier.fillMaxSize().padding(18.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(folder.name, color = Vx.Ivory, fontSize = 21.sp)
+                        Text("FOLDER WINDOW · KOTLIN_DOLLAR{members.size} APPS", color = Vx.Dim, fontSize = 10.sp)
+                    }
+                    TextButton(onClick = { editing = folder.id; editName = folder.name }) { Text("RENAME") }
+                    TextButton(onClick = onClose) { Text("DONE") }
+                }
+                Spacer(Modifier.height(12.dp))
+                Text("ICON SIZE", color = Vx.Dim, fontSize = 10.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    VxButton("SMALL", Modifier.weight(1f), active = LP.folderStyle == 0) { LP.putInt("folderStyle", 0); HomeSignal.tick++ }
+                    VxButton("MEDIUM", Modifier.weight(1f), active = LP.folderStyle == 2) { LP.putInt("folderStyle", 2); HomeSignal.tick++ }
+                    VxButton("LARGE", Modifier.weight(1f), active = LP.folderStyle == 1) { LP.putInt("folderStyle", 1); HomeSignal.tick++ }
+                }
+                Spacer(Modifier.height(12.dp))
+                if (members.isEmpty()) {
+                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        Text("This folder is empty.", color = Vx.Dim)
+                    }
+                } else {
+                    androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+                        columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(if (LP.folderStyle == 1) 3 else 4),
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(15.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        items(members.size, key = { members[it].pkg }) { index ->
+                            val app = members[index]
+                            Column(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                                    .clickable { repo.launch(app.pkg) }
+                                    .padding(vertical = 9.dp, horizontal = 3.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                AppIcon(repo, app.pkg, iconSize)
+                                Spacer(Modifier.height(7.dp))
+                                Text(
+                                    app.label,
+                                    color = Vx.Ivory,
+                                    fontSize = 10.sp,
+                                    maxLines = 2,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+                TextButton(onClick = { openFolder = null }) { Text("BACK TO FOLDERS") }
+            }
+        }
+    }
+'''
+    detail = detail.replace("KOTLIN_DOLLAR", "$")
+    marker = '''    AlertDialog(
+        onDismissRequest = onClose,
+        containerColor = Vx.Panel,
+        title = { Text(if (folder != null) folder.name else "FOLDERS & APP GROUPS", color = Vx.Ivory) },'''
+    if marker not in o: raise SystemExit("Folder manager dialog anchor missing")
+    o = o.replace(marker, detail + '''
+    if (folder == null) AlertDialog(
+        onDismissRequest = onClose,
+        containerColor = Vx.Panel,
+        title = { Text("FOLDERS & APP GROUPS", color = Vx.Ivory) },''', 1)
+
+# Version 0.3.7 / code 10 includes private access and folder sizing/window.
+appgradle = p.parents[7] / "build.gradle.kts"
+gs = appgradle.read_text()
+gs = gs.replace('versionCode = 9', 'versionCode = 10').replace('versionName = "0.3.6"', 'versionName = "0.3.7"')
+appgradle.write_text(gs)
+
+
+# Final App Library visual correction: denser launcher grid and no Private button in the drawer.
+home = p.parent / "HomeScreen.kt"
+h = home.read_text()
+import re as _re_private
+h, private_count = _re_private.subn(
+    r'\n            Box\(\n                Modifier\.clip\(RoundedCornerShape\(12\.dp\)\).*?\) \{ Mono\("PRIVATE", Vx\.Dim, 8, 1f\) \}\n            Spacer\(Modifier\.width\(7\.dp\)\)',
+    '',
+    h,
+    count=1,
+    flags=_re_private.S,
+)
+# Keep Private Space reachable through its existing launcher control, not inside App Library.
+if private_count == 0 and 'Mono("PRIVATE", Vx.Dim, 8, 1f)' in h:
+    raise SystemExit("Private button found but its exact header block could not be safely removed")
+
+# Five-column, tighter native launcher grid; reduce unused vertical whitespace.
+h = h.replace('members.chunked(4)', 'members.chunked(5)')
+h = h.replace('repeat(4 - rowApps.size)', 'repeat(5 - rowApps.size)')
+h = h.replace('verticalArrangement = Arrangement.spacedBy(7.dp),\n            ) {\n                libraryGroups.forEach', 'verticalArrangement = Arrangement.spacedBy(2.dp),\n            ) {\n                libraryGroups.forEach', 1)
+h = h.replace('.padding(bottom = 15.dp),\n            verticalAlignment = Alignment.CenterVertically,', '.padding(bottom = 8.dp),\n            verticalAlignment = Alignment.CenterVertically,', 1)
+h = h.replace('.padding(horizontal = 14.dp, vertical = 13.dp),', '.padding(horizontal = 13.dp, vertical = 9.dp),', 1)
+h = h.replace('Spacer(Modifier.height(12.dp))\n        if (matching.isEmpty())', 'Spacer(Modifier.height(7.dp))\n        if (matching.isEmpty())', 1)
+h = h.replace('.padding(top = 13.dp, bottom = 7.dp, start = 3.dp, end = 4.dp)', '.padding(top = 7.dp, bottom = 3.dp, start = 3.dp, end = 4.dp)', 1)
+h = h.replace('Modifier.fillMaxWidth().padding(top = 5.dp, bottom = 7.dp)', 'Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 2.dp)', 1)
+h = h.replace('.padding(horizontal = 3.dp, vertical = 8.dp),\n                                                horizontalAlignment = Alignment.CenterHorizontally,', '.padding(horizontal = 2.dp, vertical = 3.dp),\n                                                horizontalAlignment = Alignment.CenterHorizontally,', 1)
+h = h.replace('AppIcon(repo, app.pkg, 44.dp)\n                                                Spacer(Modifier.height(7.dp))\n                                                Mono(app.label, Vx.Ivory, 9, 0f, Modifier.fillMaxWidth())',
+              'AppIcon(repo, app.pkg, 42.dp)\n                                                Spacer(Modifier.height(3.dp))\n                                                Mono(app.label, Vx.Ivory, 8, 0f, Modifier.fillMaxWidth())', 1)
+home.write_text(h)
+
+# Increment patch release for the visual correction.
+appgradle = p.parents[7] / "build.gradle.kts"
+gs = appgradle.read_text()
+gs = gs.replace('versionCode = 10', 'versionCode = 11').replace('versionName = "0.3.7"', 'versionName = "0.3.8"')
+appgradle.write_text(gs)
+
+
+# v0.3.9: refine native icon rendering and build a searchable, categorized Settings page.
+core = p.parent / "Core.kt"
+cs = core.read_text()
+if "ContentScale.Fit" not in cs:
+    cs = cs.replace("import androidx.compose.ui.graphics.Shape\n", "import androidx.compose.ui.graphics.Shape\nimport androidx.compose.ui.Alignment\nimport androidx.compose.ui.draw.shadow\nimport androidx.compose.ui.layout.ContentScale\n")
+    cs = cs.replace("import androidx.compose.ui.unit.Dp\n", "import androidx.compose.ui.unit.Dp\nimport androidx.compose.ui.unit.dp\n")
+    old = '''    Box(Modifier.size(size).clip(shapeOf(LP.shape)).background(Vx.Ghost)) {
+        bmp?.let { Image(it, null, Modifier.fillMaxSize()) }
+    }'''
+    new = '''    val iconShape = shapeOf(LP.shape)
+    Box(Modifier.size(size).shadow(4.dp, iconShape, clip = false).clip(iconShape).background(Vx.Ghost), contentAlignment = Alignment.Center) {
+        bmp?.let { Image(it, null, Modifier.fillMaxSize().padding(0.5.dp), contentScale = ContentScale.Fit) }
+    }'''
+    if old not in cs: raise SystemExit("AppIcon block missing")
+    cs = cs.replace(old, new, 1)
+    core.write_text(cs)
+
+repo = p.parent / "AppRepo.kt"
+rs = repo.read_text()
+old_render = '''    private fun render(d: Drawable): ImageBitmap {
+        val s = 192
+        val b = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
+        val c = Canvas(b)
+        if (d is AdaptiveIconDrawable) {
+            val pad = (s * 0.25f).toInt()   // layers are 108dp, the visible window is the middle 72dp
+            d.background?.let { it.setBounds(-pad, -pad, s + pad, s + pad); it.draw(c) }
+            d.foreground?.let { it.setBounds(-pad, -pad, s + pad, s + pad); it.draw(c) }
+        } else {
+            val inset = (s * 0.12f).toInt()
+            d.setBounds(inset, inset, s - inset, s - inset)
+            d.draw(c)
+        }
+        return b.asImageBitmap()
+    }'''
+new_render = '''    private fun render(d: Drawable): ImageBitmap {
+        // Use Android's own adaptive icon renderer and mask; do not enlarge layers manually.
+        val side = 256
+        val bitmap = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        d.setBounds(0, 0, side, side)
+        d.draw(canvas)
+        return bitmap.asImageBitmap()
+    }'''
+if old_render not in rs: raise SystemExit("AppRepo icon renderer missing")
+rs = rs.replace(old_render, new_render, 1).replace("import android.graphics.drawable.AdaptiveIconDrawable\n", "")
+repo.write_text(rs)
+
+panels = p.parent / "Panels.kt"
+ps = panels.read_text()
+if "import androidx.compose.foundation.text.BasicTextField" not in ps:
+    ps = ps.replace("import androidx.compose.foundation.*\n", "import androidx.compose.foundation.*\nimport androidx.compose.foundation.text.BasicTextField\n")
+    ps = ps.replace("import androidx.compose.ui.graphics.Color\n", "import androidx.compose.ui.graphics.Color\nimport androidx.compose.ui.graphics.SolidColor\nimport androidx.compose.ui.text.TextStyle\nimport androidx.compose.ui.text.font.FontFamily\nimport androidx.compose.ui.unit.sp\n")
+old_section = '''@Composable
+private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Spacer(Modifier.height(10.dp))
+        Mono(title, LocalAccent.current, 11, 3f)
+        content()
+    }
+}'''
+new_section = '''@Composable
+private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Vx.Panel)
+        .border(1.dp, Vx.Edge, RoundedCornerShape(18.dp)).padding(horizontal = 14.dp, vertical = 13.dp),
+        verticalArrangement = Arrangement.spacedBy(11.dp)) {
+        Mono(title, Vx.Ivory, 11, 2f)
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Vx.Edge))
+        content()
+    }
+}'''
+if old_section not in ps: raise SystemExit("Settings Section component missing")
+ps = ps.replace(old_section, new_section, 1)
+old_toggle = '''@Composable
+private fun Toggle(label: String, on: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Mono(label, Vx.Ivory, 13, 1f, Modifier.weight(1f))
+        VxButton(if (on) "ON" else "OFF", active = on) { onChange(!on) }
+    }
+}'''
+new_toggle = '''@Composable
+private fun Toggle(label: String, on: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+        Mono(label, Vx.Ivory, 12, 0.2f, Modifier.weight(1f))
+        androidx.compose.material3.Switch(checked = on, onCheckedChange = onChange)
+    }
+}'''
+if old_toggle not in ps: raise SystemExit("Settings Toggle component missing")
+ps = ps.replace(old_toggle, new_toggle, 1)
+needle = '''    val ctx = LocalContext.current
+    var backupMessage by remember { mutableStateOf("") }'''
+if needle not in ps: raise SystemExit("Settings state anchor missing")
+ps = ps.replace(needle, '''    val ctx = LocalContext.current
+    var settingsQuery by remember { mutableStateOf("") }
+    var backupMessage by remember { mutableStateOf("") }''', 1)
+header = '''        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            DotLogo(28)
+            Spacer(Modifier.width(10.dp))
+            Mono("HOME SETTINGS", Vx.Ivory, 14, 3f)
+            Spacer(Modifier.weight(1f))
+            VxButton("DONE", accent = true) { onClose() }
+        }
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {'''
+new_header = '''        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            DotLogo(30)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Mono("SETTINGS", Vx.Ivory, 17, 2.5f)
+                Mono("Personalise your launcher", Vx.Dim, 9, 0.4f)
+            }
+            VxButton("DONE", accent = true) { onClose() }
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(15.dp)).background(Vx.Panel).border(1.dp, Vx.Edge, RoundedCornerShape(15.dp))
+            .padding(horizontal = 13.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Mono("⌕", Vx.Dim, 20)
+            Spacer(Modifier.width(10.dp))
+            Box(Modifier.weight(1f)) {
+                if (settingsQuery.isBlank()) Mono("Search settings", Vx.Dim, 12)
+                BasicTextField(value = settingsQuery, onValueChange = { settingsQuery = it }, singleLine = true,
+                    cursorBrush = SolidColor(LocalAccent.current),
+                    textStyle = TextStyle(color = Vx.Ivory, fontFamily = FontFamily.Monospace, fontSize = 13.sp),
+                    modifier = Modifier.fillMaxWidth())
+            }
+            if (settingsQuery.isNotBlank()) VxButton("×") { settingsQuery = "" }
+        }
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {'''
+if header not in ps: raise SystemExit("Settings header anchor missing")
+ps = ps.replace(header, new_header, 1)
+
+sections = [
+("ACCESS","access permissions default home launcher navigation notification dots brightness rotation"),
+("ACCENT COLOUR","accent colour color theme appearance"),("ICONS","icons app icon shape size label names"),
+("HOME GRID","home grid columns rows layout"),("CLOCK","clock time 24 hour"),
+("WALLPAPER","wallpaper background photo image"),("GESTURES","gestures swipe double tap lock"),
+("FEEL","feel haptics vibration animation"),("APP DRAWER","app drawer applications search sort columns"),
+("FOLDERS","folders groups folder size"),("WIDGETS","widgets home screen manage"),
+("DOCK","dock apps slots launcher button"),("TRANSITIONS","transitions animations slide fade"),
+("PRIVACY","privacy hidden apps security"),("BACKUP & RESTORE","backup restore export import data"),
+("TV","tv connect remote television"),
+]
+for title, terms in sections:
+    target = '            Section("' + title + '") {'
+    if target in ps:
+        ps = ps.replace(target, '            if (settingsQuery.isBlank() || "' + terms + '".contains(settingsQuery.trim(), ignoreCase = true)) Section("' + title + '") {', 1)
+dollar = chr(36)
+hidden_target = '            Section("HIDDEN APPS (' + dollar + '{LP.hidden.size})") {'
+if hidden_target in ps:
+    hidden_new = '            if (settingsQuery.isBlank() || "hidden apps privacy private hide show".contains(settingsQuery.trim(), ignoreCase = true)) Section("HIDDEN APPS (' + dollar + '{LP.hidden.size})") {'
+    ps = ps.replace(hidden_target, hidden_new, 1)
+no_match = '''            if (settingsQuery.isNotBlank() && listOf(
+                "access permissions default home launcher navigation notification dots brightness rotation",
+                "accent colour color theme appearance", "icons app icon shape size label names",
+                "home grid columns rows layout", "clock time 24 hour", "wallpaper background photo image",
+                "gestures swipe double tap lock", "feel haptics vibration animation", "hidden apps privacy private hide show",
+                "app drawer applications search sort columns", "folders groups folder size", "widgets home screen manage",
+                "dock apps slots launcher button", "transitions animations slide fade", "privacy hidden apps security",
+                "backup restore export import data", "tv connect remote television",
+            ).none { it.contains(settingsQuery.trim(), ignoreCase = true) }) {
+                Column(Modifier.fillMaxWidth().padding(top = 42.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Mono("NO MATCHING SETTINGS", Vx.Ivory, 13, 1.5f)
+                    Mono("Try another keyword.", Vx.Dim, 10)
+                }
+            }
+'''
+anchor = '            Spacer(Modifier.height(30.dp))'
+if anchor not in ps: raise SystemExit("Settings bottom spacer anchor missing")
+ps = ps.replace(anchor, no_match + anchor, 1)
+panels.write_text(ps)
+
+appgradle = p.parents[7] / "build.gradle.kts"
+gs = appgradle.read_text().replace('versionCode = 11', 'versionCode = 12').replace('versionName = "0.3.8"', 'versionName = "0.3.9"')
+appgradle.write_text(gs)
+
+# v0.4.0 folder window, movable home objects and clock placement
+import zlib,base64
+exec(zlib.decompress(base64.b64decode('eNrtXVtz20h2fuev6MGkRqBFw5Ise21paEemKFsVWVSJsieJ7ZqCiCaJGASwAKiLvarKY56TqjzlOX8hldf8lP0lOacvQONCEpRoj2a2NVVrAujL6dOnz627vx1GwYSEdjL23HPiTsIgSsgJPDaiIEjaoRXaEfWTRuNHcnSyQ0IaxW6ckIEXDD6T0LMHdAKf8T05j2x/MLYaYRurPlo7OrE+J2u7JIZWImo7vyb0KjGbjbgdwzOra64R+LuwI95gP7n2KDm/JpNpYp979NBP+omd0N7Q3GjukjByL+CJxDRZa5HbVv3o5yqeBLGbuIFfqy559IhskCQIW2STnFMvuCTDwHOAKS2yRezz4IISBxpdK4xSIbFN4tAa0QQ6MY3svdEiG82PPo6rZuHdAv3lsvITK24NAhoNYGzmBtCKXRVoNNxB4PcHNjRPHr4g6RM0fLFL1N7xc45I/H5pe15ogxywz+kTfsVB3bH1/HjSIsrgLwoDXEBSsxFal5GbUC6VcRMl/BWTYJjwYOhC13ESRDQuyXoSBJmQ96KR7btfaFRD1q1wymbns6lwo9mChWWlz02lkMIUXip70USerrK9YrGU10pJ+a5ZFB0oIKrnhTSVxwWds9HcuRG+sPGv2JSyEEqtzR0ojvRHsuc4YpmDohx8tkeUBBF74tqQ+gNKxtSDR6vhDsnacOqTiLIy5iC52iGdwEeBaBHX2SH9JHL9UYsMQfPuEKClBSLFfjTXiB8kxPVJvNPAgaA4BlF7bY0pO2w2CUYjj+6F4ZyGw88j+dBEtWBfUCzdIrAC8EfTmtgh+UqGsCwakmdAtzm0XIf80IbGmvCRejElQ1hW4bUpxh1Dc1gQekAqh5Z831R+k4dIgayevl3Ht03W300TRsR+CRHCddXmg12HT3wmb81F8jUd1YXtkcE0QhMGpKfjT4K3XNUfwfSZzVxx13foFRQW1Sz23BseuBHYva/ETZBJbWQSuclxj1f8GXQtkJ1MIz/XrMJB0fIHVuFTyqGZVLGpQTP9A/A8LQ213QG095e/wMBnfmL1gNokqKQKFCB8zmpGdAI2bC9h/aHtkx9sxzGToMUqZJTlR1IeWlF2UnFJW8iEU1QVEtIoSMABN7MFQVjp5OfYrMx+gcsVX+oxWVYs8li+z7F4dyZn5NIBcvmKyXQGiWwXFl3/GnTSpHvlJuYa51sfLZnQHbLWxI1jWEFrvFlVn/MCLWVtohY85Y9SE8ZQJBlME/LukFy6yZicu6MR6sSIXrj0EnpxSBCiFgUOOJE9kjNpNeLEjpJ2zFeWufb3nQDczhhn5KOPUy5oFh3EJpBIfSer8NEvVeGW+63tg3RF+67tBSOwKayjZsOnl6hClUqNqm5gvCBDoFphpDANdhgCR1FGfoZ3h/4weNGS3p54//46mPBW4FPg90Lq7xBTal7wOd75boJfOGHwTXlLHTd5Gzjw9lUQeNRGJ2Zog9KUIszEN0FVdBSAKRdCbwlpYEVOg0sT2nCHLvAVfBbvrX31i+skY7NpwbjcL1DH9vqDKADhB7mjk3MYMXtkHq7ZBMMPcgf0mll56HFzy3LAyb2gUeIO2Jun8AJMZFZqLwKej7hL1CbKkxXDMqfOq2tzcwMrqUtS8M8aBlHXHowPcUKpg2oVf0n+qnZJOutMhMBHl6MweVELbdVX6blLt703HIK3bv0zjWBF3hTa8ghvARWSaCRVc2AYj4PkeOp50ChaMZguFARgLqj/XiS+gBHAj7Dk8Z+ffmL/oHIAD2LsOg71yQ25sRL7MzW3m7n+O4E3nfhm7h3+pdN4yebvOeO3FbCBQI+wnKLAda5ApaIQU2vqWlOQIwt0Hh+tiRyyrkC9oXsDU8Wer+VzkQ/yzwoDFwQrOvTBZTKlUMqZAPamQq/OY/EPdaes2yQOTegg2Yf+X9MY1CGNzcDHxy4ohTaMhk1mmyjTRG5wnWCZDqxk6s0shrM9GKOswRKdBFOQvoK0FP94aWCcH08nIPK7vN31tqg/tzIO7HOQeK4PspGMLfs8FoxukhckBs+fTxh5QKwnT4bzeKRKICgm8ENhbMJrWGcd8YahXXAhNrkD9XAzH7nJBeTZccJWT3Nhf4oJsMrWtCWXHidJcifH9bld3DSW+zJDDAeeG5qnMB8OdTpB5KNmhmjN3OI6xDqHJTqK8Lv5/so6sX3qwUvuHW4yZQWvuw6KxexWZnYNyx/UB65smIYfMknmSl3VNTfVCvNZUV9y3dcq9agoUM8d+VJ9yt9Wh+JqfJOW8q7zbVRJ2KvgKjMDKJPmk2dcXQ/QaPjJvK5miSxyQihKy427kzC5Ri1yhoGt8df//G8DW/eCSNqnvcEAGxXmCY0vD9+rNBczZNgSC92AvX7SB7Kh9ONtMB8zJootCKE/JadrWKHHJctVk/HzFrPkzGA89T9Tx9xqSpsGQhQFl2g40DovZS+3hbnEBpTm0P2AiWQOSkvYnhbZeoKl0c7UXmjlN33sOsqEZ0zd0Tgxn1SvFjb3Yi349oRmEgBr7/AiiK5bZGJfHbk+8/Y3QaXDPA0xTTZHDpigMGnoidJW1wNtAKH1DBKMv/sq+Y/SfkP2Tk76Ro6afXdyWxF8XpbAjHE3Ijy5aTSq/cmcD1rLpwz8jgdE5b1DF/4XmuBtHqbx7kugzwcfZAkfEZ0nYTVU/6nsNKl2QgZL0mvARsCNPoZJn9+IYahVYuqBI0AdGOyCzsHU9IY/80G+MHP9ojaGt3Pri5ovX5icO/nay5IdgM7n3JhfqzBJahN/ntLoun6fnvR825mLXPQ4edpBoe1G5IjKwn0JNh2WkRBC8KvcGMO9Uwpkxah+hMy1MNcZoiplC3ZhUydpaXMa0xPPTkBLTfbp0J56CQs80iBGVZ5VPm912GI93x42hRYCh2fiYlS0zaw3Uy0YiDxnlnW2w/CsWnnd1YPgzabWf/NZ2b4vYZRYgKVUL9qaOZFd5mbMM2TvRZlqM8ZyHVyKfpAaBZXhq2mSgKVB8QCfiDnhisDxkrtCuNvEMLg/LnyCf/1fo8oi3E4Lbz1larjCZglpygImbrM2h81ZBluxWy+Z4SIvd4hx0Dva7572V0jz5vPZzgujoYrtYMyKUWhm1Mj//Q856h2/fnhy2u33yd7xPtk/3XtNznrktNs7BfoN7hYZ/9R7d4pVyOvT3rsVW8MW8WgCMoXeAmpiGKm1VT3Um0qLXRIroX8y4dnvHXfne5RFUcg/VXG2LAzfMfhv1PSnc757JsqlNV/PkxfcPBu7sbQo8ItiZyWJqFpbTJaO7C/XUn28jlzHHLAVhyzDxw71vNg6cK/A7d0GyiaCevhcZyDLKMntWySdnhZzTrlJSOgkltPQIp/pNdNxYkqZMoMZn5dRULcI0uksbREIAYG2eMNzmqtIbYlqyyW25qnIQmrw22eVqrNLSk5JsK5OvuR+ZZNWklXK7VDAcvoFt+nSXBIw98ALbGCvSP3sJUfUjtly2k3rvJF1uLc0r1ItWuZnujiVD4j19MkQtzwqS17Lkm9EyTrTq/LCoV5iY1ZMZMIe8X6bUtzIuvh0LT69yT49INu1+6pIifFcmCKhIi2WJugYbflknFz/WTKuWZsEGZK1SVXctXQWbnE2rl6JG1QF5xDAOx2ZFct5gxjQwnin/mCcqSm22o4Cf5SVUweV27PO8Vi2sLuAHbBQW3PJvkVWbRlD9GSeTZF/+TSNGFqLPGGe/tyazGhjBc8+p943z6rc2r3dmO3e5vMzb8C15j7q29777sp80T/N7//2aTDhNdkhEMQcgCRgcQ+acvIGBFJ5z7dv2Rc0MPiK2wJ4FZNQHB2xVjboKq7fcEetLI+lpkFB0whi98dWb4oamzrYyYFLPccEjTvFHkRiBxfxe3zV4cPBZSxzPm0YHC7zKl+v6OAxIWa1OVuPqTwlRzD2Mpi+wK1n3IH3se0kmtLytH7jEDib9+4/HvbPDo9fk8qIkE3dfB/3TlNbFVzNjSIrYnS03WKqILaAIOaVZ/ufTZZLVvXpIKK468vUsCyfRO4EOarm6kBl88MRCzXzriIihrGbz/i1eeTRp2ifb9RcQee0u3e2ZMBXvXQxWJmdEVhKy9eIHNLTnkrkgAeBmsXjVEsI88xMFg9/cltfHWSXuXF1cLC1Af9t19+/F/tRK1o4i3MxuV21XA5pmHKM52VmbCWAaMlk/7CYGsGofNUKdoFjNGPlyeQ0H9Zulm7GFyzVpEj9afd4723XuGVX6vIDZ5TKhYwd1/GgslxL96h7Np+Mu5rSvf19nr8CJ2BP6NXVTlhttXkrk8gynFUGUaY+65tDdmpqLIVfzkGf2tFgDEFGjN4odbhI1zWNK8jQZDl2llXffFrUDyvRlyJ95iVsA0QkRvK5sp9+IibjKlguYbYwwISyzJHACDuxgU+mmBPGEcaoW2RvivpKVVIF04U2VeZv8HSd8rWZL/swzfMwryz3bT3LAa16C1rs/Jc2iNPI4zGboN35IxG5+//6j+WN8V1CmJVtzd5da5U3d9UTTahb0ozyHF2y58HCmb3hploKbAvFIXETjyo64ZQyg8EVOdcFyApWYiktJo1QS3Sbc+HL6gXfgvgM3WjCzU5K02yD99LyWAYxn0lB+sWhInHCUXExoZ/F3mSRS5nV6u+9ZzYLqXU4e2tTW9FcZ++40z3iDTYbNw08Vhu34w877NDop3Vwa9fjD9R3dj41fhQXozCnLjfT8dzrI5alaeBLKIBr60NjTdyhKk3YEB04m8WGI5HHtMqpTbwCVKuNUpqmdk0PjIc1AjNhpbbiFnWLJugWTTATMb8eaIMRDSY0AfPAU2ELy7uYapZ551z+mVX9tCOXN7RhxSCaIRic7Ah17mJLjeE8wFbrFlyHcpU3j97AGEkM4RmeILYHyRSVP2HmgMkwmnAK7gjxAn/0MARBiYVnIa4n2YNBEGEcgPkIeS/FSdMR7O5HelstO4otrzFh/33WfY17TDzXd4JEsEV2Pv3yBRPgY2iki0fnqD8VuoXc4NWeWRVwZGzkvHCpBXaSAJoo9M9vwxRz17nbQKiyHzdJB1+8gXHQyEwuOoHvM8unnLRmoQlXWYdsg43/FkX3Bol74SbXOzsDz45j61/sC7syUsBdPKALxlqXOPR7iveNcMto4/tTvZC9VSMK8RoU0LuJA5FnVljuId3arJf7Lx7Dv5hYqR8Tt7L7lfwoZuFIwqHD7Jq0K+LwVSp82dn7qnr8MEN1zWbj7pl2cLBQM55Aw7NkYyFn6wvO5ncUnL9BgcgubGBaSyiu1UtJ7bX4LWJ3pGE/SOJF0vot+l5OS259R2FXubKJN6HiMVjSMfgV5HKM94SFk9lid55e2UAV/IBwAE1zDAFPZsDZQZL8DCvlTfCfzz02BBD1I/c8sqNrjIX/zG6ZgfOD3bDfITh90AH8mqCpFAEKPvOomttyfL50nRFNpDTDC87gqeMG7Nptdf+pZYYK34mWmZJ/OYbaedWR6+jhC/7MH4uyW1E7HRzUVFwQJjbLdLNZ6cp1+HVxKayYvogCL+aRN+da5nexU4hxDZ+rvBg7YzeMTQ/8PDxLut87w30L49Xha/yn/3bv6Ah/9A4OylelYWnMum3tVkb6Z2wH1zS2th+Og2lksAbHW9tZS3iHzTTglWxjlg75rmTzSO+o1/kHctLrH54d9o5/oyxkfthnvRMc5dvD/f2jLht/7+ys97byDnrFqJX77Kucr7I4DzU4iAYH0eAgGhxEg4NocBANDqLBQTQ4iAYH0eAgGhxEg4NocBANDqLBQTQ4iAYH0eAgGhxEg4NocBANDqLBQTQ4iAYH0eAgGhxEg4NocBANDqLBQTQ4iAYH0eAgGhxEg4NocBANDqLBQTQ4iAYH0eAg9xMcREYmfOHGZIDboF4ckHPKTgJwMkBjcEWIrjuv4MYYxbgX1GqM+epCeYeA2chFGkYDDwxjiZzks5ep7Bu/8N5RD5uCErTjeC0fjbjQP6nnhvxcrkq1bTdKhKzWd0A6V9oijvCUR3asvSzXgpmfivHcxeYi9dLti2SW8OR2rmuh5RKdEoEFb1lUzOyOeNnhqhYsmZhr9UoFiD6SvIqm5t/dLZNvGDlHx4mVuz2ug62+CTBa511n8squm0FtIHthE41aBwuXvSxbulz23Q8Szrqeyk5oOfpOavn8nXImEE/hPa5/KZXDGOAK5SJ46KRHW1Fy6l1sDfD4HmtJudN6PfdOa67DJS62poANL9pkA3ULdM63lnL0M5QGjEkZtgNHafiqAjPkKhTRGXIfCxAN8A1RGvCoRGzWiZO/9dVaHNgcXZLf9gCl0mTWWTX6Y2b0D9wrkoypxIgg/KYbJeKsgcQJY9lNVDBYlgE/BNOYdA4JagEXI6Bo6luNAYJPZB5ABzP+aPsHDAyF7xxkxh9m1aiVRr4OMM/LKTJkBncgkHN427Fi62o3iQvoo8/s25J1liYbumky9qhTMOCO13tM4iIu2XQSsn0HZDIwKr0qxm9msaATRJZtYjJfS3TRgLhtFNkOc20ljlv84U+fcA7Op67nWPwzzEVsNEYxDzvFO2VGsiDkgpPU4W7H5hZ6+IV3j9fK5eXxoA3rsfXcUCplH7atDQP8z6x/hR+jGIPud+wLZVyQECTTaMgQSXBh2wSda+KwHTjUBDZnFj+rSqOH3MvP8c5qBNFIkUwVzMtoBMgRKJCTzoZDhwQm71c+1ybuvDW5yI284Bw6DGK5wYDfijsMgZBP/OMdLCejD2pLJpYEHYxEwD8GEzW2VcXesL0qJMK4236V0ardSmnHaom6FXtWt6pd3LW6VSNs32pRzfLOVY0as/eujHTnqih8DaYxF0AlGUX5EyBAbfLHxRYD2iObhfVsqOtEftDAYn9cYLFdjSi2OkSxoApSzFgIKWbwdovmTcCK8XXZIpugudhZC16KY3sZC8HADAYGlqtTDw/MSPHAuA/w69Tl6u/3ggumpHegRrGjtAWMUm80hpjGENMYYhpD7LfCEEs1VTWqjAYZ0yBjGmRMg4xpkLGFIGO9EC9pzEtMdK9CGrk4yQhFJV/vha442dLUSGUaqUwjlWmkMo1UppHKvilSmYYm09BkGppMQ5NpaDINTaahyTQ02cqhyZQc2gwgsnuPEjb3xj7HCpPAJ3/9t38Hy5hqShvpNDNqz4IQ1Mzs8OLZnJymyslVQ7VV5y6fyFzhd4MYuKcoaatAKZPwZOBzM3SyDJYMvXCBShZRm0uphiLTUGQaikxDkWkoMg1F9rcORXbc/UXDkWk4Mg1HpuHINByZhiO713Bk4gCthCSDxZudXF3HDxydDI//r+KYQMUx2oqDAqWbBKVbLLVaaX1Xmpt40Ue9UxQol9v5famdDFgGrQS7VqVee2c33lk6DqwjDD+9674rELjGdkyScUQpSf9vk0nsBUm88Ap8XHkHnr2N1cvnS6Bu8bvld0LdMipo+C3BShhMwj0BK6niTXZFeznAkuIF728EWMK62ZxL971CU6u6937/0dT4ndrFLNaIanfFypolHxpR7XeNqLYAw2TlMlSxWn9DuJkiKb874JP5mk9Dn2joEw19oqFP7in0SQ6/L4vhePTAcTYW4KEgm1McFIaxAdrR9WDJWY2QQf0pYWCK/Wc0Qn6HmT2rQSB/P9eTvOcwgLPcNA0DeD9hANnKEJKorI0wbmoYn1vA+PyRMHj+H1nBhmM=')))
+
+# v0.4.0: native folder window and persistent home layout controls
+root = p.parent
+import zlib,base64
+exec(zlib.decompress(base64.b64decode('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')))

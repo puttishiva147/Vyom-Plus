@@ -1688,9 +1688,7 @@ new_overlay = '''            AnimatedVisibility(
             }'''
 if old_overlay not in h: raise SystemExit("Legacy drawer overlay anchor missing; refusing to leave two app discovery surfaces.")
 h = h.replace(old_overlay, new_overlay, 1)
-edge_anchor = '            Wallpaper()\n'
-edge_code = '''            Wallpaper()
-            val edgeThresholdPx = with(androidx.compose.ui.platform.LocalDensity.current) { 76.dp.toPx() }
+edge_code = '''            val edgeThresholdPx = with(androidx.compose.ui.platform.LocalDensity.current) { 76.dp.toPx() }
             Box(
                 Modifier.align(Alignment.CenterStart).offset(x = 24.dp).width(28.dp).fillMaxHeight()
                     .statusBarsPadding().navigationBarsPadding()
@@ -1705,8 +1703,9 @@ edge_code = '''            Wallpaper()
             )
 '''
 if edge_code.strip() not in h:
-    if edge_anchor not in h: raise SystemExit("Home root edge gesture anchor missing")
-    h = h.replace(edge_anchor, edge_code, 1)
+    anchor = '            Column(Modifier.fillMaxSize().statusBarsPadding()) {'
+    if anchor not in h: raise SystemExit("Home root content column anchor missing")
+    h = h.replace(anchor, edge_code + '\n' + anchor, 1)
 h = h.replace('private fun Dock(repo: AppRepo, apps: List<AppInfo>, onMenu: (AppInfo) -> Unit, onDrawer: () -> Unit, onHidden: () -> Unit)',
               'private fun Dock(repo: AppRepo, apps: List<AppInfo>, onMenu: (AppInfo) -> Unit, onLibrary: () -> Unit, onHidden: () -> Unit)')
 old_dock_click = '''.combinedClickable(onClick = {

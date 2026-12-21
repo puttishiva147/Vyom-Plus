@@ -106,3 +106,86 @@ s = s[:pos] + '''            }
 }
 ''' + s[pos + len(marker):]
 p.write_text(s)
+
+
+# App Library custom-folder repair: persist built-in icon choices, refresh the
+# library immediately after mutations, and allow folders to be reordered there.
+org = p.parent / "Organizer.kt"
+o = org.read_text()
+o = o.replace(
+    'data class VyomFolder(val id: String, val name: String, val packages: List<String>)',
+    'data class VyomFolder(val id: String, val name: String, val packages: List<String>, val icon: String = "▦")'
+)
+o = o.replace(
+    'VyomFolder(o.optString("id"), o.optString("name", "Folder"), (0 until apps.length()).map { apps.optString(it) })',
+    'VyomFolder(o.optString("id"), o.optString("name", "Folder"), (0 until apps.length()).map { apps.optString(it) }, o.optString("icon", "▦"))'
+)
+o = o.replace(
+    'arr.put(JSONObject().put("id", f.id).put("name", f.name).put("apps", apps))',
+    'arr.put(JSONObject().put("id", f.id).put("name", f.name).put("apps", apps).put("icon", f.icon))'
+)
+o = o.replace(
+    'fun create(ctx: Context, name: String, packages: List<String>) {',
+    'fun create(ctx: Context, name: String, packages: List<String>, icon: String = "▦") {'
+).replace(
+    'current.add(VyomFolder(java.util.UUID.randomUUID().toString(), name.ifBlank { "New Folder" }, packages.distinct()))',
+    'current.add(VyomFolder(java.util.UUID.randomUUID().toString(), name.ifBlank { "New Folder" }, packages.distinct(), icon))'
+)
+# Show chosen built-in icon on the App Library folder shortcut.
+o = o.replace(
+    'if (members.isEmpty()) Text("▦", color = LocalAccent.current, style = androidx.compose.ui.text.TextStyle(fontSize = 34.sp))',
+    'if (members.isEmpty()) Text(folder.icon, color = LocalAccent.current, style = androidx.compose.ui.text.TextStyle(fontSize = 34.sp))'
+)
+# Add a built-in icon selector and include it in folder creation.
+o = o.replace(
+    'var newName by remember { mutableStateOf("") }',
+    'var newName by remember { mutableStateOf("") }\n    var newIcon by remember { mutableStateOf("▦") }'
+)
+o = o.replace(
+    'androidx.compose.material3.OutlinedTextField(value = newName, onValueChange = { newName = it }, modifier = Modifier.fillMaxWidth(), label = { Text("New folder name") }, singleLine = true)',
+    '''androidx.compose.material3.OutlinedTextField(value = newName, onValueChange = { newName = it }, modifier = Modifier.fillMaxWidth(), label = { Text("New folder name") }, singleLine = true)
+                Text("CHOOSE FOLDER ICON", color = Vx.Dim, style = androidx.compose.ui.text.TextStyle(fontSize = 10.sp, letterSpacing = 1.sp))
+                val folderIcons = listOf("▦", "▤", "▣", "◈", "✦", "★", "♥", "●", "◆", "◉", "♫", "☼")
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    folderIcons.forEach { symbol ->
+                        Box(Modifier.size(39.dp).clip(RoundedCornerShape(12.dp))
+                            .background(if (newIcon == symbol) LocalAccent.current.copy(alpha = .22f) else Color(0xFF202024))
+                            .border(1.dp, if (newIcon == symbol) LocalAccent.current else Vx.Edge, RoundedCornerShape(12.dp))
+                            .clickable { newIcon = symbol }, contentAlignment = Alignment.Center) {
+                            Text(symbol, color = Vx.Ivory, style = androidx.compose.ui.text.TextStyle(fontSize = 20.sp))
+                        }
+                    }
+                }'''
+)
+o = o.replace(
+    'FolderStore.create(ctx, newName.trim(), selectedApps.toList()); folders = FolderStore.all(ctx); newName = ""; selectedApps = emptySet()',
+    'FolderStore.create(ctx, newName.trim(), selectedApps.toList(), newIcon); folders = FolderStore.all(ctx); newName = ""; newIcon = "▦"; selectedApps = emptySet()'
+)
+# Existing-folder list: use the saved icon and provide direct move-up/down controls.
+o = o.replace(
+    'Column(Modifier.weight(1f).clickable { openFolder = f.id }) { Text(f.name, color = Vx.Ivory); Text("${f.packages.size} apps", color = Vx.Dim, style = androidx.compose.ui.text.TextStyle(fontSize = 10.sp)) }',
+    '''Column(Modifier.weight(1f).clickable { openFolder = f.id }) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(f.icon, color = LocalAccent.current, style = androidx.compose.ui.text.TextStyle(fontSize = 19.sp))
+                                    Spacer(Modifier.width(8.dp)); Text(f.name, color = Vx.Ivory)
+                                }
+                                Text("${f.packages.size} apps", color = Vx.Dim, style = androidx.compose.ui.text.TextStyle(fontSize = 10.sp))
+                            }
+                            TextButton(onClick = { val i = folders.indexOfFirst { it.id == f.id }; if (i > 0) { FolderStore.reorderFolders(ctx, i, i - 1); folders = FolderStore.all(ctx) } }) { Text("↑", color = Vx.Ivory) }
+                            TextButton(onClick = { val i = folders.indexOfFirst { it.id == f.id }; if (i >= 0 && i < folders.lastIndex) { FolderStore.reorderFolders(ctx, i, i + 1); folders = FolderStore.all(ctx) } }) { Text("↓", color = Vx.Ivory) }'''
+)
+org.write_text(o)
+
+# Keep App Library folder shortcuts in Compose state and refresh after create/edit/delete.
+h = p.read_text()
+h = h.replace(
+    'var openLibraryFolderId by remember { mutableStateOf<String?>(null) }',
+    'var openLibraryFolderId by remember { mutableStateOf<String?>(null) }\n    var libraryFolders by remember { mutableStateOf(FolderStore.all(LocalContext.current)) }'
+)
+h = h.replace('val userFolders = FolderStore.all(ctx)\n            if (userFolders.isNotEmpty()) {\n                FolderShortcuts(\n                    repo, visibleApps, userFolders,',
+              'if (libraryFolders.isNotEmpty()) {\n                FolderShortcuts(\n                    repo, visibleApps, libraryFolders,')
+h = h.replace(
+    'onClose = { manageLibraryFolders = false; openLibraryFolderId = null },',
+    'onClose = { libraryFolders = FolderStore.all(ctx); manageLibraryFolders = false; openLibraryFolderId = null },'
+)
+p.write_text(h)

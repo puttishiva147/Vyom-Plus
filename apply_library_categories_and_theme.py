@@ -26,7 +26,7 @@ rules = '''    if (platformCategory == android.content.pm.ApplicationInfo.CATEGO
     if (has("bank", "banking", "upi", "paytm", "phonepe", "gpay", "google pay", "bhim", "cred", "wallet", "finance", "investment", "trading", "insurance", "mutual fund")) return "Finance"
     if (has("shopping", "shop", "amazon", "flipkart", "myntra", "meesho", "ajio", "blinkit", "zepto", "bigbasket", "instamart", "ecommerce", "e-commerce", "marketplace")) return "Shopping"
     if (has("maps", "map", "navigation", "travel", "flight", "train", "railway", "metro", "irctc", "booking", "hotel", "uber", "ola", "rapido", "redbus", "makemytrip", "goibibo")) return "Travel & Maps"
-    if (has("password manager", "passwordmanager", "authenticator", "2fa", "antivirus", "security", "vpn", "lock", "privacy", "bitwarden", "1password", "proton pass")) return "Security"
+    if (has("password manager", "passwordmanager", "authenticator", "2fa", "antivirus", "security", "vpn", "privacy", "bitwarden", "1password", "proton pass")) return "Security"
     if (has("settings", "system ui", "systemui", "launcher", "file manager", "files", "device care", "support", "software update", "package installer")) return "System"
     if (has("fitness", "workout", "health", "medical", "doctor", "pharmacy", "medicine", "healthcare", "yoga", "running", "step counter")) return "Health & Fitness"
     if (has("food", "restaurant", "delivery", "swiggy", "zomato", "dominos", "pizza", "grocery", "instacart", "dunzo")) return "Food & Delivery"

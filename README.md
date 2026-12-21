@@ -82,3 +82,6 @@ QR scanning uses Google Play services' code scanner (`play-services-code-scanner
 - Adds left/right lock-screen shortcut choices to the Lock Screen Studio design preview.
 - Persists clock style, colour, position, and shortcut preview selections.
 - The preview does not override Android/OEM lock-screen UI or system shortcuts; wallpaper selection applies to the lock-screen wallpaper where supported.
+
+
+<!-- Build trigger: Vyom+ 0.3.3 final APK -->

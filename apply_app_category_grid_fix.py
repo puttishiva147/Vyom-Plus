@@ -125,33 +125,38 @@ if c.count(old_icon) != 1:
 c = c.replace(old_icon, new_icon, 1)
 
 home.write_text(h)
-# Use explicit semantic category symbols instead of generated/random starter tiles.
-h = h.replace("DottedCategoryMark(group.name,", "LibraryCategoryIcon(group.symbol,")
-h = h.replace("DottedCategoryMark(", "LibraryCategoryIcon(")
-if "private fun LibraryCategoryIcon(" not in h:
-    h += r"""
+# Replace the old dotted starter artwork with a distinct icon for every category.
+start_icon = h.index("@Composable\\nprivate fun LibraryCategoryIcon(")
+end_icon = h.index("@Composable\\nprivate fun CategoryFolderCard(", start_icon)
+icon_impl = r"""
 @Composable
-private fun LibraryCategoryIcon(name: String, modifier: Modifier = Modifier) {
-    val key = name.lowercase()
-    val symbol = when {
-        key == "chat" || key.contains("communication") || key.contains("message") || key.contains("call") -> "💬"
-        key == "people" || key.contains("social") -> "♧"
-        key == "layers" || key.contains("productivity") -> "▤"
-        key == "education" || key.contains("learn") || key.contains("study") -> "▣"
-        key == "play" || key.contains("entertainment") || key.contains("video") -> "▶"
-        key == "media" || key.contains("camera") || key.contains("photo") -> "♫"
-        key == "tools" || key == "utilities" || key.contains("utility") -> "⚒"
-        key == "security" || key.contains("security") -> "◇"
-        key == "games" || key.contains("game") -> "✧"
-        key == "system" || key.contains("system") -> "⚙"
-        key == "other" || key.contains("other") -> "◉"
-        else -> "▦"
+private fun LibraryCategoryIcon(category: String, modifier: Modifier = Modifier) {
+    val symbol = when (category.lowercase()) {
+        "chat" -> "💬"
+        "people" -> "♧"
+        "layers" -> "▤"
+        "education" -> "🎓"
+        "play" -> "▶"
+        "media" -> "♫"
+        "tools" -> "🔧"
+        "utilities" -> "⚙"
+        "security" -> "⬡"
+        "games" -> "🎮"
+        "system" -> "⚙"
+        "other" -> "◉"
+        else -> "◈"
     }
-    Box(modifier, contentAlignment = Alignment.Center) {
-        Text(symbol, color = LocalAccent.current, fontSize = 22.sp)
+    Box(
+        modifier.clip(RoundedCornerShape(17.dp))
+            .background(Color(0xFF111113))
+            .border(1.dp, Vx.Edge, RoundedCornerShape(17.dp)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(symbol, color = LocalAccent.current, fontSize = 25.sp)
     }
 }
 """
+h = h[:start_icon] + icon_impl + h[end_icon:]
 home.write_text(h)
 core.write_text(c)
 print("Patched category grid: equal two-column sizing, stable card bounds, centered wrapping labels, original aspect-fit icons.")

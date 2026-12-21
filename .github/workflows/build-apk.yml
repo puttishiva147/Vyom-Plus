@@ -77,6 +77,7 @@ jobs:
           python3 apply_dock_center_and_library_spacing.py
           python3 apply_music_library_category.py
           python3 apply_library_categories_and_theme.py
+          python3 apply_home_widget_ux.py src/Vyom-Plus
           python3 apply_widget_layout_repair.py
 
       - name: Package source for repair

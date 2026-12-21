@@ -52,6 +52,7 @@ jobs:
           python3 apply_launcher_customization.py src/Vyom-Plus
           python3 apply_wallpaper_preview.py src/Vyom-Plus
           python3 apply_dot_icons.py src/Vyom-Plus
+          python3 apply_grid_spacing.py src/Vyom-Plus
 
       - name: Package source for repair
         if: always()

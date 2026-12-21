@@ -1583,3 +1583,61 @@ h = h.replace(
     "Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp)"
 )
 home.write_text(h)
+
+
+# Folder UX repair: opening an existing folder shows only its apps; remove the permanent NEW GROUP tile.
+organizer = p.parent / "Organizer.kt"
+o = organizer.read_text()
+old_members = '''                if (folder != null) {
+                    Text("GROUP MEMBERS · ${folder.packages.size}", color = Vx.Dim)
+                    LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                        items(apps.filter { it.pkg !in LP.hidden }, key = { it.pkg }) { app ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(checked = app.pkg in folder.packages, onCheckedChange = {
+                                    FolderStore.toggleApp(ctx, folder.id, app.pkg); folders = FolderStore.all(ctx)
+                                })
+                                Text(app.label, color = Vx.Ivory, modifier = Modifier.weight(1f))
+                                if (app.pkg in folder.packages) TextButton(onClick = { repo.launch(app.pkg) }) { Text("OPEN") }
+                            }
+                        }
+                    }
+                    TextButton(onClick = { openFolder = null }) { Text("ALL GROUPS") }
+                } else {'''
+new_members = '''                if (folder != null) {
+                    val members = apps.filter { it.pkg in folder.packages && it.pkg !in LP.hidden }
+                    Text("APPS · ${members.size}", color = Vx.Dim)
+                    if (members.isEmpty()) {
+                        Text("This folder is empty.", color = Vx.Dim)
+                    } else {
+                        LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                            items(members, key = { it.pkg }) { app ->
+                                Row(
+                                    Modifier.fillMaxWidth().clickable { repo.launch(app.pkg) }.padding(vertical = 9.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    AppIcon(repo, app.pkg, 36.dp)
+                                    Text(app.label, color = Vx.Ivory, modifier = Modifier.weight(1f).padding(start = 12.dp))
+                                    Text("OPEN", color = Vx.Dim)
+                                }
+                            }
+                        }
+                    }
+                } else {'''
+if old_members not in o:
+    raise SystemExit("Folder member-selection UI anchor not found; refusing to patch wrong source.")
+o = o.replace(old_members, new_members, 1)
+old_tile = '''        Column(
+            Modifier.width(82.dp).clip(RoundedCornerShape(14.dp)).background(Vx.Ghost)
+                .border(1.dp, Vx.Edge, RoundedCornerShape(14.dp)).clickable { onManage() }
+                .padding(horizontal = 8.dp, vertical = 9.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text("+", color = LocalAccent.current, style = androidx.compose.ui.text.TextStyle(fontSize = 24.sp))
+            Text("NEW GROUP", color = Vx.Ivory, maxLines = 1)
+            Text("OR FOLDER", color = Vx.Dim, style = androidx.compose.ui.text.TextStyle(fontSize = 9.sp))
+        }
+'''
+if old_tile not in o:
+    raise SystemExit("Permanent NEW GROUP tile anchor not found; refusing to patch wrong source.")
+o = o.replace(old_tile, "", 1)
+organizer.write_text(o)

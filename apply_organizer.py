@@ -2484,6 +2484,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.shiva.vyomplus.ui.*
 import org.json.JSONArray
 import org.json.JSONObject
 import java.nio.ByteBuffer
@@ -2506,18 +2507,20 @@ private object VyomNotesVault {
             .setRandomizedEncryptionRequired(true).build())
         return kg.generateKey()
     }
-    fun read(ctx:Context):List<VyomNote> = try {
-        val packed = ctx.getSharedPreferences(prefs, Context.MODE_PRIVATE).getString("blob", null) ?: return emptyList()
-        val bytes = Base64.decode(packed, Base64.NO_WRAP)
-        val bb = ByteBuffer.wrap(bytes)
-        val iv = ByteArray(12).also { bb.get(it) }
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.DECRYPT_MODE, key(), javax.crypto.spec.GCMParameterSpec(128, iv))
-        val arr = JSONArray(String(cipher.doFinal(ByteArray(bb.remaining()).also { bb.get(it) }), Charsets.UTF_8))
-        (0 until arr.length()).map { n -> arr.getJSONObject(n).let { o ->
-            VyomNote(o.optString("id"),o.optString("title"),o.optString("body"),o.optInt("color"),o.optBoolean("pin"),o.optLong("time"))
-        } }
-    } catch (_:Exception) { emptyList() }
+    fun read(ctx:Context):List<VyomNote> {
+        return try {
+            val packed = ctx.getSharedPreferences(prefs, Context.MODE_PRIVATE).getString("blob", null) ?: return emptyList()
+            val bytes = Base64.decode(packed, Base64.NO_WRAP)
+            val bb = ByteBuffer.wrap(bytes)
+            val iv = ByteArray(12).also { bb.get(it) }
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, key(), javax.crypto.spec.GCMParameterSpec(128, iv))
+            val arr = JSONArray(String(cipher.doFinal(ByteArray(bb.remaining()).also { bb.get(it) }), Charsets.UTF_8))
+            (0 until arr.length()).map { n -> arr.getJSONObject(n).let { o ->
+                VyomNote(o.optString("id"),o.optString("title"),o.optString("body"),o.optInt("color"),o.optBoolean("pin"),o.optLong("time"))
+            } }
+        } catch (_:Exception) { emptyList() }
+    }
     fun write(ctx:Context, notes:List<VyomNote>) {
         val arr=JSONArray()
         notes.forEach { arr.put(JSONObject().put("id",it.id).put("title",it.title).put("body",it.body).put("color",it.color).put("pin",it.pinned).put("time",it.updated)) }

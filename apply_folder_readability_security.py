@@ -763,3 +763,17 @@ o = o.replace(
     1,
 )
 org.write_text(o)
+
+# Remove an escaped newline and duplicate effect introduced by earlier patch revisions.
+h = p.read_text()
+h = h.replace(
+    'LaunchedEffect(Unit) { libraryFolders = FolderStore.all(ctx) }\\\\n    LaunchedEffect(Unit) { libraryFolders = FolderStore.all(ctx) }',
+    'LaunchedEffect(Unit) { libraryFolders = FolderStore.all(ctx) }',
+    1,
+)
+h = h.replace(
+    'LaunchedEffect(Unit) { libraryFolders = FolderStore.all(ctx) }\\n    LaunchedEffect(Unit) { libraryFolders = FolderStore.all(ctx) }',
+    'LaunchedEffect(Unit) { libraryFolders = FolderStore.all(ctx) }',
+    1,
+)
+p.write_text(h)

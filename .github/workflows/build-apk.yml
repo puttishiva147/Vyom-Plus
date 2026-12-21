@@ -72,6 +72,7 @@ jobs:
           base64 --decode apply_security.py.gz.b64 | gzip -dc > /tmp/apply_security.py
           python3 /tmp/apply_security.py
           python3 apply_folder_lock_refresh.py
+          python3 apply_final_library_audit.py
 
       - name: Package source for repair
         if: always()

@@ -1498,3 +1498,78 @@ home.write_text(hs)
 appgradle = p.parents[7] / "build.gradle.kts"
 gs = appgradle.read_text().replace('versionCode = 4', 'versionCode = 5').replace('versionName = "0.3.1"', 'versionName = "0.3.2"')
 appgradle.write_text(gs)
+
+
+# Final integration repair: expose Lock Screen Studio and wire drawer destinations.
+home = p.parent / "HomeScreen.kt"
+h = home.read_text()
+h = h.replace(
+    "BackHandler(enabled = drawer || qs || settings || picker || menu != null || hiddenScreen || widgetManager)",
+    "BackHandler(enabled = drawer || qs || settings || picker || menu != null || hiddenScreen || widgetManager || lockStudio)"
+)
+anchor = '            if (widgetManager) WidgetManagerScreen(widgets, onAdd = { picker = true }, onClose = { widgetManager = false })'
+if anchor not in h:
+    raise SystemExit("widget manager route anchor missing")
+if "if (lockStudio) LockScreenStudio" not in h:
+    h = h.replace(anchor, anchor + '\n            if (lockStudio) LockScreenStudio(onClose = { lockStudio = false })', 1)
+drawer_anchor = '        val sorted = remember(shown, LP.drawerSort) {'
+drawer_row = '''        Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            VxButton("PRIVATE SPACE", Modifier.weight(1f)) { onHidden() }
+            VxButton("LOCK SCREEN STUDIO", Modifier.weight(1f), accent = true) { onLockStudio() }
+        }
+'''
+if drawer_row.strip() not in h:
+    if drawer_anchor not in h:
+        raise SystemExit("drawer destination anchor missing")
+    h = h.replace(drawer_anchor, drawer_row + drawer_anchor, 1)
+
+# Add configurable left/right shortcut choices to the lock-screen design preview.
+studio_anchor = '    var status by remember { mutableStateOf("") }'
+if studio_anchor not in h:
+    raise SystemExit("Lock Screen Studio state anchor missing")
+if 'var leftShortcut by remember' not in h:
+    h = h.replace(studio_anchor, studio_anchor + '''
+    var leftShortcut by remember { mutableStateOf(prefs.getString("left_shortcut", "Phone") ?: "Phone") }
+    var rightShortcut by remember { mutableStateOf(prefs.getString("right_shortcut", "Camera") ?: "Camera") }
+    val shortcutChoices = listOf("None", "Phone", "Camera", "Flashlight")
+''', 1)
+preview_anchor = '            if (depth) Mono("DEPTH EFFECT PREVIEW", Vx.Ivory.copy(alpha = .65f), 9, 2f, Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp))'
+if preview_anchor not in h:
+    raise SystemExit("lock screen preview anchor missing")
+h = h.replace(preview_anchor, preview_anchor + '''
+            Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 34.dp, vertical = 42.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                Mono(if (leftShortcut == "None") "—" else leftShortcut.uppercase(), Vx.Ivory, 9, 1f)
+                Mono(if (rightShortcut == "None") "—" else rightShortcut.uppercase(), Vx.Ivory, 9, 1f)
+            }
+''', 1)
+controls_anchor = '        Row(verticalAlignment = Alignment.CenterVertically) {\n            Mono("Depth-style preview", Vx.Ivory, 12, 0f, Modifier.weight(1f))'
+shortcut_controls = '''        Mono("LOCK-SCREEN SHORTCUT PREVIEW", Vx.Ivory, 11, 2f)
+        Mono("Choose the left and right shortcuts shown in this design preview.", Vx.Dim, 10)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            VxButton("LEFT: $leftShortcut", Modifier.weight(1f)) {
+                val next = shortcutChoices[(shortcutChoices.indexOf(leftShortcut) + 1) % shortcutChoices.size]
+                leftShortcut = next
+                prefs.edit().putString("left_shortcut", next).apply()
+            }
+            VxButton("RIGHT: $rightShortcut", Modifier.weight(1f)) {
+                val next = shortcutChoices[(shortcutChoices.indexOf(rightShortcut) + 1) % shortcutChoices.size]
+                rightShortcut = next
+                prefs.edit().putString("right_shortcut", next).apply()
+            }
+        }
+'''
+if 'LOCK-SCREEN SHORTCUT PREVIEW' not in h:
+    if controls_anchor not in h:
+        raise SystemExit("lock screen shortcut insertion anchor missing")
+    h = h.replace(controls_anchor, shortcut_controls + controls_anchor, 1)
+h = h.replace(
+    'Mono("Depth effect is a preview. Android does not expose Apple\'s subject-aware lock-screen clock layering to third-party launchers.", Vx.Dim, 10)',
+    'Mono("Clock styling and shortcut placement are saved as a Vyom+ preview. Android/OEM lock-screen shortcuts and clock rendering are controlled by the system.", Vx.Dim, 10)'
+)
+
+# Patch release metadata without downgrading or double-incrementing.
+appgradle = p.parents[7] / "build.gradle.kts"
+gs = appgradle.read_text()
+gs = gs.replace('versionCode = 5', 'versionCode = 6').replace('versionName = "0.3.2"', 'versionName = "0.3.3"')
+appgradle.write_text(gs)
+home.write_text(h)

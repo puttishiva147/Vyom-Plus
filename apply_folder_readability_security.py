@@ -180,7 +180,7 @@ org.write_text(o)
 h = p.read_text()
 h = h.replace(
     'var manageLibraryFolders by remember { mutableStateOf(false) }',
-    'var manageLibraryFolders by remember { mutableStateOf(false) }\\n    var pendingLockedFolder by remember { mutableStateOf<String?>(null) }\\n    var folderUnlockPin by remember { mutableStateOf("") }\\n    var folderUnlockError by remember { mutableStateOf("") }',
+    'var manageLibraryFolders by remember { mutableStateOf(false) }',
     1,
 )
 h = h.replace(
@@ -520,7 +520,7 @@ p.write_text(h)
 h = p.read_text()
 h = h.replace(
     'var libraryFolders by remember { mutableStateOf(FolderStore.all(LocalContext.current)) }',
-    'var libraryFolders by remember { mutableStateOf(FolderStore.all(LocalContext.current)) }\n    var pendingLockedFolder by remember { mutableStateOf<String?>(null) }\n    var folderUnlockPin by remember { mutableStateOf("") }\n    var folderUnlockError by remember { mutableStateOf("") }'
+    'var libraryFolders by remember { mutableStateOf(FolderStore.all(LocalContext.current)) }'
 )
 h = h.replace(
     'onOpen = { openLibraryFolderId = it; manageLibraryFolders = true },',

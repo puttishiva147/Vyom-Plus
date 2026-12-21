@@ -46,6 +46,12 @@ jobs:
           patch --batch -p1 -d src < /tmp/organizer-only.patch 2>&1 | tee patch.log
           python3 apply_organizer.py src/Vyom-Plus/app/src/main/java/com/shiva/vyomplus/launcher/HomeScreen.kt 2>&1 | tee -a patch.log
 
+      - name: Apply native launcher customization
+        run: |
+          set -euo pipefail
+          python3 apply_launcher_customization.py src/Vyom-Plus
+          python3 apply_wallpaper_preview.py src/Vyom-Plus
+
       - name: Package source for repair
         if: always()
         run: |
@@ -90,7 +96,7 @@ jobs:
 
 
       - name: Publish latest APK to AppKart release
-        if: success()
+        if: success() && github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: appkart-latest

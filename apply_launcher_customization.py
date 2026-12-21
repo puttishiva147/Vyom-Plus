@@ -77,7 +77,7 @@ edit("HomeScreen.kt", [
 ('            if (widgetManager) WidgetManagerScreen(widgets, onAdd = { picker = true }, onClose = { widgetManager = false })',
 '''            if (widgetManager) WidgetManagerScreen(widgets, onAdd = { picker = true }, onClose = { widgetManager = false })
             if (homeEditMenu) HomeEditSheet(
-                onClose = { homeEditMenu = false; editHome = false },
+                onClose = { homeEditMenu = false },
                 onApps = { homeEditMenu = false; editHome = false; appLibrary = true },
                 onWidgets = { homeEditMenu = false; editHome = false; picker = true },
                 onWallpaper = { homeEditMenu = false; editHome = false; wallpaperPicker.launch(arrayOf("image/*")) },

@@ -906,3 +906,49 @@ h = p.read_text()
 h = h.replace('onClose = { libraryFolders = FolderStore.all(ctx); manageLibraryFolders = false; openLibraryFolderId = null },\n            initialFolderId = openLibraryFolderId,', 'onClose = { libraryFolders = FolderStore.all(ctx); manageLibraryFolders = false; openLibraryFolderId = null },\n            initialFolderId = openLibraryFolderId,\n            onFoldersChanged = { libraryFolders = it },', 1)
 h = h.replace('if (folderManager) FolderManagerDialog(vm.repo, apps, onClose = { folderManager = false; folders = FolderStore.all(ctx) }, initialFolderId = openFolderId)', 'if (folderManager) FolderManagerDialog(vm.repo, apps, onClose = { folderManager = false; folders = FolderStore.all(ctx) }, initialFolderId = openFolderId, onFoldersChanged = { folders = it })', 1)
 p.write_text(h)
+
+# Bind private library to the real repository instance.
+h = p.read_text()
+h = h.replace('if (hiddenScreen) HiddenAppsScreen(apps, unlocked = hiddenUnlocked,','if (hiddenScreen) HiddenAppsScreen(vm.repo, apps, unlocked = hiddenUnlocked,',1)
+h = h.replace('private fun HiddenAppsScreen(apps: List<AppInfo>, unlocked: Boolean,','private fun HiddenAppsScreen(repo: AppRepo, apps: List<AppInfo>, unlocked: Boolean,',1)
+h = h.replace('AppIcon(AppRepoHolder.repo(ctx), app.pkg, 58.dp)', 'AppIcon(repo, app.pkg, 58.dp)', 1)
+h = h.replace(
+    'val launch = ctx.packageManager.getLaunchIntentForPackage(app.pkg)\n                        if (launch != null) ctx.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) else toast(ctx, "Cannot open \${app.label}")',
+    'if (!repo.launch(app.pkg)) toast(ctx, "Cannot open \${app.label}")',
+    1,
+)
+p.write_text(h)
+
+# AppLock is the management surface for hiding/unhiding apps.
+h = p.read_text()
+old = '''                "HIDE APPS" -> {
+                    Mono("HIDDEN APPLICATIONS", Vx.Dim, 10, 1f)
+                    Spacer(Modifier.height(8.dp))
+                    LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        items(apps.filter { it.pkg in LP.hidden }, key = { it.pkg }) { app ->
+                            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(Vx.Panel).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                AppIcon(repo, app.pkg, 38.dp); Spacer(Modifier.width(10.dp))
+                                Mono(app.label, Vx.Ivory, 11, 0f, Modifier.weight(1f))
+                                VxButton("RESTORE") { LP.toggleHidden(app.pkg) }
+                            }
+                        }
+                    }
+                    VxButton("HIDE AN APP", Modifier.fillMaxWidth()) { section = "APP LOCK"; error = "Use an app's menu in App Library to hide it." }
+                }'''
+new = '''                "HIDE APPS" -> {
+                    Mono("HIDE OR UNHIDE INSTALLED APPS", Vx.Dim, 10, 1f)
+                    Spacer(Modifier.height(8.dp))
+                    LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        items(apps, key = { it.pkg }) { app ->
+                            val hidden = app.pkg in LP.hidden
+                            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(Vx.Panel).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                AppIcon(repo, app.pkg, 38.dp); Spacer(Modifier.width(10.dp))
+                                Mono(app.label, Vx.Ivory, 11, 0f, Modifier.weight(1f))
+                                VxButton(if (hidden) "UNHIDE" else "HIDE") { LP.toggleHidden(app.pkg) }
+                            }
+                        }
+                    }
+                }'''
+if old not in h: raise SystemExit("AppLock HIDE APPS block not found")
+h = h.replace(old,new,1)
+p.write_text(h)

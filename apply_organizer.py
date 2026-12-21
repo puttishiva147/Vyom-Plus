@@ -1391,14 +1391,16 @@ private object VyomPinVault {
         prefs(ctx).edit().putString("pin_salt", android.util.Base64.encodeToString(salt, android.util.Base64.NO_WRAP)).putString("pin_hash", android.util.Base64.encodeToString(hash, android.util.Base64.NO_WRAP)).apply()
         return true
     }
-    fun verify(ctx: android.content.Context, pin: String): Boolean = try {
-        val p = prefs(ctx)
-        val salt = android.util.Base64.decode(p.getString("pin_salt", null) ?: return false, android.util.Base64.NO_WRAP)
-        val expected = android.util.Base64.decode(p.getString("pin_hash", null) ?: return false, android.util.Base64.NO_WRAP)
-        val spec = javax.crypto.spec.PBEKeySpec(pin.toCharArray(), salt, 160_000, 256)
-        val actual = try { javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded } finally { spec.clearPassword() }
-        java.security.MessageDigest.isEqual(expected, actual)
-    } catch (_: Exception) { false }
+    fun verify(ctx: android.content.Context, pin: String): Boolean {
+        return try {
+            val p = prefs(ctx)
+            val salt = android.util.Base64.decode(p.getString("pin_salt", null) ?: return false, android.util.Base64.NO_WRAP)
+            val expected = android.util.Base64.decode(p.getString("pin_hash", null) ?: return false, android.util.Base64.NO_WRAP)
+            val spec = javax.crypto.spec.PBEKeySpec(pin.toCharArray(), salt, 160_000, 256)
+            val actual = try { javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded } finally { spec.clearPassword() }
+            java.security.MessageDigest.isEqual(expected, actual)
+        } catch (_: Exception) { false }
+    }
 }
 '''
 a = hs.index('@OptIn(ExperimentalFoundationApi::class)\n@Composable\nprivate fun AppCell('); b = hs.index('\n}\n', a) + 3
@@ -1490,3 +1492,9 @@ private fun HiddenAppsScreen(apps: List<AppInfo>, unlocked: Boolean, onUnlock: (
 }''' + hs[m.end():]
 hs = _R.sub(r'@Composable\s+private fun HiddenAppsReveal\(apps: List<AppInfo>, onClose: \(\) -> Unit\) \{.*?\n\}', '', hs, flags=_R.S)
 home.write_text(hs)
+
+
+# Increment the launcher patch version for the security and dock release.
+appgradle = p.parents[7] / "build.gradle.kts"
+gs = appgradle.read_text().replace('versionCode = 4', 'versionCode = 5').replace('versionName = "0.3.1"', 'versionName = "0.3.2"')
+appgradle.write_text(gs)

@@ -45,7 +45,7 @@ elif "Spacer(Modifier.height(12.dp))\n        if (selectedCategory == null" not 
 # Make category tiles less tall so the first screen shows more of the library
 # while retaining a scrollable LazyVerticalGrid for all categories.
 old_ratio = 'Modifier.fillMaxWidth().aspectRatio(1.06f).clip(shape)'
-new_ratio = 'Modifier.fillMaxWidth().aspectRatio(1.24f).clip(shape)'
+new_ratio = 'Modifier.fillMaxWidth().aspectRatio(1.06f).clip(shape)'
 if old_ratio in s: s=s.replace(old_ratio,new_ratio,1)
 elif new_ratio not in s: raise SystemExit("Category card aspect ratio anchor missing")
 

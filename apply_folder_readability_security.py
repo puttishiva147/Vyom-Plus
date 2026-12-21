@@ -420,9 +420,13 @@ private fun AppLockHub(repo: AppRepo, apps: List<AppInfo>, onClose: () -> Unit) 
                 Spacer(Modifier.height(8.dp))
                 Mono(if (configured) "Enter your security PIN to manage AppLock." else "Create a 4–8 digit security PIN to activate AppLock.", Vx.Dim, 11)
                 Spacer(Modifier.height(14.dp))
-                BasicTextField(pin, { pin = it.filter(Char::isDigit).take(8); error = "" }, singleLine = true,
-                    textStyle = TextStyle(color = Vx.Ivory, fontSize = 21.sp),
-                    decorationBox = { inner -> Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0xFF111113)).padding(14.dp)) { if (pin.isEmpty()) Text("Security PIN", color = Vx.Dim); inner() } })
+                PinKeypad(
+                    value = pin,
+                    onValueChange = { pin = it; error = "" },
+                    title = if (configured) "ENTER YOUR PIN" else "CREATE YOUR PIN",
+                    subtitle = "Use the secure keypad to continue",
+                    error = error,
+                )
                 Spacer(Modifier.height(10.dp))
                 VxButton(if (configured) "UNLOCK APPLOCK" else "CREATE SECURITY PIN", Modifier.fillMaxWidth(), accent = true) {
                     if (configured) { if (VyomPinVault.verify(ctx, pin)) { authenticated = true; error = "" } else error = "Incorrect PIN." }
@@ -521,10 +525,14 @@ dialog = '''    if (pendingLockedFolder != null) {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Enter your AppLock security PIN to open this folder.", color = Vx.Dim)
-                    BasicTextField(folderUnlockPin, { folderUnlockPin = it.filter(Char::isDigit).take(8); folderUnlockError = "" },
-                        singleLine = true, textStyle = TextStyle(color = Vx.Ivory, fontSize = 20.sp),
-                        decorationBox = { inner -> Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFF111113)).padding(13.dp)) { if (folderUnlockPin.isEmpty()) Text("Security PIN", color = Vx.Dim); inner() } })
-                    if (folderUnlockError.isNotBlank()) Text(folderUnlockError, color = Color(0xFFFF8C82))
+                    PinKeypad(
+                        value = folderUnlockPin,
+                        onValueChange = { folderUnlockPin = it; folderUnlockError = "" },
+                        title = "FOLDER PROTECTED",
+                        subtitle = "Enter AppLock PIN to open",
+                        error = folderUnlockError,
+                        compact = true,
+                    )
                 }
             },
             confirmButton = { TextButton(onClick = {
@@ -539,3 +547,73 @@ dialog = '''    if (pendingLockedFolder != null) {
 if anchor not in h: raise SystemExit("Folder manager dialog anchor missing")
 h=h.replace(anchor,dialog,1)
 p.write_text(h)
+
+
+@Composable
+private fun PinKeypad(
+    value: String,
+    onValueChange: (String) -> Unit,
+    title: String,
+    subtitle: String,
+    error: String = "",
+    compact: Boolean = false,
+) {
+    val keys = listOf("1","2","3","4","5","6","7","8","9","finger","0","back")
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(if (compact) 20.dp else 26.dp))
+            .background(Color(0xFF141416))
+            .border(1.dp, Vx.Edge, RoundedCornerShape(if (compact) 20.dp else 26.dp))
+            .padding(if (compact) 12.dp else 18.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text("✦", color = LocalAccent.current, fontSize = if (compact) 20.sp else 26.sp)
+        Spacer(Modifier.height(5.dp))
+        Text(title, color = Vx.Ivory, fontSize = if (compact) 11.sp else 13.sp,
+            fontFamily = FontFamily.Monospace, letterSpacing = 1.5.sp)
+        Spacer(Modifier.height(4.dp))
+        Text(subtitle, color = Vx.Dim, fontSize = 10.sp)
+        Spacer(Modifier.height(if (compact) 12.dp else 18.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
+            repeat(8) { i ->
+                Box(
+                    Modifier.size(if (compact) 9.dp else 11.dp).clip(CircleShape)
+                        .background(if (i < value.length) LocalAccent.current else Color(0xFF38383D))
+                )
+            }
+        }
+        if (error.isNotBlank()) {
+            Spacer(Modifier.height(8.dp))
+            Text(error, color = Color(0xFFFF8C82), fontSize = 10.sp, textAlign = TextAlign.Center)
+        }
+        Spacer(Modifier.height(if (compact) 12.dp else 18.dp))
+        keys.chunked(3).forEach { rowKeys ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                rowKeys.forEach { key ->
+                    val isAction = key == "finger" || key == "back"
+                    Box(
+                        Modifier.weight(1f).height(if (compact) 43.dp else 52.dp)
+                            .clip(RoundedCornerShape(15.dp))
+                            .background(if (isAction) Color(0xFF202024) else Color(0xFF242428))
+                            .border(1.dp, if (isAction) Vx.Edge else Color(0xFF303035), RoundedCornerShape(15.dp))
+                            .clickable {
+                                when (key) {
+                                    "back" -> if (value.isNotEmpty()) onValueChange(value.dropLast(1))
+                                    "finger" -> Unit
+                                    else -> if (value.length < 8) onValueChange(value + key)
+                                }
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            when (key) { "finger" -> "◎"; "back" -> "⌫"; else -> key },
+                            color = if (isAction) LocalAccent.current else Vx.Ivory,
+                            fontSize = if (key == "finger" || key == "back") 18.sp else if (compact) 17.sp else 20.sp,
+                            fontFamily = FontFamily.Monospace,
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+    }
+}

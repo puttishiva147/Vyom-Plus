@@ -47,7 +47,7 @@ elif '"finance" -> {' not in s:
 # Reduce the over-bright red accent only inside App Library surfaces.
 # Keep global launcher theme and app icons untouched.
 start = s.index("private fun LeftAppLibrary(")
-end = s.find("\\n@Composable\\n", start + 1)
+end = s.find("\n@Composable\n", start + 1)
 if end < 0:
     end = len(s)
 library = s[start:end]
@@ -56,11 +56,20 @@ s = s[:start] + library + s[end:]
 
 # Category icon helper is separate from LeftAppLibrary.
 start_icon = s.index("private fun LibraryCategoryIcon(")
-end_icon = s.find("\\n@Composable\\n", start_icon + 1)
+end_icon = s.find("\n@Composable\n", start_icon + 1)
 if end_icon < 0:
     raise SystemExit("Category icon helper end anchor missing")
 icon = s[start_icon:end_icon].replace("val ink = LocalAccent.current", "val ink = Color(0xFFB9785E)")
 s = s[:start_icon] + icon + s[end_icon:]
+
+# The category tile composable also uses the global accent for corner marks
+# and selected states; soften those accents without recolouring other screens.
+start_card = s.index("private fun CategoryFolderCard(")
+end_card = s.find("\n@Composable\n", start_card + 1)
+if end_card < 0:
+    raise SystemExit("Category card helper end anchor missing")
+card = s[start_card:end_card].replace("LocalAccent.current", "Color(0xFFB9785E)")
+s = s[:start_card] + card + s[end_card:]
 
 p.write_text(s)
 print("Added automatic Finance, Shopping, Travel, Security and System categories; softened App Library accent.")

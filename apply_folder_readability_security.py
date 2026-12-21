@@ -952,3 +952,8 @@ new = '''                "HIDE APPS" -> {
 if old not in h: raise SystemExit("AppLock HIDE APPS block not found")
 h = h.replace(old,new,1)
 p.write_text(h)
+
+# Avoid duplicate @Composable annotation at the Hidden Apps replacement boundary.
+h = p.read_text()
+h = h.replace('@Composable\n@Composable\nprivate fun HiddenAppsScreen(', '@Composable\nprivate fun HiddenAppsScreen(', 1)
+p.write_text(h)

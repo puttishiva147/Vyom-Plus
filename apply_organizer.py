@@ -1573,3 +1573,13 @@ gs = appgradle.read_text()
 gs = gs.replace('versionCode = 5', 'versionCode = 6').replace('versionName = "0.3.2"', 'versionName = "0.3.3"')
 appgradle.write_text(gs)
 home.write_text(h)
+
+
+# Keep the dock at the lowest safe position above Android's navigation gesture area.
+home = p.parent / "HomeScreen.kt"
+h = home.read_text()
+h = h.replace(
+    "Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp).padding(bottom = 4.dp)",
+    "Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp)"
+)
+home.write_text(h)

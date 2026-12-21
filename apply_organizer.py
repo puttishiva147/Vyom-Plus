@@ -630,8 +630,7 @@ private fun HomeEditSheet(onClose: () -> Unit, onWidgets: () -> Unit, onFolders:
                 Spacer(Modifier.weight(1f))
                 VxButton("CLOSE") { onClose() }
             }
-            VxButton("ADD WIDGETS", Modifier.fillMaxWidth(), accent = true) { onWidgets() }
-            VxButton("CREATE / MANAGE FOLDERS", Modifier.fillMaxWidth()) { onFolders() }
+                    VxButton("CREATE / MANAGE FOLDERS", Modifier.fillMaxWidth()) { onFolders() }
             VxButton("HOME LAYOUT & SETTINGS", Modifier.fillMaxWidth()) { onSettings() }
             Mono("Long-press an app to move it, add it to a folder, or manage it.", Vx.Dim, 10)
         }
@@ -1092,3 +1091,229 @@ hs = hs.replace('''            val uri = LP.customWallpaperUri
                 } catch (_: Exception) { null }
             }''')
 home.write_text(hs)
+
+
+# VYOM+ UI correction: dedicated Settings app tile and widget management inside Settings.
+from pathlib import Path as _Path2
+import re as _re2
+
+home = p.parent / "HomeScreen.kt"
+hs = home.read_text()
+
+# Remove the permanent top-right gear from the home surface.
+hs = hs.replace("""                Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 2.dp), horizontalArrangement = Arrangement.End) {
+                    Box(Modifier.size(34.dp).clip(CircleShape).background(Vx.Panel).border(1.dp, Vx.Edge, CircleShape).clickable { settings = true }, contentAlignment = Alignment.Center) {
+                        Mono("⚙", Vx.Ivory, 17)
+                    }
+                }
+""", "")
+
+# Remove the full-width drawer Settings banner. Settings is a first-class app tile instead.
+hs = hs.replace("""        Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            com.shiva.vyomplus.ui.VxButton("VYOM+ SETTINGS", Modifier.weight(1f), accent = true) { onSettings() }
+            com.shiva.vyomplus.ui.VxButton("HIDDEN APPS", Modifier.weight(1f)) { onHidden() }
+        }
+""", "")
+hs = hs.replace("""        Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            com.shiva.vyomplus.ui.VxButton("VYOM+ SETTINGS", Modifier.weight(1f), accent = true) { onSettings() }
+        }
+""", "")
+
+# Insert a native-looking Settings app tile in the same grid as installed applications.
+drawer_anchor = "items(sorted, key = { it.pkg }) { AppCell(repo, it, true, onMenu) }"
+if "SettingsDrawerAppTile(onClick = onSettings)" not in hs:
+    if drawer_anchor not in hs:
+        raise SystemExit("Settings app tile: app drawer grid anchor missing")
+    hs = hs.replace(drawer_anchor,
+        'item(key = "vyomplus.settings") { SettingsDrawerAppTile(onClick = onSettings) }\n                ' + drawer_anchor, 1)
+
+if "private fun SettingsDrawerAppTile(" not in hs:
+    hs += '''
+
+@Composable
+private fun SettingsDrawerAppTile(onClick: () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().padding(vertical = 5.dp).clickable(onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Box(
+            Modifier.size(56.dp).clip(RoundedCornerShape(17.dp)).background(Color(0xFFF5F5F5)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Mono("⚙", Color(0xFF171717), 30)
+        }
+        Mono("Settings", Vx.Ivory, 10, 0f, Modifier.padding(horizontal = 2.dp).widthIn(max = 78.dp), maxLines = 1)
+    }
+}
+'''
+
+if "import androidx.compose.foundation.shape.RoundedCornerShape" not in hs:
+    hs = hs.replace("import androidx.compose.foundation.shape.CircleShape\n",
+                    "import androidx.compose.foundation.shape.CircleShape\nimport androidx.compose.foundation.shape.RoundedCornerShape\n")
+
+# Add a dedicated widget manager route opened only from the Settings app.
+if "var widgetManager by remember" not in hs:
+    hs = hs.replace("    var settings by remember { mutableStateOf(false) }",
+                    "    var settings by remember { mutableStateOf(false) }\n    var widgetManager by remember { mutableStateOf(false) }", 1)
+
+hs = hs.replace(
+    "BackHandler(enabled = drawer || qs || settings || picker || menu != null || hiddenScreen)",
+    "BackHandler(enabled = drawer || qs || settings || picker || menu != null || hiddenScreen || widgetManager)"
+)
+hs = hs.replace(
+    "            hiddenScreen -> { hiddenScreen = false; hiddenUnlocked = false }",
+    "            widgetManager -> widgetManager = false\n            hiddenScreen -> { hiddenScreen = false; hiddenUnlocked = false }"
+)
+hs = hs.replace('VxButton("ADD WIDGETS", Modifier.fillMaxWidth(), accent = true) { onWidgets() }\n', "")
+
+
+hs = hs.replace(
+    "SettingsScreen(vm.repo, apps, onClose = { settings = false })",
+    "SettingsScreen(vm.repo, apps, onClose = { settings = false }, onManageWidgets = { settings = false; widgetManager = true })"
+)
+
+widget_overlay = "            if (hiddenScreen) HiddenAppsScreen(apps, unlocked = hiddenUnlocked, onUnlock = { hiddenUnlocked = true }, onClose = { hiddenScreen = false; hiddenUnlocked = false })"
+if widget_overlay in hs and "if (widgetManager) WidgetManagerScreen(" not in hs:
+    hs = hs.replace(widget_overlay,
+        "            if (widgetManager) WidgetManagerScreen(widgets, onAdd = { picker = true }, onClose = { widgetManager = false })\n" + widget_overlay, 1)
+elif "if (widgetManager) WidgetManagerScreen(" not in hs:
+    # Keep the route visible even if the hidden-app route was refactored.
+    marker = "            if (settings) {"
+    if marker not in hs:
+        raise SystemExit("Widget manager route: Settings overlay anchor missing")
+    hs = hs.replace(marker,
+        "            if (widgetManager) WidgetManagerScreen(widgets, onAdd = { picker = true }, onClose = { widgetManager = false })\n" + marker, 1)
+
+# Replace the widgets page with a clean display-only surface. No EDIT or ADD controls here.
+widget_pattern = _re2.compile(r'@Composable\s+private fun WidgetsPage\(widgets: WidgetController, onAdd: \(\) -> Unit\) \{.*?\n\}', _re2.S)
+widget_match = widget_pattern.search(hs)
+if not widget_match:
+    raise SystemExit("Widget page rewrite: WidgetsPage function not found")
+new_widget_page = '''@Composable
+private fun WidgetsPage(widgets: WidgetController, onAdd: () -> Unit) {
+    val ids = LP.widgetIds.toList()
+    if (ids.isEmpty()) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Mono("NO WIDGETS", Vx.Ivory, 14, 2f)
+                Mono("Add widgets from the Vyom+ Settings app.", Vx.Dim, 11)
+            }
+        }
+    } else {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            ids.forEach { id -> HostedWidget(widgets, id) }
+        }
+    }
+}'''
+hs = hs[:widget_match.start()] + new_widget_page + hs[widget_match.end():]
+
+if "private fun WidgetManagerScreen(" not in hs:
+    hs += '''
+
+@Composable
+private fun WidgetManagerScreen(widgets: WidgetController, onAdd: () -> Unit, onClose: () -> Unit) {
+    val ids = LP.widgetIds.toList()
+    Column(
+        Modifier.fillMaxSize().background(Vx.Graphite).statusBarsPadding().navigationBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Mono("WIDGET MANAGEMENT", Vx.Ivory, 13, 2f)
+            Spacer(Modifier.weight(1f))
+            VxButton("DONE") { onClose() }
+        }
+        VxButton("ADD WIDGET", Modifier.fillMaxWidth(), accent = true) { onAdd() }
+        if (ids.isEmpty()) {
+            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                Mono("No widgets added yet.", Vx.Dim, 11)
+            }
+        } else {
+            Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                ids.forEach { id -> HostedWidget(widgets, id, editable = true) }
+            }
+        }
+    }
+}
+'''
+home.write_text(hs)
+
+# Wire the Settings app to the widget manager without disturbing the existing settings.
+panels = p.parent / "Panels.kt"
+ps = panels.read_text()
+ps = ps.replace(
+    "fun SettingsScreen(repo: AppRepo, apps: List<AppInfo>, onClose: () -> Unit) {",
+    "fun SettingsScreen(repo: AppRepo, apps: List<AppInfo>, onClose: () -> Unit, onManageWidgets: () -> Unit) {"
+)
+old_widget_section = '''            Section("WIDGETS") {
+                Mono("Long-press an empty home area and choose ADD WIDGETS. Android widgets retain their provider controls and permissions.", Vx.Dim, 11)
+            }'''
+new_widget_section = '''            Section("WIDGETS") {
+                Mono("Add, review and remove widgets from one place. Android widget providers keep their own permissions and configuration.", Vx.Dim, 11)
+                VxButton("MANAGE HOME WIDGETS", Modifier.fillMaxWidth(), accent = true) { onManageWidgets() }
+            }'''
+if old_widget_section not in ps:
+    raise SystemExit("Settings WIDGETS section anchor missing")
+ps = ps.replace(old_widget_section, new_widget_section, 1)
+panels.write_text(ps)
+
+# Make the hidden-app reveal list scrollable so every hidden package remains reachable.
+hs = home.read_text()
+old_hidden = '''            val hidden = LP.hidden.toList()
+            if (hidden.isEmpty()) Mono("No hidden apps.", Vx.Dim, 11)
+            hidden.forEach { pkg ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Mono(apps.firstOrNull { it.pkg == pkg }?.label ?: pkg, Vx.Ivory, 12, 0f, Modifier.weight(1f))
+                    VxButton("RESTORE") { LP.toggleHidden(pkg) }
+                }
+            }'''
+new_hidden = '''            val hidden = LP.hidden.toList().distinct()
+            if (hidden.isEmpty()) {
+                Mono("No hidden apps.", Vx.Dim, 11)
+            } else {
+                Column(Modifier.fillMaxWidth().fillMaxHeight(0.65f).verticalScroll(rememberScrollState())) {
+                    hidden.forEach { pkg ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Mono(apps.firstOrNull { it.pkg == pkg }?.label ?: pkg, Vx.Ivory, 12, 0f, Modifier.weight(1f))
+                            VxButton("RESTORE") { LP.toggleHidden(pkg) }
+                        }
+                    }
+                }
+            }'''
+if old_hidden in hs:
+    hs = hs.replace(old_hidden, new_hidden, 1)
+home.write_text(hs)
+
+# Remove the TV action chip from the home clock, retaining clock/date/battery.
+for candidate in p.parent.rglob("*.kt"):
+    source = candidate.read_text()
+    if "ClockHeader" not in source:
+        continue
+    match = _re2.search(r'@Composable\s+(?:private\s+)?fun\s+ClockHeader\b', source)
+    if not match:
+        continue
+    brace = source.find("{", match.end())
+    if brace < 0:
+        continue
+    depth, end = 0, None
+    for idx in range(brace, len(source)):
+        if source[idx] == "{":
+            depth += 1
+        elif source[idx] == "}":
+            depth -= 1
+            if depth == 0:
+                end = idx + 1
+                break
+    if end is not None:
+        body = source[brace:end]
+        body = body.replace('            Mono(if (tvConnected) "TV  ON" else "TV", if (tvConnected) accent else Vx.Dim, 12, 2f, Modifier.clickable { onTv() }.padding(6.dp))', '')
+        source = source[:brace] + body + source[end:]
+        candidate.write_text(source)
+
+# Release metadata: patch-level increment for this launcher UI correction.
+appgradle = p.parents[7] / "build.gradle.kts"
+gs = appgradle.read_text().replace('versionCode = 3', 'versionCode = 4').replace('versionName = "0.3.0"', 'versionName = "0.3.1"')
+appgradle.write_text(gs)

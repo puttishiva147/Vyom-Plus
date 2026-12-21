@@ -25,7 +25,7 @@ s = s.replace(old, new, 1)
 # Responsive, capped widget sizes; measure the actual host width before telling
 # Android's AppWidgetHostView what dimensions its provider must render for.
 if 'import androidx.compose.ui.layout.onSizeChanged' not in s:
-    s = s.replace('import androidx.compose.ui.layout.ContentScale', 'import androidx.compose.ui.layout.ContentScale\\nimport androidx.compose.ui.layout.onSizeChanged', 1)
+    s = s.replace('import androidx.compose.ui.layout.ContentScale', 'import androidx.compose.ui.layout.ContentScale\nimport androidx.compose.ui.layout.onSizeChanged', 1)
 old = '''private fun WidgetsPage(widgets: WidgetController, onAdd: () -> Unit, editMode: Boolean = false) {
     val ids = LP.widgetIds.toList()'''
 new = '''private fun WidgetsPage(widgets: WidgetController, onAdd: () -> Unit, editMode: Boolean = false) {
@@ -62,7 +62,7 @@ new = '''                            HostedWidget(widgets, id)
 assert old in s
 s = s.replace(old, new, 1)
 start = s.index('private fun HostedWidget(')
-end = s.index('\\n@Composable\\nprivate fun WidgetPicker', start)
+end = s.index('private fun WidgetPicker', start)
 new_block = '''private fun HostedWidget(widgets: WidgetController, id: Int) {
     val info = remember(id) { widgets.manager.getAppWidgetInfo(id) } ?: return
     val density = androidx.compose.ui.platform.LocalDensity.current
@@ -129,7 +129,7 @@ home.write_text(s)
 c = clock.read_text()
 for imp in ['import androidx.compose.foundation.background', 'import androidx.compose.foundation.border', 'import androidx.compose.ui.draw.clip']:
     if imp not in c:
-        c = c.replace('import androidx.compose.foundation.Canvas', 'import androidx.compose.foundation.Canvas\\n' + imp, 1)
+        c = c.replace('import androidx.compose.foundation.Canvas', 'import androidx.compose.foundation.Canvas\n' + imp, 1)
 old = '''        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Mono(date, Vx.Dim, 12, 2f)
             if (battery >= 0) Mono("BAT $battery%", if (battery <= 15) accent else Vx.Dim, 12, 1f)

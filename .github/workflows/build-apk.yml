@@ -95,7 +95,7 @@ jobs:
 
 
       - name: Publish latest APK to AppKart release
-        if: success()
+        if: success() && github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: appkart-latest

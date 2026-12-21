@@ -189,3 +189,102 @@ h = h.replace(
     'onClose = { libraryFolders = FolderStore.all(ctx); manageLibraryFolders = false; openLibraryFolderId = null },'
 )
 p.write_text(h)
+
+
+# App Library layout polish: compact search at the bottom; folder actions below
+# the custom-folder strip; keep the installed-app tiles readable on narrow screens.
+h = p.read_text()
+search_block = '''        Row(
+            Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(28.dp))
+                .background(Color(0xFF111113))
+                .border(1.dp, Color(0xFF77777A), RoundedCornerShape(28.dp))
+                .padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Mono("⌕", Vx.Dim, 21)
+            Spacer(Modifier.width(12.dp))
+            Box(Modifier.weight(1f)) {
+                if (query.isBlank()) Mono(if (selectedCategory == null) "Search apps" else "Search in ${selectedCategory}", Vx.Dim, 13)
+                BasicTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    singleLine = true,
+                    cursorBrush = SolidColor(Vx.Ember),
+                    textStyle = TextStyle(color = Vx.Ivory, fontFamily = FontFamily.Monospace, fontSize = 14.sp),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            if (query.isNotBlank()) VxButton("×") { query = "" }
+        }
+        Spacer(Modifier.height(12.dp))
+'''
+if search_block not in h:
+    raise SystemExit("App Library search block anchor missing")
+h = h.replace(search_block, "", 1)
+# Put the two folder actions directly after custom folders, before category tiles.
+old = '''            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                VxButton("+ NEW FOLDER") { openLibraryFolderId = null; manageLibraryFolders = true }
+            }
+'''
+new = '''            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                VxButton("FOLDER LOCK ⚙") { onLockStudio() }
+                Spacer(Modifier.width(8.dp))
+                VxButton("+ NEW FOLDER", accent = true) { openLibraryFolderId = null; manageLibraryFolders = true }
+            }
+            Spacer(Modifier.height(8.dp))
+'''
+if old not in h: raise SystemExit("New folder action row anchor missing")
+h = h.replace(old, new, 1)
+# Compact search field at the bottom of both the category and app-list views.
+needle = '''        }
+    }
+    if (manageLibraryFolders) {
+'''
+bottom = '''        }
+        Spacer(Modifier.height(8.dp))
+        Row(
+            Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(24.dp))
+                .background(Color(0xFF111113))
+                .border(1.dp, Color(0xFF66666A), RoundedCornerShape(24.dp))
+                .padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Mono("⌕", Vx.Dim, 18)
+            Spacer(Modifier.width(9.dp))
+            Box(Modifier.weight(1f)) {
+                if (query.isBlank()) Mono(if (selectedCategory == null) "Search apps" else "Search in ${selectedCategory}", Vx.Dim, 11)
+                BasicTextField(
+                    value = query, onValueChange = { query = it }, singleLine = true,
+                    cursorBrush = SolidColor(Vx.Ember),
+                    textStyle = TextStyle(color = Vx.Ivory, fontFamily = FontFamily.Monospace, fontSize = 12.sp),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            if (query.isNotBlank()) VxButton("×") { query = "" }
+        }
+    }
+    if (manageLibraryFolders) {
+'''
+if needle not in h: raise SystemExit("App Library bottom insertion anchor missing")
+h = h.replace(needle, bottom, 1)
+# Render app names with native Text wrapping/ellipsis instead of the custom Mono canvas,
+# which clips long labels at the 3-column tile width.
+h = h.replace(
+    'Mono(app.label, Vx.Ivory, 11, 0f, Modifier.fillMaxWidth(), maxLines = 2)',
+    'Text(app.label, modifier = Modifier.fillMaxWidth().heightIn(min = 30.dp), color = Vx.Ivory, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center, style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 10.sp, lineHeight = 13.sp))'
+)
+# Keep app art and text inside the same rounded tile surface.
+h = h.replace(
+    '.padding(horizontal = 7.dp, vertical = 11.dp)\n                                .clip(RoundedCornerShape(20.dp))',
+    '.clip(RoundedCornerShape(20.dp))\n                                .padding(horizontal = 5.dp, vertical = 10.dp)'
+)
+p.write_text(h)
+
+# Make selected folder icon visible on its shortcut, not only in the manager.
+o = org.read_text().replace(
+    'if (members.isEmpty()) Text("▦", color = LocalAccent.current, style = androidx.compose.ui.text.TextStyle(fontSize = 34.sp))',
+    'if (members.isEmpty()) Text(folder.icon, color = LocalAccent.current, style = androidx.compose.ui.text.TextStyle(fontSize = 34.sp))'
+)
+org.write_text(o)

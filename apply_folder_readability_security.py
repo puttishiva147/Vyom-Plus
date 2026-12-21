@@ -724,3 +724,42 @@ h = h.replace('    if (pendingLockedFolder != null) {', bottom + '    if (pendin
 h = h.replace('val radius = minOf(w, h) * .035f', 'val radius = minOf(w, h) * .022f', 1)
 h = h.replace('line(x1, y1, x2, y2, ember, count)', 'line(x1, y1, x2, y2, ember, (count * .62f).toInt().coerceAtLeast(2))')
 p.write_text(h)
+
+# Last-mile state and placement fixes, applied after all earlier transforms.
+h = p.read_text()
+library_start = h.index('private fun LeftAppLibrary(')
+head, tail = h[:library_start], h[library_start:]
+tail = tail.replace(
+    'var libraryFolders by remember { mutableStateOf(FolderStore.all(LocalContext.current)) }',
+    'var libraryFolders by remember { mutableStateOf(emptyList<VyomFolder>()) }',
+    1,
+)
+tail = tail.replace(
+    'val ctx = LocalContext.current',
+    'val ctx = LocalContext.current\\n    LaunchedEffect(Unit) { libraryFolders = FolderStore.all(ctx) }',
+    1,
+)
+# Put folder-lock settings beside New Folder, directly under custom folder shortcuts.
+tail = tail.replace(
+    'Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {\\n                VxButton("+ NEW FOLDER", accent = true) { openLibraryFolderId = null; manageLibraryFolders = true }\\n            }',
+    'Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {\\n                VxButton("⚙ FOLDER LOCK") { onLockStudio() }\\n                Spacer(Modifier.width(8.dp))\\n                VxButton("+ NEW FOLDER", accent = true) { openLibraryFolderId = null; manageLibraryFolders = true }\\n            }',
+    1,
+)
+# Keep the bottom search compact and uncluttered; security settings live beside New Folder.
+tail = tail.replace('        VxButton("⚙ LOCK") { onLockStudio() }\\n', '', 1)
+h = head + tail
+p.write_text(h)
+
+# Always show the selected custom-folder icon, even when the folder contains apps.
+o = org.read_text()
+o = o.replace(
+    'Box(Modifier.size(58.dp), contentAlignment = Alignment.Center) {',
+    'Box(Modifier.size(58.dp), contentAlignment = Alignment.Center) {',
+    1,
+)
+o = o.replace(
+    'members.chunked(2).forEach { row -> Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { row.forEach { AppIcon(repo, it.pkg, 25.dp) } } }',
+    'members.chunked(2).forEach { row -> Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { row.forEach { AppIcon(repo, it.pkg, 25.dp) } } }\\n                        Text(folder.icon, Modifier.align(Alignment.BottomEnd).clip(CircleShape).background(Vx.Panel).padding(2.dp), color = LocalAccent.current, style = androidx.compose.ui.text.TextStyle(fontSize = 11.sp))',
+    1,
+)
+org.write_text(o)

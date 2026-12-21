@@ -73,6 +73,7 @@ jobs:
           python3 /tmp/apply_security.py
           python3 apply_folder_lock_refresh.py
           python3 apply_final_library_audit.py
+          python3 apply_library_regression_fix.py
 
       - name: Package source for repair
         if: always()

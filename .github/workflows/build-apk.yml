@@ -35,7 +35,15 @@ jobs:
           test -f src/Vyom-Plus/settings.gradle -o -f src/Vyom-Plus/settings.gradle.kts
           ls -la src/Vyom-Plus
 
-      - name: Apply Vyom+ feature updates
+      - name: Inspect bundled Kotlin sources for system surfaces
+        run: python3 inspect_source.py > source-inspection.log
+
+      - name: Upload source inspection
+        uses: actions/upload-artifact@v4
+        with:
+          name: Vyom-Plus-source-inspection
+          path: source-inspection.log
+\n      - name: Apply Vyom+ feature updates
         run: |
           set -euo pipefail
           cat organizer-u1.part0 organizer-u1.part1 organizer-u1.part2 > /tmp/organizer.patch.b64
@@ -54,6 +62,8 @@ jobs:
           python3 apply_dot_icons.py src/Vyom-Plus
           python3 apply_grid_spacing.py src/Vyom-Plus
           python3 apply_app_library.py src/Vyom-Plus
+          python3 apply_folder_readability_security.py src/Vyom-Plus
+          python3 apply_ux_motion_icons.py src/Vyom-Plus
 
       - name: Package source for repair
         if: always()

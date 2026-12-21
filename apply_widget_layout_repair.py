@@ -29,13 +29,6 @@ if old not in s:
     raise SystemExit("HostedWidget sizing block not found; refusing partial patch")
 s = s.replace(old, new, 1)
 
-# The widget page is a separate home page. Prevent edit-mode drag gestures from
-# accidentally paging away while a widget is being resized/reordered.
-old_pager = "HorizontalPager(pager, Modifier.fillMaxSize()) { page ->"
-new_pager = "HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = !editHome) { page ->"
-if old_pager not in s:
-    raise SystemExit("Home pager anchor not found")
-s = s.replace(old_pager, new_pager, 1)
 home.write_text(s)
 
 lp = root / "LP.kt"

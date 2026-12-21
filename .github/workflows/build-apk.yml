@@ -68,6 +68,7 @@ jobs:
           python3 apply_app_library_layout_fix.py
           python3 apply_app_category_grid_fix.py
           echo "Applying independent App Lock and Folder Lock modules"
+          echo "Security patch revision 3"
           base64 --decode apply_security.py.gz.b64 | gzip -dc > /tmp/apply_security.py
           python3 /tmp/apply_security.py
 

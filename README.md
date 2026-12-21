@@ -74,3 +74,11 @@ existing phone web page keep working; Vyom+ detects a missing `/events` (404) an
 
 Push to GitHub: the **Build Vyom+ APK** workflow produces `Vyom-Plus-debug-apk`. Or open in Android Studio (JDK 17).
 QR scanning uses Google Play services' code scanner (`play-services-code-scanner`), which is not Firebase.
+
+
+## Latest launcher update — 0.3.3
+
+- Exposes Private Space and Lock Screen Studio directly in the app drawer.
+- Adds left/right lock-screen shortcut choices to the Lock Screen Studio design preview.
+- Persists clock style, colour, position, and shortcut preview selections.
+- The preview does not override Android/OEM lock-screen UI or system shortcuts; wallpaper selection applies to the lock-screen wallpaper where supported.

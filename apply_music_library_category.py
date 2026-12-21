@@ -24,6 +24,15 @@ if old_platform in s:
 elif 'return "Music"\n    if (platformCategory == android.content.pm.ApplicationInfo.CATEGORY_GAME)' not in s:
     raise SystemExit("Music classifier insertion anchor missing")
 
+# The classifier now declares the helper before platform-category checks;
+# remove the former declaration that followed those checks.
+helper = '    fun has(vararg terms: String) = terms.any { key.contains(it) }\\n'
+if s.count(helper) == 2:
+    pos = s.rfind(helper)
+    s = s[:pos] + s[pos + len(helper):]
+elif s.count(helper) != 1:
+    raise SystemExit(f"Classifier helper count unexpected: {s.count(helper)}")
+
 # Keep images, camera and gallery in Media; music/audio has its own group.
 s = s.replace('''    if (platformCategory == android.content.pm.ApplicationInfo.CATEGORY_AUDIO ||
         platformCategory == android.content.pm.ApplicationInfo.CATEGORY_IMAGE) return "Media"''',

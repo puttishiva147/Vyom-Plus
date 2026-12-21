@@ -50,4 +50,13 @@ replace_once("Panels.kt",
                 SliderRow("GRID SPACING ${LP.gridSpacing}dp", LP.gridSpacing.toFloat(), 0f..20f) { LP.putInt("gridSpacing", it.toInt()) }''',
 "grid spacing setting")
 
+replace_once("Panels.kt",
+'''if (settingsQuery.isBlank() || "home grid columns rows layout".contains(settingsQuery.trim(), ignoreCase = true)) Section("HOME GRID")''',
+'''if (settingsQuery.isBlank() || "home grid columns rows layout spacing".contains(settingsQuery.trim(), ignoreCase = true)) Section("HOME GRID")''',
+"search home grid spacing")
+replace_once("Panels.kt",
+'''"home grid columns rows layout", "clock time 24 hour"''',
+'''"home grid columns rows layout spacing", "clock time 24 hour"''',
+"search no-match spacing")
+
 print("Added adjustable, branch-specific home grid spacing.")

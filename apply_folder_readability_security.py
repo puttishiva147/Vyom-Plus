@@ -736,17 +736,17 @@ tail = tail.replace(
 )
 tail = tail.replace(
     'val ctx = LocalContext.current',
-    'val ctx = LocalContext.current\\n    LaunchedEffect(Unit) { libraryFolders = FolderStore.all(ctx) }',
+    'val ctx = LocalContext.current\n    LaunchedEffect(Unit) { libraryFolders = FolderStore.all(ctx) }',
     1,
 )
 # Put folder-lock settings beside New Folder, directly under custom folder shortcuts.
 tail = tail.replace(
-    'Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {\\n                VxButton("+ NEW FOLDER", accent = true) { openLibraryFolderId = null; manageLibraryFolders = true }\\n            }',
-    'Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {\\n                VxButton("⚙ FOLDER LOCK") { onLockStudio() }\\n                Spacer(Modifier.width(8.dp))\\n                VxButton("+ NEW FOLDER", accent = true) { openLibraryFolderId = null; manageLibraryFolders = true }\\n            }',
+    'Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {\n                VxButton("+ NEW FOLDER", accent = true) { openLibraryFolderId = null; manageLibraryFolders = true }\n            }',
+    'Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {\n                VxButton("⚙ FOLDER LOCK") { onLockStudio() }\n                Spacer(Modifier.width(8.dp))\n                VxButton("+ NEW FOLDER", accent = true) { openLibraryFolderId = null; manageLibraryFolders = true }\n            }',
     1,
 )
 # Keep the bottom search compact and uncluttered; security settings live beside New Folder.
-tail = tail.replace('        VxButton("⚙ LOCK") { onLockStudio() }\\n', '', 1)
+tail = tail.replace('        VxButton("⚙ LOCK") { onLockStudio() }\n', '', 1)
 h = head + tail
 p.write_text(h)
 
@@ -759,7 +759,7 @@ o = o.replace(
 )
 o = o.replace(
     'members.chunked(2).forEach { row -> Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { row.forEach { AppIcon(repo, it.pkg, 25.dp) } } }',
-    'members.chunked(2).forEach { row -> Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { row.forEach { AppIcon(repo, it.pkg, 25.dp) } } }\\n                        Text(folder.icon, Modifier.align(Alignment.BottomEnd).clip(CircleShape).background(Vx.Panel).padding(2.dp), color = LocalAccent.current, style = androidx.compose.ui.text.TextStyle(fontSize = 11.sp))',
+    'members.chunked(2).forEach { row -> Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { row.forEach { AppIcon(repo, it.pkg, 25.dp) } } }\n                        Text(folder.icon, Modifier.align(Alignment.BottomEnd).clip(CircleShape).background(Vx.Panel).padding(2.dp), color = LocalAccent.current, style = androidx.compose.ui.text.TextStyle(fontSize = 11.sp))',
     1,
 )
 org.write_text(o)

@@ -1896,3 +1896,11 @@ h = h.replace(
     '@OptIn(ExperimentalFoundationApi::class)\\n@Composable\\nprivate fun LeftAppLibrary('
 )
 home.write_text(h)
+
+
+# Ensure the Library's combinedClickable API is explicitly opted into.
+h = h.replace(
+    '@Composable' + chr(10) + 'private fun LeftAppLibrary(',
+    '@OptIn(ExperimentalFoundationApi::class)' + chr(10) + '@Composable' + chr(10) + 'private fun LeftAppLibrary('
+)
+home.write_text(h)

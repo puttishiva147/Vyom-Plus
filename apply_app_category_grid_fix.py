@@ -125,5 +125,31 @@ if c.count(old_icon) != 1:
 c = c.replace(old_icon, new_icon, 1)
 
 home.write_text(h)
+# Use explicit semantic category symbols instead of generated/random starter tiles.
+h = h.replace("DottedCategoryMark(", "LibraryCategoryIcon(")
+if "private fun LibraryCategoryIcon(" not in h:
+    h += r"""
+@Composable
+private fun LibraryCategoryIcon(name: String, modifier: Modifier = Modifier) {
+    val key = name.lowercase()
+    val symbol = when {
+        listOf("communication", "social", "message", "chat", "call").any { key.contains(it) } -> "💬"
+        listOf("photo", "camera", "image", "art", "design").any { key.contains(it) } -> "📷"
+        listOf("video", "movie", "entertainment", "music", "media").any { key.contains(it) } -> "▶"
+        listOf("game", "gaming").any { key.contains(it) } -> "🎮"
+        listOf("productivity", "work", "business", "office").any { key.contains(it) } -> "▤"
+        listOf("education", "learn", "book", "study").any { key.contains(it) } -> "📚"
+        listOf("finance", "bank", "payment", "shopping", "commerce").any { key.contains(it) } -> "₹"
+        listOf("travel", "map", "navigation", "transport").any { key.contains(it) } -> "⌖"
+        listOf("health", "fitness", "medical").any { key.contains(it) } -> "✚"
+        listOf("system", "tools", "utility", "settings").any { key.contains(it) } -> "⚙"
+        else -> "▦"
+    }
+    Box(modifier, contentAlignment = Alignment.Center) {
+        Text(symbol, color = LocalAccent.current, fontSize = 22.sp)
+    }
+}
+"""
+home.write_text(h)
 core.write_text(c)
 print("Patched category grid: equal two-column sizing, stable card bounds, centered wrapping labels, original aspect-fit icons.")

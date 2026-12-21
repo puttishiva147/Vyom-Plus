@@ -786,3 +786,123 @@ o = o.replace(
     1,
 )
 org.write_text(o)
+
+# Functional fixes: home Add Apps picker, immediate folder sync, private Hidden Apps.
+h = p.read_text()
+h = h.replace('    var picker by remember { mutableStateOf(false) }','    var picker by remember { mutableStateOf(false) }\n    var addAppsScreen by remember { mutableStateOf(false) }',1)
+h = h.replace('BackHandler(enabled = editHome || appLibrary || qs || settings || picker || menu != null || hiddenScreen || widgetManager || lockStudio)','BackHandler(enabled = editHome || appLibrary || qs || settings || picker || addAppsScreen || menu != null || hiddenScreen || widgetManager || lockStudio)',1)
+h = h.replace('            picker -> picker = false', '            picker -> picker = false\n            addAppsScreen -> addAppsScreen = false', 1)
+h = h.replace('onApps = { homeEditMenu = false; editHome = false; appLibrary = true },','onApps = { homeEditMenu = false; editHome = false; addAppsScreen = true },',1)
+h = h.replace('            if (picker) WidgetPicker(widgets, onPick = { picker = false; onAddWidget(it) }, onClose = { picker = false })','            if (picker) WidgetPicker(widgets, onPick = { picker = false; onAddWidget(it) }, onClose = { picker = false })\n            if (addAppsScreen) AddAppsToHomeScreen(vm.repo, apps, onClose = { addAppsScreen = false })',1)
+h = h.replace('            VxButton("HIDE APP", Modifier.fillMaxWidth()) { LP.toggleHidden(app.pkg); onClose() }','',1)
+if 'private fun AddAppsToHomeScreen(' not in h:
+    h += r"""
+@Composable
+private fun AddAppsToHomeScreen(repo: AppRepo, apps: List<AppInfo>, onClose: () -> Unit) {
+    var query by remember { mutableStateOf("") }
+    val visible = remember(apps, query, LP.hidden.toList()) {
+        apps.filter { it.pkg !in LP.hidden && (query.isBlank() || it.label.contains(query, true) || it.pkg.contains(query, true)) }.sortedBy { it.label.lowercase() }
+    }
+    Column(Modifier.fillMaxSize().background(Vx.Graphite).statusBarsPadding().navigationBarsPadding().padding(18.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) { Mono("ADD APPS", Vx.Ivory, 17, 2f); Mono("Choose apps to show on your home screen", Vx.Dim, 9) }
+            VxButton("DONE") { onClose() }
+        }
+        Spacer(Modifier.height(12.dp))
+        androidx.compose.material3.OutlinedTextField(value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth(), placeholder = { Text("Search installed apps") }, singleLine = true)
+        Spacer(Modifier.height(8.dp))
+        Mono("\${LP.pins.size} APPS ON HOME", Vx.Dim, 9, 1f)
+        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            items(visible, key = { it.pkg }) { app ->
+                val added = app.pkg in LP.pins
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(Vx.Panel).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    AppIcon(repo, app.pkg, 42.dp); Spacer(Modifier.width(12.dp))
+                    Mono(app.label, Vx.Ivory, 11, 0f, Modifier.weight(1f))
+                    VxButton(if (added) "REMOVE" else "ADD", accent = !added) { LP.togglePin(app.pkg) }
+                }
+            }
+        }
+    }
+}
+"""
+start = h.find('private fun HiddenAppsScreen(')
+end = h.find('\n\n@Composable\nprivate fun LockScreenStudio', start)
+if start >= 0 and end > start:
+    h = h[:start] + r"""
+@Composable
+private fun HiddenAppsScreen(apps: List<AppInfo>, unlocked: Boolean, onUnlock: () -> Unit, onClose: () -> Unit) {
+    val ctx = LocalContext.current
+    val activity = ctx as? androidx.fragment.app.FragmentActivity
+    var pin by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf("") }
+    var configured by remember { mutableStateOf(VyomPinVault.configured(ctx)) }
+    fun fingerprint() {
+        if (activity == null) { error = "Fingerprint unavailable. Use your PIN."; return }
+        if (androidx.biometric.BiometricManager.from(ctx).canAuthenticate(androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG) != androidx.biometric.BiometricManager.BIOMETRIC_SUCCESS) { error = "Set up fingerprint in Android Settings, or use your PIN."; return }
+        val executor = java.util.concurrent.Executors.newSingleThreadExecutor()
+        val prompt = androidx.biometric.BiometricPrompt(activity, executor, object : androidx.biometric.BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: androidx.biometric.BiometricPrompt.AuthenticationResult) { onUnlock() }
+            override fun onAuthenticationError(code: Int, message: CharSequence) { error = message.toString() }
+            override fun onAuthenticationFailed() { error = "Fingerprint not recognised." }
+        })
+        prompt.authenticate(androidx.biometric.BiometricPrompt.PromptInfo.Builder().setTitle("Unlock Hidden Apps").setSubtitle("Authenticate to open your private app library").setNegativeButtonText("Use PIN").setAllowedAuthenticators(androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG).build())
+    }
+    Column(Modifier.fillMaxSize().background(Vx.Graphite).statusBarsPadding().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 16.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) { Mono("HIDDEN APPS", Vx.Ivory, 17, 2f); Mono("PRIVATE APPLICATION LIBRARY", Vx.Dim, 9, 1f) }
+            VxButton("CLOSE") { onClose() }
+        }
+        Spacer(Modifier.height(22.dp))
+        if (!unlocked) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Vx.Panel).border(1.dp, Vx.Edge, RoundedCornerShape(26.dp)).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Mono("PRIVATE ACCESS", Vx.Ivory, 14, 1.5f)
+                Spacer(Modifier.height(8.dp))
+                Mono(if (configured) "Enter your security PIN to continue." else "Create a 4–8 digit PIN for Hidden Apps.", Vx.Dim, 11)
+                Spacer(Modifier.height(14.dp))
+                PinKeypad(value = pin, onValueChange = { pin = it; error = "" }, title = if (configured) "ENTER YOUR PIN" else "CREATE YOUR PIN", subtitle = "Your private app library is protected", error = error)
+                Spacer(Modifier.height(10.dp))
+                VxButton(if (configured) "UNLOCK PRIVATE LIBRARY" else "CREATE SECURITY PIN", Modifier.fillMaxWidth(), accent = true) {
+                    if (configured) { if (VyomPinVault.verify(ctx, pin)) onUnlock() else error = "Incorrect PIN." }
+                    else if (VyomPinVault.set(ctx, pin)) { configured = true; pin = ""; error = "PIN saved. Enter it to unlock." }
+                    else error = "PIN must contain 4–8 digits."
+                }
+                if (configured) { Spacer(Modifier.height(8.dp)); VxButton("USE FINGERPRINT", Modifier.fillMaxWidth()) { fingerprint() } }
+                if (error.isNotBlank()) { Spacer(Modifier.height(8.dp)); Mono(error, Vx.Ivory, 10) }
+            }
+        } else {
+            val hiddenApps = remember(apps, LP.hidden.toList()) { LP.hidden.mapNotNull { pkg -> apps.firstOrNull { it.pkg == pkg } }.sortedBy { it.label.lowercase() } }
+            if (hiddenApps.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Mono("NO PRIVATE APPS YET", Vx.Dim, 11, 1f) }
+            else LazyVerticalGrid(columns = GridCells.Fixed(3), modifier = Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(18.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp)) {
+                items(hiddenApps, key = { it.pkg }) { app ->
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Vx.Panel).clickable {
+                        val launch = ctx.packageManager.getLaunchIntentForPackage(app.pkg)
+                        if (launch != null) ctx.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) else toast(ctx, "Cannot open \${app.label}")
+                    }.padding(vertical = 12.dp, horizontal = 5.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        AppIcon(AppRepoHolder.repo(ctx), app.pkg, 58.dp)
+                        Spacer(Modifier.height(7.dp))
+                        Text(app.label, color = Vx.Ivory, maxLines = 2, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis, style = TextStyle(fontSize = 11.sp, lineHeight = 14.sp))
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            VxButton("LOCK PRIVATE LIBRARY", Modifier.fillMaxWidth()) { onClose() }
+        }
+    }
+}
+""" + h[end:]
+p.write_text(h)
+
+o = org.read_text()
+o = o.replace('fun FolderManagerDialog(repo: AppRepo, apps: List<AppInfo>, onClose: () -> Unit, initialFolderId: String? = null)', 'fun FolderManagerDialog(repo: AppRepo, apps: List<AppInfo>, onClose: () -> Unit, initialFolderId: String? = null, onFoldersChanged: (List<VyomFolder>) -> Unit = {})', 1)
+o = o.replace('FolderStore.create(ctx, newName.trim(), selectedApps.toList(), newIcon); folders = FolderStore.all(ctx); newName = ""; newIcon = "▦"; selectedApps = emptySet()', 'FolderStore.create(ctx, newName.trim(), selectedApps.toList(), newIcon); folders = FolderStore.all(ctx); onFoldersChanged(folders); newName = ""; newIcon = "▦"; selectedApps = emptySet()', 1)
+o = o.replace('FolderStore.delete(ctx, f.id); folders = FolderStore.all(ctx)', 'FolderStore.delete(ctx, f.id); folders = FolderStore.all(ctx); onFoldersChanged(folders)', 1)
+o = o.replace('FolderStore.reorderFolders(ctx, i, i - 1); folders = FolderStore.all(ctx)', 'FolderStore.reorderFolders(ctx, i, i - 1); folders = FolderStore.all(ctx); onFoldersChanged(folders)', 1)
+o = o.replace('FolderStore.reorderFolders(ctx, i, i + 1); folders = FolderStore.all(ctx)', 'FolderStore.reorderFolders(ctx, i, i + 1); folders = FolderStore.all(ctx); onFoldersChanged(folders)', 1)
+o = o.replace('FolderStore.rename(ctx, it, editName.trim()) }; folders = FolderStore.all(ctx); editing = null', 'FolderStore.rename(ctx, it, editName.trim()) }; folders = FolderStore.all(ctx); onFoldersChanged(folders); editing = null', 1)
+o = o.replace('FolderStore.toggleApp(ctx, folder.id, app.pkg); folders = FolderStore.all(ctx)', 'FolderStore.toggleApp(ctx, folder.id, app.pkg); folders = FolderStore.all(ctx); onFoldersChanged(folders)', 1)
+org.write_text(o)
+
+h = p.read_text()
+h = h.replace('onClose = { libraryFolders = FolderStore.all(ctx); manageLibraryFolders = false; openLibraryFolderId = null },\n            initialFolderId = openLibraryFolderId,', 'onClose = { libraryFolders = FolderStore.all(ctx); manageLibraryFolders = false; openLibraryFolderId = null },\n            initialFolderId = openLibraryFolderId,\n            onFoldersChanged = { libraryFolders = it },', 1)
+h = h.replace('if (folderManager) FolderManagerDialog(vm.repo, apps, onClose = { folderManager = false; folders = FolderStore.all(ctx) }, initialFolderId = openFolderId)', 'if (folderManager) FolderManagerDialog(vm.repo, apps, onClose = { folderManager = false; folders = FolderStore.all(ctx) }, initialFolderId = openFolderId, onFoldersChanged = { folders = it })', 1)
+p.write_text(h)

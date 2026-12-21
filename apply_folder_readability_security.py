@@ -25,3 +25,84 @@ s = s.replace(
     'if (error.isNotBlank()) { Spacer(Modifier.height(12.dp)); Mono(error, Vx.Ivory, 11) }\n            }\n        } else {'
 )
 p.write_text(s)
+
+
+# App Library: make search global even while a category is open, expose user folders,
+# and reduce oversized category artwork without changing the dock button.
+s = s.replace(
+    'grouped[selectedCategory.orEmpty()].orEmpty().filter { query.isBlank() ||\n            it.label.contains(query.trim(), true) || it.pkg.contains(query.trim(), true) }',
+    '(if (query.isNotBlank()) visibleApps else grouped[selectedCategory.orEmpty()].orEmpty()).filter { query.isBlank() ||\n            it.label.contains(query.trim(), true) || it.pkg.contains(query.trim(), true) }'
+)
+s = s.replace('Modifier.size(76.dp).clip(RoundedCornerShape(22.dp))', 'Modifier.size(62.dp).clip(RoundedCornerShape(19.dp))')
+s = s.replace('DottedCategoryMark(group.name, Modifier.size(49.dp))', 'DottedCategoryMark(group.name, Modifier.size(38.dp))')
+s = s.replace('Spacer(Modifier.height(12.dp))\n            Mono(group.name', 'Spacer(Modifier.height(8.dp))\n            Mono(group.name')
+s = s.replace('Mono(group.name, Vx.Ivory, 13, .1f', 'Mono(group.name, Vx.Ivory, 12, .1f')
+s = s.replace('    var selectedCategory by remember { mutableStateOf<String?>(null) }',
+'''    var selectedCategory by remember { mutableStateOf<String?>(null) }
+    var manageLibraryFolders by remember { mutableStateOf(false) }
+    var openLibraryFolderId by remember { mutableStateOf<String?>(null) }''')
+s = s.replace(
+'''        if (selectedCategory == null) {
+            if (visibleGroups.isEmpty()) {''',
+'''        if (selectedCategory == null) {
+            val userFolders = FolderStore.all(ctx)
+            if (userFolders.isNotEmpty()) {
+                FolderShortcuts(
+                    repo, visibleApps, userFolders,
+                    onOpen = { openLibraryFolderId = it; manageLibraryFolders = true },
+                    onManage = { manageLibraryFolders = true },
+                )
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                VxButton("+ NEW FOLDER") { openLibraryFolderId = null; manageLibraryFolders = true }
+            }
+            if (visibleGroups.isEmpty()) {''')
+s = s.replace(
+'''        } else {
+            if (folderApps.isEmpty()) {''',
+'''        } else {
+            if (query.isNotBlank()) {
+                Mono("SEARCH RESULTS · ALL APPS", Vx.Dim, 9, 1f)
+                Spacer(Modifier.height(5.dp))
+            }
+            if (folderApps.isEmpty()) {''')
+# Existing branch-aware folder manager supplies rename, delete, app membership and persistence.
+s = s.replace(
+'''    }
+}
+
+''',
+'''    }
+    if (manageLibraryFolders) {
+        FolderManagerDialog(
+            repo, visibleApps,
+            onClose = { manageLibraryFolders = false; openLibraryFolderId = null },
+            initialFolderId = openLibraryFolderId,
+        )
+    }
+}
+
+''', 1 if False else 0
+)
+# Insert dialog at the end of LeftAppLibrary only.
+marker = '''            }
+        }
+    }
+}
+'''
+pos = s.rfind(marker)
+if pos < 0:
+    raise SystemExit("LeftAppLibrary closing anchor not found")
+s = s[:pos] + '''            }
+        }
+    }
+    if (manageLibraryFolders) {
+        FolderManagerDialog(
+            repo, visibleApps,
+            onClose = { manageLibraryFolders = false; openLibraryFolderId = null },
+            initialFolderId = openLibraryFolderId,
+        )
+    }
+}
+''' + s[pos + len(marker):]
+p.write_text(s)

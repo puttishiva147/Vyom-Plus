@@ -2195,3 +2195,39 @@ appgradle = p.parents[7] / "build.gradle.kts"
 gs = appgradle.read_text()
 gs = gs.replace('versionCode = 9', 'versionCode = 10').replace('versionName = "0.3.6"', 'versionName = "0.3.7"')
 appgradle.write_text(gs)
+
+
+# Final App Library visual correction: denser launcher grid and no Private button in the drawer.
+home = p.parent / "HomeScreen.kt"
+h = home.read_text()
+import re as _re_private
+h, private_count = _re_private.subn(
+    r'\n            Box\(\n                Modifier\.clip\(RoundedCornerShape\(12\.dp\)\).*?\) \{ Mono\("PRIVATE", Vx\.Dim, 8, 1f\) \}\n            Spacer\(Modifier\.width\(7\.dp\)\)',
+    '',
+    h,
+    count=1,
+    flags=_re_private.S,
+)
+# Keep Private Space reachable through its existing launcher control, not inside App Library.
+if private_count == 0 and 'Mono("PRIVATE", Vx.Dim, 8, 1f)' in h:
+    raise SystemExit("Private button found but its exact header block could not be safely removed")
+
+# Five-column, tighter native launcher grid; reduce unused vertical whitespace.
+h = h.replace('members.chunked(4)', 'members.chunked(5)')
+h = h.replace('repeat(4 - rowApps.size)', 'repeat(5 - rowApps.size)')
+h = h.replace('verticalArrangement = Arrangement.spacedBy(7.dp),\n            ) {\n                libraryGroups.forEach', 'verticalArrangement = Arrangement.spacedBy(2.dp),\n            ) {\n                libraryGroups.forEach', 1)
+h = h.replace('.padding(bottom = 15.dp),\n            verticalAlignment = Alignment.CenterVertically,', '.padding(bottom = 8.dp),\n            verticalAlignment = Alignment.CenterVertically,', 1)
+h = h.replace('.padding(horizontal = 14.dp, vertical = 13.dp),', '.padding(horizontal = 13.dp, vertical = 9.dp),', 1)
+h = h.replace('Spacer(Modifier.height(12.dp))\n        if (matching.isEmpty())', 'Spacer(Modifier.height(7.dp))\n        if (matching.isEmpty())', 1)
+h = h.replace('.padding(top = 13.dp, bottom = 7.dp, start = 3.dp, end = 4.dp)', '.padding(top = 7.dp, bottom = 3.dp, start = 3.dp, end = 4.dp)', 1)
+h = h.replace('Modifier.fillMaxWidth().padding(top = 5.dp, bottom = 7.dp)', 'Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 2.dp)', 1)
+h = h.replace('.padding(horizontal = 3.dp, vertical = 8.dp),\n                                                horizontalAlignment = Alignment.CenterHorizontally,', '.padding(horizontal = 2.dp, vertical = 3.dp),\n                                                horizontalAlignment = Alignment.CenterHorizontally,', 1)
+h = h.replace('AppIcon(repo, app.pkg, 44.dp)\n                                                Spacer(Modifier.height(7.dp))\n                                                Mono(app.label, Vx.Ivory, 9, 0f, Modifier.fillMaxWidth())',
+              'AppIcon(repo, app.pkg, 42.dp)\n                                                Spacer(Modifier.height(3.dp))\n                                                Mono(app.label, Vx.Ivory, 8, 0f, Modifier.fillMaxWidth())', 1)
+home.write_text(h)
+
+# Increment patch release for the visual correction.
+appgradle = p.parents[7] / "build.gradle.kts"
+gs = appgradle.read_text()
+gs = gs.replace('versionCode = 10', 'versionCode = 11').replace('versionName = "0.3.7"', 'versionName = "0.3.8"')
+appgradle.write_text(gs)

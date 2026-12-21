@@ -25,7 +25,12 @@ s = s[:search_start] + s[search_end:]
 column_anchor = "    ) {\n        Row(\n            Modifier.fillMaxWidth().padding(bottom = 12.dp),"
 once(column_anchor, "    ) {\n        Row(\n            Modifier.fillMaxWidth().padding(bottom = 12.dp),", "keep App Library title first")
 # Place the search field immediately after the title row, never above its heading.
-title_start = s.index("        Row(\n            Modifier.fillMaxWidth().padding(bottom = 12.dp),", s.index("private fun LeftAppLibrary("))
+import re
+library_start = s.index("private fun LeftAppLibrary(")
+title_match = re.search(r'        Row\(\s*Modifier\.fillMaxWidth\(\)\.padding\(bottom = 12\.dp\),', s[library_start:])
+if not title_match:
+    raise SystemExit("App Library title row anchor missing")
+title_start = library_start + title_match.start()
 title_end = s.index("        Spacer(Modifier.height(12.dp))", title_start)
 spacer_end = title_end + len("        Spacer(Modifier.height(12.dp))")
 s = s[:spacer_end] + "\n" + search_block + s[spacer_end:]

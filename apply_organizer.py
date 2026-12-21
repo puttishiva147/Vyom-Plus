@@ -1161,6 +1161,12 @@ hs = hs.replace(
     "BackHandler(enabled = drawer || qs || settings || picker || menu != null || hiddenScreen)",
     "BackHandler(enabled = drawer || qs || settings || picker || menu != null || hiddenScreen || widgetManager)"
 )
+hs = hs.replace(
+    "            hiddenScreen -> { hiddenScreen = false; hiddenUnlocked = false }",
+    "            widgetManager -> widgetManager = false\\n            hiddenScreen -> { hiddenScreen = false; hiddenUnlocked = false }"
+)
+hs = hs.replace('VxButton("ADD WIDGETS", Modifier.fillMaxWidth(), accent = true) { onWidgets() }\\n', "")
+
 
 hs = hs.replace(
     "SettingsScreen(vm.repo, apps, onClose = { settings = false })",

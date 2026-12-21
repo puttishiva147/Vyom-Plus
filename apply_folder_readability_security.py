@@ -404,6 +404,7 @@ private fun AppLockHub(repo: AppRepo, apps: List<AppInfo>, onClose: () -> Unit) 
     var section by remember { mutableStateOf("FOLDERS") }
     var authenticated by remember { mutableStateOf(false) }
     var pin by remember { mutableStateOf("") }
+    var selectedPinLength by remember { mutableIntStateOf(4) }
     var error by remember { mutableStateOf("") }
     var configured by remember { mutableStateOf(VyomPinVault.configured(ctx)) }
     fun folderLocks(): MutableSet<String> {
@@ -437,19 +438,22 @@ private fun AppLockHub(repo: AppRepo, apps: List<AppInfo>, onClose: () -> Unit) 
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Vx.Panel).border(1.dp, Vx.Edge, RoundedCornerShape(24.dp)).padding(18.dp)) {
                 Mono("AUTHENTICATION REQUIRED", Vx.Ivory, 13, 1.2f)
                 Spacer(Modifier.height(8.dp))
-                Mono(if (configured) "Enter your security PIN to manage AppLock." else "Create a 4–8 digit security PIN to activate AppLock.", Vx.Dim, 11)
+                Mono(if (configured) "Enter your security PIN to manage AppLock." else "Choose a 4, 5 or 6 digit PIN to activate AppLock.", Vx.Dim, 11)
                 Spacer(Modifier.height(14.dp))
+                if (!configured) PinLengthSelector(selectedPinLength) { selectedPinLength = it; pin = ""; error = "" }
                 PinKeypad(
                     value = pin,
                     onValueChange = { pin = it; error = "" },
                     title = if (configured) "ENTER YOUR PIN" else "CREATE YOUR PIN",
-                    subtitle = "Use the secure keypad to continue",
+                    subtitle = if (configured) "Enter your saved security PIN" else "Select 4, 5 or 6 digits above",
                     error = error,
+                    maxDigits = if (configured) 8 else selectedPinLength,
                 )
                 Spacer(Modifier.height(10.dp))
                 VxButton(if (configured) "UNLOCK APPLOCK" else "CREATE SECURITY PIN", Modifier.fillMaxWidth(), accent = true) {
                     if (configured) { if (VyomPinVault.verify(ctx, pin)) { authenticated = true; error = "" } else error = "Incorrect PIN." }
-                    else if (VyomPinVault.set(ctx, pin)) { configured = true; pin = ""; error = "PIN created. Enter it to unlock AppLock." } else error = "PIN must contain 4–8 digits."
+                    else if (pin.length != selectedPinLength) error = "Enter exactly $selectedPinLength digits to continue."
+                    else if (VyomPinVault.set(ctx, pin)) { configured = true; pin = ""; error = "PIN created. Enter it to unlock AppLock." } else error = "Choose a 4, 5 or 6 digit PIN."
                 }
                 if (configured) { Spacer(Modifier.height(8.dp)); VxButton("USE FINGERPRINT", Modifier.fillMaxWidth()) { authenticateFingerprint() } }
                 if (error.isNotBlank()) { Spacer(Modifier.height(10.dp)); Mono(error, Vx.Ivory, 10) }
@@ -570,6 +574,20 @@ p.write_text(h)
 
 h += r"""
 @Composable
+private fun PinLengthSelector(selected: Int, onSelect: (Int) -> Unit) {
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Mono("CHOOSE PIN LENGTH", Vx.Dim, 9, 1.1f)
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(4, 5, 6).forEach { digits ->
+                VxButton("$digits DIGITS", Modifier.weight(1f), active = selected == digits) { onSelect(digits) }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+    }
+}
+
+@Composable
 private fun PinKeypad(
     value: String,
     onValueChange: (String) -> Unit,
@@ -577,6 +595,7 @@ private fun PinKeypad(
     subtitle: String,
     error: String = "",
     compact: Boolean = false,
+    maxDigits: Int = 6,
 ) {
     val keys = listOf("1","2","3","4","5","6","7","8","9","finger","0","back")
     Column(
@@ -594,7 +613,7 @@ private fun PinKeypad(
         Text(subtitle, color = Vx.Dim, fontSize = 10.sp)
         Spacer(Modifier.height(if (compact) 12.dp else 18.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
-            repeat(8) { i ->
+            repeat(maxDigits) { i ->
                 Box(
                     Modifier.size(if (compact) 9.dp else 11.dp).clip(CircleShape)
                         .background(if (i < value.length) LocalAccent.current else Color(0xFF38383D))
@@ -619,7 +638,7 @@ private fun PinKeypad(
                                 when (key) {
                                     "back" -> if (value.isNotEmpty()) onValueChange(value.dropLast(1))
                                     "finger" -> Unit
-                                    else -> if (value.length < 8) onValueChange(value + key)
+                                    else -> if (value.length < maxDigits) onValueChange(value + key)
                                 }
                             },
                         contentAlignment = Alignment.Center,
@@ -857,14 +876,16 @@ private fun HiddenAppsScreen(apps: List<AppInfo>, unlocked: Boolean, onUnlock: (
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Vx.Panel).border(1.dp, Vx.Edge, RoundedCornerShape(26.dp)).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Mono("PRIVATE ACCESS", Vx.Ivory, 14, 1.5f)
                 Spacer(Modifier.height(8.dp))
-                Mono(if (configured) "Enter your security PIN to continue." else "Create a 4–8 digit PIN for Hidden Apps.", Vx.Dim, 11)
+                Mono(if (configured) "Enter your security PIN to continue." else "Choose a 4, 5 or 6 digit PIN for Hidden Apps.", Vx.Dim, 11)
                 Spacer(Modifier.height(14.dp))
-                PinKeypad(value = pin, onValueChange = { pin = it; error = "" }, title = if (configured) "ENTER YOUR PIN" else "CREATE YOUR PIN", subtitle = "Your private app library is protected", error = error)
+                if (!configured) PinLengthSelector(selectedPinLength) { selectedPinLength = it; pin = ""; error = "" }
+                PinKeypad(value = pin, onValueChange = { pin = it; error = "" }, title = if (configured) "ENTER YOUR PIN" else "CREATE YOUR PIN", subtitle = if (configured) "Enter your saved security PIN" else "Select 4, 5 or 6 digits above", error = error, maxDigits = if (configured) 8 else selectedPinLength)
                 Spacer(Modifier.height(10.dp))
                 VxButton(if (configured) "UNLOCK PRIVATE LIBRARY" else "CREATE SECURITY PIN", Modifier.fillMaxWidth(), accent = true) {
                     if (configured) { if (VyomPinVault.verify(ctx, pin)) onUnlock() else error = "Incorrect PIN." }
+                    else if (pin.length != selectedPinLength) error = "Enter exactly $selectedPinLength digits to continue."
                     else if (VyomPinVault.set(ctx, pin)) { configured = true; pin = ""; error = "PIN saved. Enter it to unlock." }
-                    else error = "PIN must contain 4–8 digits."
+                    else error = "Choose a 4, 5 or 6 digit PIN."
                 }
                 if (configured) { Spacer(Modifier.height(8.dp)); VxButton("USE FINGERPRINT", Modifier.fillMaxWidth()) { fingerprint() } }
                 if (error.isNotBlank()) { Spacer(Modifier.height(8.dp)); Mono(error, Vx.Ivory, 10) }

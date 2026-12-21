@@ -25,10 +25,10 @@ s = s[:search_start] + s[search_end:]
 column_anchor = "    ) {\n        Row(\n            Modifier.fillMaxWidth().padding(bottom = 12.dp),"
 once(column_anchor, "    ) {\n        Row(\n            Modifier.fillMaxWidth().padding(bottom = 12.dp),", "keep App Library title first")
 # Place the search field immediately after the title row, never above its heading.
-title_start = s.index("        Row(\\n            Modifier.fillMaxWidth().padding(bottom = 12.dp),", s.index("private fun LeftAppLibrary("))
+title_start = s.index("        Row(\n            Modifier.fillMaxWidth().padding(bottom = 12.dp),", s.index("private fun LeftAppLibrary("))
 title_end = s.index("        Spacer(Modifier.height(12.dp))", title_start)
 spacer_end = title_end + len("        Spacer(Modifier.height(12.dp))")
-s = s[:spacer_end] + "\\n" + search_block + s[spacer_end:]
+s = s[:spacer_end] + "\n" + search_block + s[spacer_end:]
 # Keep the required placeholder and make the label independent from the heading.
 s = s.replace('"Search all installed apps"', '"Search all installed apps"')
 

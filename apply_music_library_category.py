@@ -26,7 +26,7 @@ elif 'return "Music"\n    if (platformCategory == android.content.pm.Application
 
 # The classifier now declares the helper before platform-category checks;
 # remove the former declaration that followed those checks.
-helper = '    fun has(vararg terms: String) = terms.any { key.contains(it) }\\n'
+helper = '    fun has(vararg terms: String) = terms.any { key.contains(it) }\n'
 if s.count(helper) == 2:
     pos = s.rfind(helper)
     s = s[:pos] + s[pos + len(helper):]

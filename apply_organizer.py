@@ -1311,7 +1311,7 @@ for candidate in p.parent.rglob("*.kt"):
         body = source[brace:end]
         body = body.replace('Mono("TV"', 'Mono(""')
         body = body.replace('Text("TV"', 'Text(""')
-        body = _re2.sub(r'^\s*Mono\(if \(tvConnected\).*onTv\(\).*
+        body = body.replace('            Mono(if (tvConnected) "TV  ON" else "TV", if (tvConnected) accent else Vx.Dim, 12, 2f, Modifier.clickable { onTv() }.padding(6.dp))', '')
         candidate.write_text(source)
 
 # Release metadata: patch-level increment for this launcher UI correction.

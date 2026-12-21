@@ -49,8 +49,9 @@ edit("Core.kt", [
         if (LP.iconThemeMode == 0) {
             // Launcher-only dot framing; never alters the installed app's icon resource.
             androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-                val dot = size.minDimension * .035f
-                val pitch = size.minDimension * .16f
+                val minSide = minOf(size.width, size.height)
+                val dot = minSide * .035f
+                val pitch = minSide * .16f
                 for (row in 0..2) for (col in 0..2) {
                     drawCircle(Vx.Ivory.copy(alpha = .22f), dot,
                         androidx.compose.ui.geometry.Offset(size.width * .13f + col * pitch, size.height * .13f + row * pitch))
@@ -90,7 +91,7 @@ edit("HomeScreen.kt", [
             val context = LocalContext.current
             val bitmap = remember {
                 try {
-                    val drawable = WallpaperManager.getInstance(context).drawable
+                    val drawable = WallpaperManager.getInstance(context).drawable ?: throw IllegalStateException("System wallpaper unavailable")
                     val w = drawable.intrinsicWidth.coerceAtLeast(1).coerceAtMost(1600)
                     val h = drawable.intrinsicHeight.coerceAtLeast(1).coerceAtMost(3000)
                     android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888).also { b ->

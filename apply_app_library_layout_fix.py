@@ -56,4 +56,21 @@ once(grid_anchor, grid_anchor + """                    item(span = { GridItemSpa
                         }
                     }
 """, "append folder actions to grid")
+# Relocate the existing 9-dot App Library launcher control to the far-right
+# end of the dock, keeping its tap and long-press actions unchanged.
+dock_button = """        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(50.dp).clip(CircleShape).background(Vx.Ghost).border(1.dp, accent, CircleShape)
+                .combinedClickable(onClick = { onLibrary() }, onLongClick = { onHidden() }), contentAlignment = Alignment.Center) {
+                Canvas(Modifier.size(22.dp)) {
+                    for (r in 0..2) for (c in 0..2) drawCircle(accent, 2.2.dp.toPx(), Offset((c + 0.5f) * size.width / 3, (r + 0.5f) * size.height / 3))
+                }
+            }
+        }
+"""
+once(dock_button, "", "remove central dock launcher control")
+once(
+    "        repeat((rightCount - right.size).coerceAtLeast(0)) { Spacer(Modifier.weight(1f)) }\n",
+    "        repeat((rightCount - right.size).coerceAtLeast(0)) { Spacer(Modifier.weight(1f)) }\n" + dock_button,
+    "append dock launcher at right edge",
+)
 p.write_text(s)

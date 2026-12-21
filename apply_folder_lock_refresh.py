@@ -29,9 +29,7 @@ s = s[:start] + section + s[end:]
 
 # Hidden Apps shares the same 4/5/6-digit PIN creation policy as App Lock.
 hidden_start = s.index("private fun HiddenAppsScreen(")
-hidden_end = s.find("\n@Composable\n", hidden_start + 1)
-if hidden_end < 0:
-    raise SystemExit("HiddenAppsScreen end anchor missing")
+hidden_end = s.index("private fun LockScreenStudio(", hidden_start)
 hidden = s[hidden_start:hidden_end]
 pin_state = '    var pin by remember { mutableStateOf("") }'
 if hidden.count(pin_state) != 1:

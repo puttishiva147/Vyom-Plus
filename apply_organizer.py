@@ -1311,7 +1311,22 @@ for candidate in p.parent.rglob("*.kt"):
         body = source[brace:end]
         body = body.replace('Mono("TV"', 'Mono(""')
         body = body.replace('Text("TV"', 'Text(""')
-        body = _re2.sub(r'^\\s*Mono\\(if \\(tvConnected\\).*onTv\\(\\).*
+        body = _re2.sub(r'^\s*Mono\(if \(tvConnected\).*onTv\(\).*
+        candidate.write_text(source)
+
+# Release metadata: patch-level increment for this launcher UI correction.
+appgradle = p.parents[7] / "build.gradle.kts"
+gs = appgradle.read_text().replace('versionCode = 3', 'versionCode = 4').replace('versionName = "0.3.0"', 'versionName = "0.3.1"')
+appgradle.write_text(gs)
+, '', body, flags=_re2.M)
+        source = source[:brace] + body + source[end:]
+        candidate.write_text(source)
+
+# Release metadata: patch-level increment for this launcher UI correction.
+appgradle = p.parents[7] / "build.gradle.kts"
+gs = appgradle.read_text().replace('versionCode = 3', 'versionCode = 4').replace('versionName = "0.3.0"', 'versionName = "0.3.1"')
+appgradle.write_text(gs)
+, '', body, flags=_re2.M)
         candidate.write_text(source)
 
 # Release metadata: patch-level increment for this launcher UI correction.

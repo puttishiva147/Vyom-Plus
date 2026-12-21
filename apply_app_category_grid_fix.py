@@ -126,6 +126,7 @@ c = c.replace(old_icon, new_icon, 1)
 
 home.write_text(h)
 # Use explicit semantic category symbols instead of generated/random starter tiles.
+h = h.replace("DottedCategoryMark(group.name,", "LibraryCategoryIcon(group.symbol,")
 h = h.replace("DottedCategoryMark(", "LibraryCategoryIcon(")
 if "private fun LibraryCategoryIcon(" not in h:
     h += r"""
@@ -133,16 +134,17 @@ if "private fun LibraryCategoryIcon(" not in h:
 private fun LibraryCategoryIcon(name: String, modifier: Modifier = Modifier) {
     val key = name.lowercase()
     val symbol = when {
-        listOf("communication", "social", "message", "chat", "call").any { key.contains(it) } -> "💬"
-        listOf("photo", "camera", "image", "art", "design").any { key.contains(it) } -> "📷"
-        listOf("video", "movie", "entertainment", "music", "media").any { key.contains(it) } -> "▶"
-        listOf("game", "gaming").any { key.contains(it) } -> "🎮"
-        listOf("productivity", "work", "business", "office").any { key.contains(it) } -> "▤"
-        listOf("education", "learn", "book", "study").any { key.contains(it) } -> "📚"
-        listOf("finance", "bank", "payment", "shopping", "commerce").any { key.contains(it) } -> "₹"
-        listOf("travel", "map", "navigation", "transport").any { key.contains(it) } -> "⌖"
-        listOf("health", "fitness", "medical").any { key.contains(it) } -> "✚"
-        listOf("system", "tools", "utility", "settings").any { key.contains(it) } -> "⚙"
+        key == "chat" || key.contains("communication") || key.contains("message") || key.contains("call") -> "💬"
+        key == "people" || key.contains("social") -> "♧"
+        key == "layers" || key.contains("productivity") -> "▤"
+        key == "education" || key.contains("learn") || key.contains("study") -> "▣"
+        key == "play" || key.contains("entertainment") || key.contains("video") -> "▶"
+        key == "media" || key.contains("camera") || key.contains("photo") -> "♫"
+        key == "tools" || key == "utilities" || key.contains("utility") -> "⚒"
+        key == "security" || key.contains("security") -> "◇"
+        key == "games" || key.contains("game") -> "✧"
+        key == "system" || key.contains("system") -> "⚙"
+        key == "other" || key.contains("other") -> "◉"
         else -> "▦"
     }
     Box(modifier, contentAlignment = Alignment.Center) {

@@ -2066,3 +2066,132 @@ home.write_text(h)
 gs = appgradle.read_text()
 gs = gs.replace('versionCode = 8', 'versionCode = 9').replace('versionName = "0.3.5"', 'versionName = "0.3.6"')
 appgradle.write_text(gs)
+
+
+# Add a dedicated Private Space affordance to the App Library.
+home = p.parent / "HomeScreen.kt"
+h = home.read_text()
+private_anchor = '''            VxButton("⚙") { onSettings() }
+            Spacer(Modifier.width(8.dp))
+            VxButton("×") { onClose() }'''
+private_replacement = '''            Box(
+                Modifier.clip(RoundedCornerShape(12.dp))
+                    .background(Color(0xFF17191C))
+                    .border(1.dp, Vx.Edge, RoundedCornerShape(12.dp))
+                    .combinedClickable(
+                        onClick = {},
+                        onDoubleClick = onHidden,
+                        onLongClick = onHidden,
+                    )
+                    .padding(horizontal = 11.dp, vertical = 10.dp),
+                contentAlignment = Alignment.Center,
+            ) { Mono("PRIVATE", Vx.Dim, 8, 1f) }
+            Spacer(Modifier.width(7.dp))
+            VxButton("⚙") { onSettings() }
+            Spacer(Modifier.width(8.dp))
+            VxButton("×") { onClose() }'''
+if 'onDoubleClick = onHidden' not in h:
+    if private_anchor not in h: raise SystemExit("App Library header anchor not found")
+    h = h.replace(private_anchor, private_replacement, 1)
+home.write_text(h)
+
+# Folder size controls and a native icon-grid folder window.
+organizer = p.parent / "Organizer.kt"
+o = organizer.read_text()
+if 'FOLDER DISPLAY SIZE' not in o:
+    size_controls = '''                    Text("FOLDER DISPLAY SIZE", color = Vx.Dim)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        VxButton("SMALL", Modifier.weight(1f), active = LP.folderStyle == 0) { LP.putInt("folderStyle", 0); HomeSignal.tick++ }
+                        VxButton("MEDIUM", Modifier.weight(1f), active = LP.folderStyle == 2) { LP.putInt("folderStyle", 2); HomeSignal.tick++ }
+                        VxButton("LARGE", Modifier.weight(1f), active = LP.folderStyle == 1) { LP.putInt("folderStyle", 1); HomeSignal.tick++ }
+                    }
+'''
+    anchor = '                    OutlinedTextField(newName, { newName = it }, label = { Text("New folder name") }, singleLine = true)'
+    if anchor not in o: raise SystemExit("Folder manager size controls anchor missing")
+    o = o.replace(anchor, size_controls + anchor, 1)
+
+if 'FOLDER WINDOW ·' not in o:
+    detail = '''    if (folder != null) androidx.compose.ui.window.Dialog(
+        onDismissRequest = onClose,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        val members = apps.filter { it.pkg in folder.packages && it.pkg !in LP.hidden }
+        val iconSize = when (LP.folderStyle) { 1 -> 64.dp; 2 -> 54.dp; else -> 44.dp }
+        androidx.compose.material3.Surface(
+            modifier = Modifier.fillMaxWidth().fillMaxHeight(0.86f).padding(horizontal = 12.dp),
+            color = Vx.Panel,
+            shape = RoundedCornerShape(26.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Vx.Edge),
+        ) {
+            Column(Modifier.fillMaxSize().padding(18.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(folder.name, color = Vx.Ivory, fontSize = 21.sp)
+                        Text("FOLDER WINDOW · KOTLIN_DOLLAR{members.size} APPS", color = Vx.Dim, fontSize = 10.sp)
+                    }
+                    TextButton(onClick = { editing = folder.id; editName = folder.name }) { Text("RENAME") }
+                    TextButton(onClick = onClose) { Text("DONE") }
+                }
+                Spacer(Modifier.height(12.dp))
+                Text("ICON SIZE", color = Vx.Dim, fontSize = 10.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    VxButton("SMALL", Modifier.weight(1f), active = LP.folderStyle == 0) { LP.putInt("folderStyle", 0); HomeSignal.tick++ }
+                    VxButton("MEDIUM", Modifier.weight(1f), active = LP.folderStyle == 2) { LP.putInt("folderStyle", 2); HomeSignal.tick++ }
+                    VxButton("LARGE", Modifier.weight(1f), active = LP.folderStyle == 1) { LP.putInt("folderStyle", 1); HomeSignal.tick++ }
+                }
+                Spacer(Modifier.height(12.dp))
+                if (members.isEmpty()) {
+                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        Text("This folder is empty.", color = Vx.Dim)
+                    }
+                } else {
+                    androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+                        columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(if (LP.folderStyle == 1) 3 else 4),
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(15.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        items(members.size, key = { members[it].pkg }) { index ->
+                            val app = members[index]
+                            Column(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                                    .clickable { repo.launch(app.pkg) }
+                                    .padding(vertical = 9.dp, horizontal = 3.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                AppIcon(repo, app.pkg, iconSize)
+                                Spacer(Modifier.height(7.dp))
+                                Text(
+                                    app.label,
+                                    color = Vx.Ivory,
+                                    fontSize = 10.sp,
+                                    maxLines = 2,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+                TextButton(onClick = { openFolder = null }) { Text("BACK TO FOLDERS") }
+            }
+        }
+    }
+'''
+    detail = detail.replace("KOTLIN_DOLLAR", "$")
+    marker = '''    AlertDialog(
+        onDismissRequest = onClose,
+        containerColor = Vx.Panel,
+        title = { Text(if (folder != null) folder.name else "FOLDERS & APP GROUPS", color = Vx.Ivory) },'''
+    if marker not in o: raise SystemExit("Folder manager dialog anchor missing")
+    o = o.replace(marker, detail + '''
+    if (folder == null) AlertDialog(
+        onDismissRequest = onClose,
+        containerColor = Vx.Panel,
+        title = { Text("FOLDERS & APP GROUPS", color = Vx.Ivory) },''', 1)
+
+# Version 0.3.7 / code 10 includes private access and folder sizing/window.
+appgradle = p.parents[7] / "build.gradle.kts"
+gs = appgradle.read_text()
+gs = gs.replace('versionCode = 9', 'versionCode = 10').replace('versionName = "0.3.6"', 'versionName = "0.3.7"')
+appgradle.write_text(gs)

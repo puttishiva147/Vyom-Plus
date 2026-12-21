@@ -4,3 +4,9 @@ from pathlib import Path
 p = Path(sys.argv[1]) / "app/src/main/java/com/shiva/vyomplus/launcher/HomeScreen.kt"
 s = p.read_text().replace("grouped[selectedCategory].orEmpty()", "grouped[selectedCategory.orEmpty()].orEmpty()")
 p.write_text(s)
+h = p.read_text()
+old = '                VxButton("‹", onClick = { selectedCategory = null; query = "" })\\n                Spacer(Modifier.width(10.dp))'
+new = '                VxButton("‹", onClick = { selectedCategory = null; query = "" })\\n                DottedCategoryMark(selectedCategory.orEmpty(), Modifier.size(30.dp))\\n                Spacer(Modifier.width(10.dp))'
+if old in h and new not in h:
+    h = h.replace(old, new, 1)
+    p.write_text(h)

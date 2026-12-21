@@ -1884,3 +1884,15 @@ h = h.replace(
     'BackHandler(enabled = appLibrary || qs || settings || picker || menu != null || hiddenScreen || widgetManager || lockStudio)'
 )
 home.write_text(h)
+
+
+# Kotlin compile fixes for the new edge gesture and combined-click app rows.
+h = h.replace(
+    'androidx.compose.foundation.gestures.detectHorizontalDragGestures(',
+    'detectHorizontalDragGestures('
+)
+h = h.replace(
+    '@Composable\\nprivate fun LeftAppLibrary(',
+    '@OptIn(ExperimentalFoundationApi::class)\\n@Composable\\nprivate fun LeftAppLibrary('
+)
+home.write_text(h)

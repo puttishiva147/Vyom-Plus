@@ -648,11 +648,14 @@ h = h.replace(
     'var libraryFolders by remember { mutableStateOf(emptyList<VyomFolder>()) }',
     1,
 )
-h = h.replace(
+library_start = h.index('private fun LeftAppLibrary(')
+library_head, library_tail = h[:library_start], h[library_start:]
+library_tail = library_tail.replace(
     'val ctx = LocalContext.current',
     'val ctx = LocalContext.current\\n    LaunchedEffect(Unit) { libraryFolders = FolderStore.all(ctx) }',
     1,
 )
+h = library_head + library_tail
 h = h.replace(
     'var openLibraryFolderId by remember { mutableStateOf<String?>(null) }',
     'var openLibraryFolderId by remember { mutableStateOf<String?>(null) }\n    var libraryFolders by remember { mutableStateOf(FolderStore.all(LocalContext.current)) }',

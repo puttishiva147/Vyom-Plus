@@ -34,8 +34,8 @@ new = """    val iconShape = shapeOf(LP.shape)
         if (LP.iconThemeMode == 0 && dotPixels != null && sourceBitmap != null) {
             // Convert the original artwork to a recognizable dot matrix at launcher render time.
             androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-                val columns = 9
-                val rows = 9
+                val columns = 7
+                val rows = 7
                 val cellW = this.size.width / columns
                 val cellH = this.size.height / rows
                 for (row in 0 until rows) for (col in 0 until columns) {
@@ -43,7 +43,7 @@ new = """    val iconShape = shapeOf(LP.shape)
                     val py = ((row + .5f) * sourceBitmap.height / rows).toInt().coerceIn(0, sourceBitmap.height - 1)
                     val color = dotPixels[px, py]
                     if (color.alpha > .12f) {
-                        drawCircle(color, minOf(cellW, cellH) * .37f,
+                        drawCircle(color, minOf(cellW, cellH) * .43f,
                             androidx.compose.ui.geometry.Offset((col + .5f) * cellW, (row + .5f) * cellH))
                     }
                 }

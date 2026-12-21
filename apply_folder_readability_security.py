@@ -549,6 +549,7 @@ h=h.replace(anchor,dialog,1)
 p.write_text(h)
 
 
+h += r"""
 @Composable
 private fun PinKeypad(
     value: String,
@@ -617,3 +618,6 @@ private fun PinKeypad(
         }
     }
 }
+
+"""
+p.write_text(h)

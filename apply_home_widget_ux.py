@@ -66,7 +66,7 @@ end = s.index('private fun WidgetPicker', start)
 new_block = '''private fun HostedWidget(widgets: WidgetController, id: Int) {
     val info = remember(id) { widgets.manager.getAppWidgetInfo(id) } ?: return
     val density = androidx.compose.ui.platform.LocalDensity.current
-    val baseHeight = with(density) { info.minHeight.toDp() }.coerceAtLeast(88.dp)
+    val baseHeight = info.minHeight.dp.coerceAtLeast(88.dp)
     val sizeClass = LP.widgetSizes[id] ?: 1
     val h = when (sizeClass) {
         0 -> baseHeight.coerceIn(88.dp, 116.dp)

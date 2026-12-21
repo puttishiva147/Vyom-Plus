@@ -83,7 +83,7 @@ old_icon = """        if (!original && LP.iconThemeMode == 0 && dotPixels != nul
                 val rows = 7
                 val cellW = this.size.width / columns
                 val cellH = this.size.height / rows
-                for (row in 0..6) for (col in 0..6) {
+                for (row in 0..2) for (col in 0..2) {
                     val px = ((col + .5f) * sourceBitmap.width / columns).toInt().coerceIn(0, sourceBitmap.width - 1)
                     val py = ((row + .5f) * sourceBitmap.height / rows).toInt().coerceIn(0, sourceBitmap.height - 1)
                     val color = dotPixels[px, py]
@@ -109,7 +109,7 @@ new_icon = """        if (original || LP.iconThemeMode == 1) {
                 val rows = 7
                 val cellW = this.size.width / columns
                 val cellH = this.size.height / rows
-                for (row in 0..6) for (col in 0..6) {
+                for (row in 0..2) for (col in 0..2) {
                     val px = ((col + .5f) * sourceBitmap.width / columns).toInt().coerceIn(0, sourceBitmap.width - 1)
                     val py = ((row + .5f) * sourceBitmap.height / rows).toInt().coerceIn(0, sourceBitmap.height - 1)
                     val color = dotPixels[px, py]

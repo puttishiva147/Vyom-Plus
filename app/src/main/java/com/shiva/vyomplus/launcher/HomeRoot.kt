@@ -121,7 +121,7 @@ fun HomeRoot(vm: HomeViewModel, widgets: WidgetController, onAddWidget: (AppWidg
     }
 
     val pager = rememberPagerState(initialPage = layout.home) {
-        WorkspaceStore.layout.pages + if (drag != null) 1 else 0
+        WorkspaceStore.layout.pages + if (drag?.moved == true) 1 else 0
     }
 
     fun reloadFolders() { folders = FolderStore.all(ctx) }
@@ -283,13 +283,15 @@ fun HomeRoot(vm: HomeViewModel, widgets: WidgetController, onAddWidget: (AppWidg
                     val fromEdge = down.position.x < 56.dp.toPx() && inGrid
                     var last = down.position
                     var edgeSwipe = false
+                    var lifted = false
 
                     // null = held still long enough, false = moved or lifted
                     val released = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
                         while (true) {
                             val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
                             last = change.position
-                            if (!change.pressed || (last - down.position).getDistance() > viewConfiguration.touchSlop) break
+                            lifted = !change.pressed
+                            if (lifted || (last - down.position).getDistance() > viewConfiguration.touchSlop) break
                         }
                         false
                     }
@@ -306,7 +308,6 @@ fun HomeRoot(vm: HomeViewModel, widgets: WidgetController, onAddWidget: (AppWidg
                         pointer = last
                         if (!LP.lockLayout) drag = target
                         var moved = false
-                        var lifted = false
                         try {
                             while (!lifted) {
                                 val event = awaitPointerEvent(PointerEventPass.Initial)
@@ -330,7 +331,7 @@ fun HomeRoot(vm: HomeViewModel, widgets: WidgetController, onAddWidget: (AppWidg
                     }
 
                     // A swipe, not a hold.
-                    var pressed = true
+                    var pressed = !lifted
                     while (pressed) {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
@@ -431,6 +432,8 @@ fun HomeRoot(vm: HomeViewModel, widgets: WidgetController, onAddWidget: (AppWidg
             }
 
             // ---- overlays
+            // Stops touches on blank parts of an open screen from reaching the icons behind it.
+            if (overlay != Overlay.None) Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } })
             AnimatedVisibility(
                 overlay == Overlay.Library,
                 enter = slideInHorizontally { -it } + fadeIn(), exit = slideOutHorizontally { -it } + fadeOut(),

@@ -148,6 +148,7 @@ fun AppMenuSheet(repo: AppRepo, app: AppInfo, itemId: Long?, onClose: () -> Unit
         SheetRow(if (locked) "App lock (locked)" else "App lock", onAppLock)
         SheetRow("Hide app") {
             LP.setHidden(app.pkg, true)
+            WorkspaceStore.removeApp(app.pkg)
             toast(ctx, "Hidden. Long-press the dock library button to see hidden apps.")
             onClose()
         }

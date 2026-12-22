@@ -320,7 +320,7 @@ private fun ProfilesPage() {
     val ctx = LocalContext.current
     var selected by remember { mutableIntStateOf(BranchProfiles.selected(ctx)) }
     var names by remember { mutableStateOf(BranchProfiles.names(ctx)) }
-    Note("Each profile keeps its own pages, dock, folders, icons and appearance. A new profile starts from the current look.")
+    Note("Each profile keeps its own pages, dock, folders, icons and appearance. A new profile starts with the current look and dock, and an empty home screen.")
     names.forEachIndexed { i, name ->
         Card(if (i == selected) "Active" else "Profile ${i + 1}") {
             var draft by remember(name) { mutableStateOf(name) }

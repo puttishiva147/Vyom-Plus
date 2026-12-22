@@ -76,7 +76,13 @@ class HomeActivity : FragmentActivity() {
         }
         ContextCompat.registerReceiver(this, pkgReceiver, f, ContextCompat.RECEIVER_NOT_EXPORTED)
         setContent {
-            SideEffect { Vx.mode = LP.themeMode; Vx.fontStyle = LP.fontStyle }
+            SideEffect {
+                Vx.mode = LP.themeMode; Vx.fontStyle = LP.fontStyle
+                androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = LP.themeMode == 2
+                    isAppearanceLightNavigationBars = LP.themeMode == 2
+                }
+            }
             VyomPlusTheme { HomeRoot(vm, widgets, onAddWidget = { info, page, w, h -> addWidget(info, page, w, h) }) }
         }
     }

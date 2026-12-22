@@ -25,14 +25,13 @@ object WorkspaceStore {
     }
 
     private fun migrate(ctx: Context): Layout {
-        val old = ctx.getSharedPreferences("vyomplus_launcher", Context.MODE_PRIVATE)
-        val branches = ctx.getSharedPreferences("vyomplus_branches", Context.MODE_PRIVATE)
-        fun list(key: String): List<String> {
-            val raw = branches.getString("b${profile}_$key", null) ?: if (profile == 0 || profile == BranchProfiles.selected(ctx)) old.getString(key, "") else ""
-            return raw.orEmpty().split("|").filter { it.isNotEmpty() }
-        }
         var l = Layout(LP.cols, LP.rows)
         FolderStore.all(ctx, profile).forEach { l = l.add(ItemType.FOLDER, it.id, from = 0) }
+        // The old flat lists belong to whoever was active before the grid existed.
+        // A profile created afterwards starts empty rather than copying them.
+        if (sp.all.keys.any { it.startsWith("layout_") }) return l
+        val old = ctx.getSharedPreferences("vyomplus_launcher", Context.MODE_PRIVATE)
+        fun list(key: String) = old.getString(key, "").orEmpty().split("|").filter { it.isNotEmpty() }
         list("pins").forEach { l = l.add(ItemType.APP, it, from = 0) }
         list("widgets").forEach { l = l.add(ItemType.WIDGET, it, l.cols, 2, from = 0) }
         return l

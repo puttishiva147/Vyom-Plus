@@ -8,26 +8,27 @@ It does not modify, include or replace VYOM (the Google TV launcher). **No Fireb
 
 ## Vyom+ Home (phone launcher)
 
-Make it your home: open the app, long-press empty space > HOME SETTINGS > ACCESS > "Vyom+ is my home app" > SET
-(or Android Settings > Apps > Default apps > Home app).
+Make it your home: Settings > Permissions > Default home app (or Android Settings > Apps > Default apps).
 
 | Area | What you get |
 |---|---|
-| Home | Pages of apps (grid 3-6 columns x 4-7 rows), 4-app dock plus an all-apps button, page dots, notification dots on icons |
-| Clock | Dot-matrix clock in the VYOM style (also BIG, SMALL or OFF), 12/24 h, date, battery %, blinking colon |
-| Widgets | Real Android widgets from any app (weather, calendar, music, notes...) on a swipe-left widgets page; add, configure, remove |
-| All apps | Swipe up. Instant search; type a website or press search to search the web. Hide apps (and bring them back) |
-| App menu | Long-press: add/remove Home, add/remove Dock, hide, app info, uninstall |
-| Quick panel | Torch, volume and brightness sliders, auto-rotate, shortcuts to Wi-Fi, Bluetooth, airplane, location, sound, battery, display |
-| Navigation | Swipe up: apps. Swipe down: notification shade, quick panel or search (your choice). Double-tap: lock. Long-press: settings. Home button: back to page 1 |
-| Accessibility tools | Optional "Vyom+ Navigation" service gives Back, Recents, Lock, Screenshot, Power menu and the shade. It does not read your screen |
-| Look | 6 accent colours, circle/squircle/square icons, icon size, app names on/off, wallpaper: dots, solid or your system wallpaper |
-| Feel | Haptics and animations on/off |
-| TV | The "TV" chip on the clock and a tile in the quick panel open TV Connect |
+| Home grid | 3-8 columns x 3-9 rows; long-press to drag apps, folders and widgets, across pages; new pages are created at the right edge |
+| Pages | Add, delete, reorder, choose the home page (long-press empty space > Manage pages) |
+| Widgets | Real Android widgets; place, move, resize, reconfigure, remove |
+| Folders | Drop one app on another; rename; PIN lock |
+| Dock | Drag to add, remove and reorder; 4 styles, height, transparency, radius, icon size, names |
+| Icons | ADW/Nova icon packs, 6 shapes, dot-matrix/original/monochrome, per-app icon and name |
+| Look | Graphite, black and light themes, 6 accents, 3 fonts, 6 clock styles, wallpaper with dimming |
+| Gestures | Assign swipe up, swipe down and double-tap; left-edge swipe for the App Library |
+| Other | App Library, app shortcuts, app lock, hidden apps, 3 profiles, backup and restore, quick panel |
 
-Honest limits of Vyom+ Home: no icon packs, no home-screen folders, no drag-and-drop rearranging (use the long-press menu),
-no app shortcuts/long-press jump actions, no weather of its own (use any weather widget), no on-screen nav buttons
-(gestures plus the quick-panel buttons instead). Replacing the system's own nav bar or lock screen is not possible for a normal app.
+### Limits
+
+- A normal launcher cannot redesign the lock screen or its clock, the status bar, notification cards,
+  or the system navigation bar. Vyom+ can set the lock screen wallpaper and open the notification shade.
+- Not available yet: overlapping items, per-page grids or wallpapers, blur, folders in the dock,
+  custom folder sizes, imported font files, work-profile apps, landscape.
+- App lock and hidden apps only cover launches from Vyom+.
 
 ## TV Connect (companion for VYOM on your TV)
 
@@ -57,9 +58,7 @@ existing phone web page keep working; Vyom+ detects a missing `/events` (404) an
 
 ## Not implemented / limits (honest list)
 
-- **Not compiled or run yet** (no Android SDK was available where this was written, ~2,200 lines of Kotlin). Build it with the
-  included GitHub Actions workflow or Android Studio and fix anything the compiler reports; expect a few small errors.
-- Launcher parts that need on-device checking: widget bind/configure dialogs, icon re-masking, torch, brightness, shade.
+- The launcher needs on-device testing, especially drag and drop, widget setup and icon packs.
 - VYOM has no "tasks" concept, so there are no tasks to sync. The dashboard shows what VYOM really has: connection,
   Vyom Input state, commands and events.
 - Transport is plain HTTP on the home Wi-Fi (as VYOM's own server is) and the pairing code is the session token.
@@ -74,21 +73,3 @@ existing phone web page keep working; Vyom+ detects a missing `/events` (404) an
 
 Push to GitHub: the **Build Vyom+ APK** workflow produces `Vyom-Plus-debug-apk`. Or open in Android Studio (JDK 17).
 QR scanning uses Google Play services' code scanner (`play-services-code-scanner`), which is not Firebase.
-
-
-## Latest launcher update — 0.3.3
-
-- Exposes Private Space and Lock Screen Studio directly in the app drawer.
-- Adds left/right lock-screen shortcut choices to the Lock Screen Studio design preview.
-- Persists clock style, colour, position, and shortcut preview selections.
-- The preview does not override Android/OEM lock-screen UI or system shortcuts; wallpaper selection applies to the lock-screen wallpaper where supported.
-
-
-## Vyom+ 0.3.5 — Left App Library
-
-- Replaces the traditional full-screen app drawer with a single left-side App Library.
-- The dock's central 9-dot control opens the library on one tap; a left-edge inward swipe opens the same surface.
-- Searches installed launchable apps by label or package name and launches directly from results.
-- Organizes apps dynamically into expandable categories using installed app metadata and app labels/package identifiers; no app catalogue is hardcoded.
-- Keeps original app icons, long-press app actions, and existing installed-app discovery intact.
-- The old drawer composable and its drawer-only Settings tile are removed from the generated launcher source.

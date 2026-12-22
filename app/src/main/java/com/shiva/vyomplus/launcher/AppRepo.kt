@@ -53,7 +53,7 @@ class AppRepo(private val ctx: Context) {
             .sortedBy { it.label.lowercase() }
     }
 
-    fun label(app: AppInfo): String = iconPrefs().getString("label_${app.pkg}", null) ?: app.label
+    fun label(app: AppInfo): String = revision.let { _ -> iconPrefs() }.getString("label_${app.pkg}", null) ?: app.label
     fun rename(pkg: String, label: String) {
         iconPrefs().edit().apply { if (label.isBlank()) remove("label_$pkg") else putString("label_$pkg", label.trim()) }.apply()
         revision++

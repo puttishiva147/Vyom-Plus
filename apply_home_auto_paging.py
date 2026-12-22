@@ -15,8 +15,8 @@ new = """    val pinned = LP.pins.mapNotNull { p -> apps.firstOrNull { it.pkg ==
 
     // Respect the physical screen height: a user may select 6–7 rows in
     // settings, but a compact phone must paginate before icons get crushed.
-    val appCellHeight = (62f * LP.iconScale / 100f + (if (LP.labels) 30f * LP.labelScale / 100f else 12f) + LP.gridSpacing).toInt().coerceAtLeast(64)
-    val rowsThatFit = ((screenHeightDp - 260).coerceAtLeast(appCellHeight * 2) / appCellHeight).coerceAtLeast(2)
+    val appCellHeight = 120
+    val rowsThatFit = ((screenHeightDp - 260).coerceAtLeast(appCellHeight * 2) / appCellHeight).coerceAtLeast(1)
     val rowsPerPage = minOf(LP.rows, rowsThatFit)
     val per = (LP.cols * rowsPerPage).coerceAtLeast(1)
     val homePages = max(1, ceil(pinned.size / per.toFloat()).toInt())
@@ -31,9 +31,14 @@ new = """    val pinned = LP.pins.mapNotNull { p -> apps.firstOrNull { it.pkg ==
         val result = mutableListOf<MutableList<Int>>()
         var usedHeight = 0
         widgetIdSnapshot.forEach { id ->
-            val providerHeight = widgets.manager.getAppWidgetInfo(id)?.minHeight?.coerceAtLeast(88) ?: 120
-            val sizeClass = widgetSizeSnapshot[id] ?: 0
-            val estimatedHeight = providerHeight + when (sizeClass) { 0 -> 0; 1 -> 20; 2 -> 44; else -> 72 }
+            val providerHeight = widgets.manager.getAppWidgetInfo(id)?.minHeight?.dp?.coerceAtLeast(88.dp) ?: 120.dp
+            val sizeClass = widgetSizeSnapshot[id] ?: 1
+            val estimatedHeight = when (sizeClass) {
+                0 -> providerHeight.coerceIn(88.dp, 116.dp)
+                1 -> providerHeight.coerceIn(120.dp, 150.dp)
+                2 -> providerHeight.coerceIn(156.dp, 190.dp)
+                else -> providerHeight.coerceIn(196.dp, 230.dp)
+            }.value.toInt()
             if (result.isEmpty() || (result.last().isNotEmpty() && usedHeight + estimatedHeight + 10 > usableHeight)) {
                 result.add(mutableListOf())
                 usedHeight = 0
@@ -105,7 +110,7 @@ s = s.replace("PageDots(pager.currentPage, homePages + 1)", "PageDots(pager.curr
 
 # App grid uses the fitted row count, not the configured maximum, so each
 # page is a real screen-sized grid and overflow automatically becomes a page.
-old_grid_sig = "private fun AppGridPage(repo: AppRepo, items: List<AppInfo>, onMenu: (AppInfo) -> Unit, modifier: Modifier = Modifier, editMode: Boolean = false) {"
+old_grid_sig = "private fun AppGridPage(repo: AppRepo, items: List<AppInfo>, onMenu: (AppInfo) -> Unit, modifier: Modifier = Modifier, editMode: Boolean = false, rows: Int = LP.rows) {"
 new_grid_sig = "private fun AppGridPage(repo: AppRepo, items: List<AppInfo>, onMenu: (AppInfo) -> Unit, modifier: Modifier = Modifier, editMode: Boolean = false, rows: Int = LP.rows) {"
 if old_grid_sig not in s:
     raise SystemExit("AppGridPage signature anchor not found")
@@ -113,7 +118,7 @@ s = s.replace(old_grid_sig, new_grid_sig, 1)
 grid_start = s.index(new_grid_sig)
 grid_end = s.index("@OptIn(ExperimentalFoundationApi::class)\n@Composable\nprivate fun Dock", grid_start)
 grid_block = s[grid_start:grid_end]
-grid_block = grid_block.replace("for (r in 0 until LP.rows)", "for (r in 0 until rows)", 1)
+grid_block = grid_block.replace("val visibleRows = ceil(items.size / LP.cols.toFloat()).toInt().coerceIn(1, LP.rows)", "val visibleRows = ceil(items.size / LP.cols.toFloat()).toInt().coerceIn(1, rows)", 1)
 s = s[:grid_start] + grid_block + s[grid_end:]
 
 # Each widget page receives only the widgets packed into that page. Keep the

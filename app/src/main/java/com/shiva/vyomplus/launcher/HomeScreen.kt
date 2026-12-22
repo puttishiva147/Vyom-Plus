@@ -373,7 +373,7 @@ fun LeftAppLibrary(
         query = ""
     }
     Column(
-        Modifier.fillMaxSize().background(Vx.Graphite)
+        Modifier.fillMaxSize().background((if (LP.cLibrary != 0) Color(LP.cLibrary) else Vx.Graphite).copy(alpha = LP.libraryAlpha / 100f))
             .statusBarsPadding().navigationBarsPadding().imePadding()
             .padding(horizontal = 18.dp, vertical = 12.dp),
     ) {
@@ -509,7 +509,7 @@ fun LeftAppLibrary(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center,
                         ) {
-                            AppIcon(repo, app.pkg, 62.dp)
+                            AppIcon(repo, app.pkg, (62 * LP.libraryIconScale / 100).dp)
                             Spacer(Modifier.height(9.dp))
                             Text(
                                 text = repo.label(app),

@@ -2,6 +2,7 @@
 
 package com.shiva.vyomplus.launcher
 
+import android.accessibilityservice.AccessibilityService
 import android.appwidget.AppWidgetProviderInfo
 import android.content.Intent
 import android.net.Uri
@@ -32,12 +33,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -47,6 +50,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -70,6 +74,7 @@ private sealed interface Overlay {
     object AppLock : Overlay
     object FolderLock : Overlay
     object Hidden : Overlay
+    object Search : Overlay
     data class AppMenu(val pkg: String, val itemId: Long? = null) : Overlay
     data class WidgetMenu(val itemId: Long) : Overlay
     data class Folder(val folderId: String) : Overlay
@@ -87,6 +92,8 @@ private class Geometry {
     var dock = Rect.Zero
     var remove = Rect.Zero
     var info = Rect.Zero
+    var clock = Rect.Zero
+    var area = Rect.Zero
     val dockApps = mutableMapOf<String, Rect>()
     val cellW get() = grid.width / LP.cols
     val cellH get() = grid.height / LP.rows
@@ -101,7 +108,7 @@ fun HomeRoot(vm: HomeViewModel, widgets: WidgetController, onAddWidget: (AppWidg
     val apps by repo.apps.collectAsState()
     val byPkg = remember(apps) { apps.associateBy { it.pkg } }
     val layout = WorkspaceStore.layout
-    val accent = ACCENTS[LP.accent]
+    val accent = LP.accentColor
     val buzz = rememberBuzz()
     val density = LocalDensity.current
     val geo = remember { Geometry() }
@@ -115,6 +122,9 @@ fun HomeRoot(vm: HomeViewModel, widgets: WidgetController, onAddWidget: (AppWidg
     var folders by remember { mutableStateOf(FolderStore.all(ctx)) }
     var pendingWallpaper by remember { mutableStateOf<String?>(null) }
     var wallpaperVersion by remember { mutableIntStateOf(0) }
+    var clockEdit by remember { mutableStateOf(false) }
+    val torch = remember { Torch(ctx) }
+    DisposableEffect(Unit) { torch.start(); onDispose { torch.stop() } }
 
     val wallpaperPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) pendingWallpaper = uri.toString()
@@ -134,19 +144,43 @@ fun HomeRoot(vm: HomeViewModel, widgets: WidgetController, onAddWidget: (AppWidg
     fun openFolder(id: String) {
         if (FolderLockStore.isLocked(ctx, id)) pinFolder = id else overlay = Overlay.Folder(id)
     }
-    fun runGesture(action: Int) {
-        when (action) {
+    fun runGesture(key: String) {
+        val slot = GESTURE_SLOTS.firstOrNull { it.key == key } ?: return
+        when (slot.current()) {
             1 -> openShade(ctx)
             2 -> overlay = Overlay.Panel
             3 -> overlay = Overlay.Library
             4 -> overlay = Overlay.Settings
-            5 -> a11y(ctx, android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN, "Lock")
+            5 -> a11y(ctx, AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN, "Lock")
+            6 -> overlay = Overlay.Search
+            7 -> a11y(ctx, AccessibilityService.GLOBAL_ACTION_RECENTS, "Recents")
+            8 -> a11y(ctx, AccessibilityService.GLOBAL_ACTION_TAKE_SCREENSHOT, "Screenshot")
+            9 -> overlay = Overlay.EditSheet
+            10 -> overlay = Overlay.Pages
+            11 -> if (torch.available) torch.toggle() else toast(ctx, "No flashlight")
+            ACTION_APP -> byPkg[LP.gestureApp(key)]?.let { launch(it) } ?: toast(ctx, "Choose an app for this gesture in Settings")
         }
+    }
+
+    /** Settings must stay reachable however the gestures are assigned. */
+    fun settingsReachable() = LP.dockLibraryButton || GESTURE_SLOTS.any { it.current() in listOf(3, 4, 9) }
+
+    /** Lets the clock be dragged anywhere, starting from where it is now. */
+    fun startClockEdit() {
+        if (LP.lockLayout) { toast(ctx, "Unlock the layout in Settings first"); return }
+        if (LP.clockPosition != 3) {
+            val room = geo.area.height - geo.clock.height
+            if (room > 0) LP.putInt("clockY", ((geo.clock.top - geo.area.top) / room * 1000).roundToInt())
+            LP.putInt("clockX", LP.clockAlign * 500)
+            LP.putInt("clockPosition", 3)
+        }
+        overlay = Overlay.None
+        clockEdit = true
     }
 
     LaunchedEffect(HomeSignal.tick) {
         if (HomeSignal.tick > 0) {
-            overlay = Overlay.None; resizing = null; reloadFolders()
+            overlay = Overlay.None; resizing = null; clockEdit = false; reloadFolders()
             val home = WorkspaceStore.layout.home
             if (pager.currentPage != home) if (LP.transitionStyle == 2 || !LP.anim) pager.scrollToPage(home) else pager.animateScrollToPage(home)
         }
@@ -181,7 +215,7 @@ fun HomeRoot(vm: HomeViewModel, widgets: WidgetController, onAddWidget: (AppWidg
 
     /** What the finger went down on, if the home screen is in front. */
     fun hit(p: Offset): Drag? {
-        if (overlay != Overlay.None || resizing != null) return null
+        if (overlay != Overlay.None || resizing != null || geo.clock.contains(p)) return null
         if (geo.grid.contains(p)) {
             val (cx, cy) = geo.cell(p)
             val item = WorkspaceStore.layout.itemAt(pager.currentPage, cx, cy) ?: return null
@@ -261,6 +295,7 @@ fun HomeRoot(vm: HomeViewModel, widgets: WidgetController, onAddWidget: (AppWidg
     BackHandler(enabled = true) {
         when {
             resizing != null -> resizing = null
+            clockEdit -> clockEdit = false
             overlay != Overlay.None -> close()
             // A home screen ignores Back once nothing is open.
         }
@@ -271,35 +306,55 @@ fun HomeRoot(vm: HomeViewModel, widgets: WidgetController, onAddWidget: (AppWidg
         val latestDrop by rememberUpdatedState(::drop)
         val latestMenu by rememberUpdatedState(::showMenu)
         val latestGesture by rememberUpdatedState(::runGesture)
+        val latestClockEdit by rememberUpdatedState(::startClockEdit)
+        val latestReachable by rememberUpdatedState(::settingsReachable)
+        val blurred = overlay == Overlay.Panel || overlay == Overlay.Library || overlay == Overlay.EditSheet || overlay is Overlay.Folder
 
         Box(
             Modifier.fillMaxSize().pointerInput(Unit) {
                 // One controller, watching before the children, so a drag survives page turns.
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                    if (overlay != Overlay.None || resizing != null) return@awaitEachGesture
-                    val target = latestHit(down.position)
-                    val inGrid = geo.grid.contains(down.position)
-                    val fromEdge = down.position.x < 56.dp.toPx() && inGrid
-                    var last = down.position
+                    if (overlay != Overlay.None || resizing != null || clockEdit) return@awaitEachGesture
+                    val start = down.position
+                    val target = latestHit(start)
+                    val inGrid = geo.grid.contains(start)
+                    val onClock = geo.clock.contains(start)
+                    val onDock = geo.dock.contains(start)
+                    val onWidget = target?.item?.type == ItemType.WIDGET // widgets scroll their own lists
+                    val edgeZone = 56.dp.toPx()
+                    val edgeKey = when {
+                        !inGrid || onClock -> null
+                        start.x < edgeZone && LP.gestureEdgeLeft != 0 -> "gestureEdgeLeft"
+                        start.x > size.width - edgeZone && LP.gestureEdgeRight != 0 -> "gestureEdgeRight"
+                        else -> null
+                    }
+                    var last = start
                     var edgeSwipe = false
                     var lifted = false
+                    var multi = false
 
-                    // null = held still long enough, false = moved or lifted
+                    // null = held still long enough, false = moved, lifted or a second finger
                     val released = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
                         while (true) {
-                            val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            if (event.changes.count { it.pressed } > 1) { multi = true; break }
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
                             last = change.position
                             lifted = !change.pressed
-                            if (lifted || (last - down.position).getDistance() > viewConfiguration.touchSlop) break
+                            if (lifted || (last - start).getDistance() > viewConfiguration.touchSlop) break
                         }
                         false
                     }
 
                     if (released == null) {
-                        if (target == null) {
-                            if (inGrid) {
-                                buzz(); overlay = Overlay.EditSheet
+                        if (onClock || target == null) {
+                            val menu = !onClock && inGrid && (LP.gestureLongPress != 0 || !latestReachable())
+                            if (onClock || menu) {
+                                buzz()
+                                if (onClock) latestClockEdit()
+                                else if (!latestReachable()) overlay = Overlay.EditSheet
+                                else latestGesture("gestureLongPress")
                                 do { val e = awaitPointerEvent(PointerEventPass.Initial); e.changes.forEach { it.consume() } } while (e.changes.any { it.pressed })
                             }
                             return@awaitEachGesture
@@ -314,7 +369,7 @@ fun HomeRoot(vm: HomeViewModel, widgets: WidgetController, onAddWidget: (AppWidg
                                 val change = event.changes.firstOrNull { it.id == down.id }
                                 if (change != null) {
                                     pointer = change.position
-                                    if (!moved && (pointer - down.position).getDistance() > viewConfiguration.touchSlop) {
+                                    if (!moved && (pointer - start).getDistance() > viewConfiguration.touchSlop) {
                                         moved = true
                                         drag = drag?.copy(moved = true)
                                     }
@@ -330,37 +385,90 @@ fun HomeRoot(vm: HomeViewModel, widgets: WidgetController, onAddWidget: (AppWidg
                         return@awaitEachGesture
                     }
 
-                    // A swipe, not a hold.
+                    val threshold = swipeDistanceDp(LP.sensitivity).dp.toPx()
+
+                    // One finger: watch for a swipe, switching to two-finger mode if another finger lands.
                     var pressed = !lifted
-                    while (pressed) {
+                    while (pressed && !multi) {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
+                        if (event.changes.count { it.pressed } > 1) { multi = true; break }
                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
                         last = change.position
                         pressed = change.pressed
-                        val d = last - down.position
-                        if (fromEdge && d.x > viewConfiguration.touchSlop && d.x > abs(d.y)) edgeSwipe = true
-                        if (edgeSwipe) change.consume()
+                        val d = last - start
+                        val slop = viewConfiguration.touchSlop
+                        val inward = if (edgeKey == "gestureEdgeRight") -d.x else d.x
+                        if (edgeKey != null && inward > slop && inward > abs(d.y)) edgeSwipe = true
+                        val vertical = !onWidget && !onDock && abs(d.y) > slop && abs(d.y) > abs(d.x)
+                        val alongDock = onDock && abs(d.x) > slop && abs(d.x) > abs(d.y)
+                        // Consuming keeps a swipe from also tapping what it started on.
+                        if (edgeSwipe || vertical || alongDock) change.consume()
                     }
-                    val d = last - down.position
-                    val onWidget = target?.item?.type == ItemType.WIDGET // widgets scroll their own lists
-                    if (edgeSwipe && d.x > 76.dp.toPx()) overlay = Overlay.Library
-                    else if (inGrid && !onWidget && abs(d.y) > 72.dp.toPx() && abs(d.y) > abs(d.x) * 2)
-                        latestGesture(if (d.y > 0) LP.gestureDown else LP.gestureUp)
+
+                    if (multi) {
+                        var begin: Offset? = null
+                        var spread = 0f
+                        var centre = Offset.Zero
+                        var apart = 0f
+                        do {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            val down2 = event.changes.filter { it.pressed }
+                            if (down2.size >= 2) {
+                                centre = (down2[0].position + down2[1].position) / 2f
+                                apart = (down2[0].position - down2[1].position).getDistance()
+                                if (begin == null) { begin = centre; spread = apart }
+                            }
+                            event.changes.forEach { it.consume() }
+                        } while (event.changes.any { it.pressed })
+                        val from = begin ?: return@awaitEachGesture
+                        if (spread > 0f && apart < spread * .7f) latestGesture("gesturePinch")
+                        else when (classifySwipe(centre.x - from.x, centre.y - from.y, threshold * .7f)) {
+                            Swipe.UP -> latestGesture("gestureTwoUp")
+                            Swipe.DOWN -> latestGesture("gestureTwoDown")
+                            Swipe.LEFT -> latestGesture("gestureTwoLeft")
+                            Swipe.RIGHT -> latestGesture("gestureTwoRight")
+                            null -> {}
+                        }
+                        return@awaitEachGesture
+                    }
+
+                    val d = last - start
+                    val swipe = classifySwipe(d.x, d.y, threshold)
+                    if (edgeSwipe) {
+                        if (abs(d.x) >= threshold) latestGesture(edgeKey!!)
+                    } else if (onDock) {
+                        if (swipe == Swipe.LEFT) latestGesture("gestureDockLeft")
+                        else if (swipe == Swipe.RIGHT) latestGesture("gestureDockRight")
+                    } else if (!onWidget && start.y < geo.dock.top) {
+                        if (swipe == Swipe.UP) latestGesture("gestureUp")
+                        else if (swipe == Swipe.DOWN) latestGesture("gestureDown")
+                    }
                 }
             }
         ) {
+            Box(Modifier.fillMaxSize().then(if (blurred && LP.blur > 0) Modifier.blur(LP.blur.dp) else Modifier)) {
             Wallpaper(wallpaperVersion)
 
+            val onTv = { open(ctx, Intent(ctx, ConnectActivity::class.java)) }
+            val clockShown = LP.clockStyle != 3
+            SideEffect { if (!clockShown) geo.clock = Rect.Zero }
             Column(Modifier.fillMaxSize().statusBarsPadding()) {
                 val clock: @Composable () -> Unit = {
-                    if (LP.clockStyle != 3) ClockHeader { open(ctx, Intent(ctx, ConnectActivity::class.java)) }
+                    if (clockShown) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        Box(Modifier.fillMaxWidth(LP.clockWidth / 100f).onGloballyPositioned { geo.clock = it.boundsInRoot() }) {
+                            ClockHeader(onTv = onTv)
+                        }
+                    }
                 }
-                if (LP.clockPosition != 2) clock()
+                if (LP.clockPosition < 2) clock()
+                if (LP.searchBar == 1) SearchPill { overlay = Overlay.Search }
 
                 Box(
                     Modifier.weight(1f).fillMaxWidth().padding(horizontal = 8.dp)
                         .onGloballyPositioned { geo.grid = it.boundsInRoot() }
-                        .pointerInput(Unit) { detectTapGestures(onDoubleTap = { latestGesture(LP.gestureDoubleTap) }) }
+                        .pointerInput(Unit) {
+                            detectTapGestures(onTap = { latestGesture("gestureTap") }, onDoubleTap = { latestGesture("gestureDoubleTap") })
+                        }
                 ) {
                     HorizontalPager(
                         state = pager,
@@ -410,10 +518,29 @@ fun HomeRoot(vm: HomeViewModel, widgets: WidgetController, onAddWidget: (AppWidg
 
                 if (LP.clockPosition == 2) clock()
                 PageIndicator(pager.currentPage, pager.pageCount, layout.home)
+                if (LP.searchBar == 2) SearchPill { overlay = Overlay.Search }
                 Dock(
                     repo, byPkg, geo, dragged = drag?.takeIf { it.moved }?.dockPkg,
                     onLaunch = ::launch, onLibrary = { overlay = Overlay.Library }, onHidden = { overlay = Overlay.Hidden },
                 )
+            }
+
+            BoxWithConstraints(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().onGloballyPositioned { geo.area = it.boundsInRoot() }) {
+                if (clockShown && LP.clockPosition == 3) FreeClock(geo, maxWidth, maxHeight, clockEdit, onTv)
+            }
+            } // end of the blurrable home layer
+
+            if (clockEdit) Column(
+                Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(12.dp).clip(RoundedCornerShape(Vx.corner.dp))
+                    .background(Vx.Panel).padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Mono("Drag the clock. Bottom-right dot: size. Side dot: width.", Vx.Ivory, 11)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    VxButton("Centre", Modifier.weight(1f)) { LP.putInt("clockX", 500); LP.putInt("clockAlign", 1) }
+                    VxButton("Back to top", Modifier.weight(1f)) { LP.putInt("clockPosition", 0); LP.putInt("clockWidth", 100); clockEdit = false }
+                    VxButton("Done", Modifier.weight(1f), accent = true) { clockEdit = false }
+                }
             }
 
             if (resizing != null) Box(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 8.dp)) {
@@ -452,6 +579,8 @@ fun HomeRoot(vm: HomeViewModel, widgets: WidgetController, onAddWidget: (AppWidg
             }
 
             when (val o = overlay) {
+                Overlay.Search -> SearchScreen(repo, apps, onClose = ::close, onLaunch = ::launch,
+                    onMenu = { overlay = Overlay.AppMenu(it.pkg) })
                 Overlay.Settings -> SettingsScreen(
                     repo, apps, onClose = ::close,
                     onPages = { overlay = Overlay.Pages },
@@ -461,6 +590,7 @@ fun HomeRoot(vm: HomeViewModel, widgets: WidgetController, onAddWidget: (AppWidg
                     onAppLock = { overlay = Overlay.AppLock },
                     onFolderLock = { overlay = Overlay.FolderLock },
                     onWallpaper = { wallpaperPicker.launch(arrayOf("image/*")) },
+                    onEditClock = { close(); startClockEdit() },
                 )
                 Overlay.EditSheet -> EditSheet(
                     onClose = ::close,
@@ -533,6 +663,65 @@ private fun Modifier.pageTransition(offset: () -> Float) = graphicsLayer {
     }
 }
 
+/** The clock placed anywhere on the screen; position is stored as a share of the free space, so it survives any screen size. */
+@Composable
+private fun FreeClock(geo: Geometry, areaW: Dp, areaH: Dp, editing: Boolean, onTv: () -> Unit) {
+    val density = LocalDensity.current
+    val accent = LocalAccent.current
+    val fullW = with(density) { areaW.toPx() }
+    val fullH = with(density) { areaH.toPx() }
+    var box by remember { mutableStateOf(IntSize.Zero) }
+    val roomX = (fullW - box.width).coerceAtLeast(0f)
+    val roomY = (fullH - box.height).coerceAtLeast(0f)
+    val latestRoom by rememberUpdatedState(Offset(roomX, roomY))
+
+    Box(
+        Modifier.offset { IntOffset((roomX * LP.clockX / 1000f).roundToInt(), (roomY * LP.clockY / 1000f).roundToInt()) }
+            .then(if (LP.clockWidth < 100) Modifier.widthIn(min = areaW * (LP.clockWidth / 100f)) else Modifier)
+            .onGloballyPositioned { box = it.size; geo.clock = it.boundsInRoot() }
+    ) {
+        ClockHeader(fill = false, onTv = onTv)
+        if (editing) {
+            Box(
+                Modifier.matchParentSize().border(2.dp, accent, RoundedCornerShape(Vx.corner.dp)).pointerInput(Unit) {
+                    var at = Offset.Zero
+                    detectDragGestures(onDragStart = {
+                        at = Offset(latestRoom.x * LP.clockX / 1000f, latestRoom.y * LP.clockY / 1000f)
+                    }) { change, amount ->
+                        change.consume()
+                        at = Offset((at.x + amount.x).coerceIn(0f, latestRoom.x), (at.y + amount.y).coerceIn(0f, latestRoom.y))
+                        if (latestRoom.x > 0) LP.putInt("clockX", (at.x / latestRoom.x * 1000).roundToInt())
+                        if (latestRoom.y > 0) LP.putInt("clockY", (at.y / latestRoom.y * 1000).roundToInt())
+                    }
+                }
+            )
+            Handle(Modifier.align(Alignment.BottomEnd)) {
+                var scale = 0f
+                detectDragGestures(onDragStart = { scale = LP.clockScale.toFloat() }) { change, amount ->
+                    change.consume()
+                    scale = (scale + (amount.x + amount.y) / 5f).coerceIn(60f, 160f)
+                    LP.putInt("clockScale", scale.roundToInt())
+                }
+            }
+            Handle(Modifier.align(Alignment.CenterEnd)) {
+                var width = 0f
+                detectDragGestures(onDragStart = { width = box.width.toFloat() }) { change, amount ->
+                    change.consume()
+                    width = (width + amount.x).coerceIn(fullW * .4f, fullW)
+                    LP.putInt("clockWidth", (width / fullW * 100).roundToInt())
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Handle(modifier: Modifier, drag: suspend PointerInputScope.() -> Unit) {
+    Box(modifier.size(40.dp).pointerInput(Unit, block = drag), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(18.dp).clip(CircleShape).background(LocalAccent.current).border(2.dp, Vx.Graphite, CircleShape))
+    }
+}
+
 /** The largest icon that leaves room for its label, so nothing is ever clipped. */
 private fun iconSize(cellW: Dp, cellH: Dp): Dp {
     val label = if (LP.labels) (16 * LP.labelScale / 100).dp else 0.dp
@@ -576,15 +765,19 @@ private fun FolderTile(repo: AppRepo, folder: VyomFolder, size: Dp, label: Boole
     val members = folder.packages.filter { it !in LP.hidden }
     Column(Modifier.clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
         Box {
+            val shape = when (LP.folderShape) { 1 -> CircleShape; 2 -> RoundedCornerShape(8); else -> RoundedCornerShape(30) }
+            val columns = LP.folderGrid
+            val mini = size * (if (columns == 3) .22f else if (LP.folderShape == 1) .34f else .38f)
             Box(
-                Modifier.size(size).clip(RoundedCornerShape(30)).background(Vx.Ghost.copy(alpha = .92f)).border(1.dp, Vx.Edge, RoundedCornerShape(30)),
+                Modifier.size(size).clip(shape).background(Vx.Ghost.copy(alpha = LP.folderAlpha / 100f))
+                    .border(1.dp, Vx.Edge.copy(alpha = LP.folderAlpha / 100f), shape),
                 contentAlignment = Alignment.Center,
             ) {
                 // A locked folder does not reveal what is inside.
                 if (locked || members.isEmpty()) Text(if (locked) "🔒" else folder.icon, color = LocalAccent.current, fontSize = (size.value * .42f).sp)
                 else Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    members.take(4).chunked(2).forEach { row ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) { row.forEach { AppIcon(repo, it, size * .38f) } }
+                    members.take(columns * columns).chunked(columns).forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) { row.forEach { AppIcon(repo, it, mini) } }
                     }
                 }
             }

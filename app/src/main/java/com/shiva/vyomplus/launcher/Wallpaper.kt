@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -46,7 +47,9 @@ fun Wallpaper(version: Int) {
         } catch (_: Throwable) { null } // reading the system wallpaper is refused on newer Android versions
     }
     val dot = Vx.Ghost
-    Box(Modifier.fillMaxSize().background(Vx.Graphite)) {
+    val base = if (LP.cBg2 != 0) Modifier.background(Brush.verticalGradient(listOf(Vx.Graphite, Color(LP.cBg2))))
+    else Modifier.background(Vx.Graphite)
+    Box(Modifier.fillMaxSize().then(base)) {
         if (bitmap != null) {
             Image(bitmap, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = LP.wallpaperDim / 100f)))

@@ -7,6 +7,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -25,15 +28,24 @@ object Vx {
     /** 0 graphite, 1 black, 2 light. Every colour below follows it, so all screens switch together. */
     var mode by mutableIntStateOf(0)
     var fontStyle by mutableIntStateOf(0) // 0 mono, 1 sans, 2 serif
-    private fun pick(graphite: Long, black: Long, light: Long) = Color(when (mode) { 1 -> black; 2 -> light; else -> graphite })
+    /** Custom colours; Unspecified keeps the theme's own. */
+    var customBg by mutableStateOf(Color.Unspecified)
+    var customPanel by mutableStateOf(Color.Unspecified)
+    var customText by mutableStateOf(Color.Unspecified)
+    var accent by mutableStateOf(Color(0xFFD27661))
+    var corner by mutableIntStateOf(18)
 
-    val Graphite get() = pick(0xFF0B0B0C, 0xFF000000, 0xFFF4F3F0)
-    val Panel get() = pick(0xFF111113, 0xFF0A0A0B, 0xFFFFFFFF)
-    val Edge get() = pick(0xFF2A2A2F, 0xFF222226, 0xFFD9D7D2)
-    val Ivory get() = pick(0xFFEDEDEA, 0xFFEDEDEA, 0xFF17171A)
-    val Dim get() = pick(0xFF808086, 0xFF808086, 0xFF65656B)
-    val Ghost get() = pick(0xFF1E1E22, 0xFF151518, 0xFFE7E5E0)
-    val Ember = Color(0xFFD27661)
+    private fun pick(graphite: Long, black: Long, light: Long) = Color(when (mode) { 1 -> black; 2 -> light; else -> graphite })
+    private fun or(custom: Color, fallback: Color) = if (custom != Color.Unspecified) custom else fallback
+
+    val Graphite get() = or(customBg, pick(0xFF0B0B0C, 0xFF000000, 0xFFF4F3F0))
+    val Panel get() = or(customPanel, pick(0xFF111113, 0xFF0A0A0B, 0xFFFFFFFF))
+    val Ivory get() = or(customText, pick(0xFFEDEDEA, 0xFFEDEDEA, 0xFF17171A))
+    // Borders, secondary text and chips are mixed from the surface and text so custom palettes stay legible.
+    val Edge get() = lerp(Panel, Ivory, .13f)
+    val Dim get() = lerp(Panel, Ivory, .55f)
+    val Ghost get() = lerp(Panel, Ivory, .07f)
+    val Ember get() = accent
     val font: FontFamily get() = when (fontStyle) { 1 -> FontFamily.SansSerif; 2 -> FontFamily.Serif; else -> FontFamily.Monospace }
 }
 
@@ -64,7 +76,7 @@ fun Mono(text: String, color: Color = Vx.Ivory, size: Int = 13, spacing: Float =
 @Composable
 fun VxButton(label: String, modifier: Modifier = Modifier, accent: Boolean = false, active: Boolean = false, onClick: () -> Unit) {
     val haptic = LocalHapticFeedback.current
-    val shape = RoundedCornerShape(10.dp)
+    val shape = RoundedCornerShape((Vx.corner * .75f).dp)
     Box(
         modifier
             .clip(shape)
@@ -77,19 +89,21 @@ fun VxButton(label: String, modifier: Modifier = Modifier, accent: Boolean = fal
             .padding(horizontal = 12.dp, vertical = 14.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Mono(label, if (accent) Vx.Graphite else Vx.Ivory, 12, 1.5f)
+        Mono(label, if (accent) onColor(Vx.Ember) else Vx.Ivory, 12, 1.5f)
     }
 }
 
 @Composable
 fun VxCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(Vx.corner.dp)
     Column(
         modifier.fillMaxWidth().clip(shape).background(Vx.Panel).border(1.dp, Vx.Edge, shape).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
         content = content,
     )
 }
+
+fun onColor(fill: Color) = if (fill.luminance() > .4f) Color(0xFF111113) else Color.White
 
 /** The Vyom+ mark: dot-matrix V in Ivory with an Ember plus on the same grid (matches the app icon). */
 @Composable

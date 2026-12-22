@@ -8,6 +8,11 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,19 +36,24 @@ import kotlin.math.roundToInt
 /** Everything a settings page can ask the home screen to open. */
 private class Actions(
     val pages: () -> Unit, val widgets: () -> Unit, val folders: () -> Unit, val hidden: () -> Unit,
-    val appLock: () -> Unit, val folderLock: () -> Unit, val wallpaper: () -> Unit,
+    val appLock: () -> Unit, val folderLock: () -> Unit, val wallpaper: () -> Unit, val editClock: () -> Unit,
 )
 
 private enum class Page(val title: String, val summary: String, val keywords: String) {
-    HOME("Home screen", "Grid, pages, spacing, transitions", "grid rows columns pages spacing lock layout indicator new apps transition folders widgets"),
-    ICONS("Icons", "Icon packs, shape, style, size, labels", "icon pack shape size label dot monochrome themed font"),
+    THEME("Themes and colours", "Presets, any colour, fonts, wallpaper, saved looks", "theme preset dark light black accent colour color gradient custom palette font wallpaper dim background save"),
+    HOME("Home screen", "Grid, pages, spacing", "grid rows columns pages spacing lock layout indicator new apps folders"),
+    CLOCK("Clock studio", "Style, font, effects, drag anywhere", "clock time date battery analog words futuristic ring stacked colour color alignment position move resize free 24 hour"),
+    LOCK("Lock screen studio", "Design your lock screen picture", "lock screen wallpaper blur text preview"),
+    GESTURES("Navigation and gestures", "Swipes, taps, two fingers, edges", "gesture swipe up down left right double tap long press pinch edge dock sensitivity"),
+    PANEL("Quick settings", "Control centre tiles and look", "control centre center panel tiles quick settings media brightness volume transparency"),
+    ICONS("Icons and folders", "Packs, shapes, sizes, folder look", "icon pack shape size label dot monochrome themed tint folder"),
     DOCK("Dock", "Style, size, transparency, apps", "dock style height radius transparency opacity slots library button labels"),
-    THEME("Theme and wallpaper", "Colours, font, wallpaper", "theme dark light black accent colour color font wallpaper dim background"),
-    CLOCK("Clock", "Style, colour, size, position", "clock time date battery analog stacked colour color alignment 24 hour"),
-    GESTURES("Gestures and motion", "Swipes, double-tap, haptics", "gesture swipe up down double tap lock haptics vibration animation"),
+    WIDGETS("Widgets", "Add and resize widgets", "widget add resize"),
+    EFFECTS("Animations and effects", "Transitions, blur, corners, haptics", "animation transition effect blur corner radius haptics vibration"),
+    LIBRARY("Search and App Library", "Search bar, library look", "search bar library columns sort transparency colour"),
     PRIVACY("Privacy and security", "App lock, folder lock, hidden apps", "privacy security pin lock hidden apps folder"),
     PROFILES("Profiles", "Three independent home screens", "profile branch work personal rename switch"),
-    ACCESS("Permissions", "Default home, badges, navigation", "default home permission notification badges accessibility brightness"),
+    ACCESS("Permissions", "Default home, badges, navigation", "default home permission notification badges accessibility brightness do not disturb"),
     BACKUP("Backup and restore", "Save or restore your setup", "backup restore export import file"),
 }
 
@@ -51,19 +61,19 @@ private enum class Page(val title: String, val summary: String, val keywords: St
 fun SettingsScreen(
     repo: AppRepo, apps: List<AppInfo>, onClose: () -> Unit,
     onPages: () -> Unit, onWidgets: () -> Unit, onFolders: () -> Unit, onHidden: () -> Unit,
-    onAppLock: () -> Unit, onFolderLock: () -> Unit, onWallpaper: () -> Unit,
+    onAppLock: () -> Unit, onFolderLock: () -> Unit, onWallpaper: () -> Unit, onEditClock: () -> Unit,
 ) {
     val ctx = LocalContext.current
     var page by remember { mutableStateOf<Page?>(null) }
     var query by remember { mutableStateOf("") }
-    val actions = Actions(onPages, onWidgets, onFolders, onHidden, onAppLock, onFolderLock, onWallpaper)
+    val actions = Actions(onPages, onWidgets, onFolders, onHidden, onAppLock, onFolderLock, onWallpaper, onEditClock)
     BackHandler(enabled = page != null) { page = null }
 
     Column(Modifier.fillMaxSize().background(Vx.Graphite).clickable(enabled = false) {}.statusBarsPadding().navigationBarsPadding().imePadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             if (page != null) { VxButton("‹") { page = null }; Spacer(Modifier.width(12.dp)) }
             else { DotLogo(28); Spacer(Modifier.width(12.dp)) }
-            Mono(page?.title ?: "Settings", Vx.Ivory, 18, 1f, Modifier.weight(1f))
+            Mono(page?.title ?: "Customization Studio", Vx.Ivory, 18, 1f, Modifier.weight(1f))
             VxButton("Done") { onClose() }
         }
         key(page) {
@@ -84,8 +94,16 @@ fun SettingsScreen(
                     Page.ICONS -> IconsPage(repo, apps)
                     Page.DOCK -> DockPage(repo)
                     Page.THEME -> ThemePage(actions)
-                    Page.CLOCK -> ClockPage()
-                    Page.GESTURES -> GesturePage()
+                    Page.CLOCK -> ClockPage(actions)
+                    Page.GESTURES -> GesturePage(repo, apps)
+                    Page.LOCK -> LockStudio()
+                    Page.PANEL -> PanelPage()
+                    Page.WIDGETS -> Card("Widgets") {
+                        VxButton("Add a widget", Modifier.fillMaxWidth(), accent = true) { actions.widgets() }
+                        Note("On the home screen, long-press a widget to move, resize or remove it.")
+                    }
+                    Page.EFFECTS -> EffectsPage()
+                    Page.LIBRARY -> LibraryPage()
                     Page.PRIVACY -> Card("Protection") {
                         Link("App lock", "${LP.lockedApps.size} apps need your PIN", actions.appLock)
                         Link("Folder lock", "Require your PIN to open folders", actions.folderLock)
@@ -151,6 +169,16 @@ private fun Toggle(label: String, key: String, value: Boolean) {
     }
 }
 
+/** Asks for a second tap, so a section is never reset by accident. */
+@Composable
+private fun Reset(label: String, vararg keys: String) {
+    var armed by remember { mutableStateOf(false) }
+    VxButton(if (armed) "Tap again to reset" else label, Modifier.fillMaxWidth(), active = armed) {
+        if (armed) LP.reset(*keys)
+        armed = !armed
+    }
+}
+
 @Composable
 private fun IconPreview(repo: AppRepo, apps: List<AppInfo>) {
     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
@@ -172,15 +200,11 @@ private fun HomePage(actions: Actions) {
         Toggle("Add new apps to home", "autoAddApps", LP.autoAddApps)
         Toggle("Lock layout", "lockLayout", LP.lockLayout)
         Choice("Page indicator", listOf("Dots", "Numbers", "Hidden"), LP.pageIndicator) { LP.putInt("pageIndicator", it) }
-        Choice("Page transition", listOf("Slide", "Fade", "Instant home", "Cube", "Depth"), LP.transitionStyle) { LP.putInt("transitionStyle", it) }
     }
     Link("Pages", "Add, reorder, delete, choose the home page", actions.pages)
     Link("Widgets", "Add a widget to the home screen", actions.widgets)
     Link("Folders", "Create and organise folders", actions.folders)
-    Card("App Library") {
-        Range("Columns", "drawerCols", LP.drawerCols, 2..5)
-        Choice("Sort apps", listOf("A to Z", "Z to A", "Package"), LP.drawerSort) { LP.putInt("drawerSort", it) }
-    }
+    Reset("Reset home layout options", "gridSpacing", "autoAddApps", "lockLayout", "pageIndicator")
 }
 
 @Composable
@@ -203,6 +227,16 @@ private fun IconsPage(repo: AppRepo, apps: List<AppInfo>) {
         Toggle("Show app names", "labels", LP.labels)
         Range("Label size", "labelScale", LP.labelScale, 80..140, "%")
     }
+    Card("Icon colour") {
+        ColorRow("Dot and monochrome icons", LP.cIcon, LocalAccent.current) { LP.putInt("cIcon", it) }
+        Note("Original artwork keeps its own colours.")
+    }
+    Card("Folders") {
+        Choice("Shape", listOf("Rounded", "Circle", "Square"), LP.folderShape) { LP.putInt("folderShape", it) }
+        Choice("Preview", listOf("2 × 2", "3 × 3"), LP.folderGrid - 2) { LP.putInt("folderGrid", it + 2) }
+        Range("Background", "folderAlpha", LP.folderAlpha, 0..100, "% solid")
+    }
+    Reset("Reset icons and folders", "iconThemeMode", "dotDensity", "shape", "iconScale", "iconPack", "labels", "labelScale", "cIcon", "folderShape", "folderGrid", "folderAlpha")
 }
 
 @Composable
@@ -236,17 +270,80 @@ private fun DockPage(repo: AppRepo) {
         Toggle("App Library button", "dockLibraryButton", LP.dockLibraryButton)
         Note("Drag apps between the home screen and the dock. With the button off, open the library with a swipe.")
     }
+    Reset("Reset dock", "dockStyle", "dockAlpha", "dockRadius", "dockHeight", "dockIconScale", "dockLabels", "dockSlots", "dockLibraryButton")
+}
+
+/** A small picture of the home screen drawn with the live colours. */
+@Composable
+private fun ThemePreview() {
+    val shape = RoundedCornerShape(Vx.corner.dp)
+    val bottom = if (LP.cBg2 != 0) Color(LP.cBg2) else Vx.Graphite
+    Column(
+        Modifier.fillMaxWidth().clip(shape).background(Brush.verticalGradient(listOf(Vx.Graphite, bottom))).border(1.dp, Vx.Edge, shape).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        ClockHeader {}
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            repeat(4) { Box(Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(if (it == 0) LocalAccent.current else Vx.Panel).border(1.dp, Vx.Edge, RoundedCornerShape(12.dp))) }
+        }
+        Column(Modifier.fillMaxWidth().clip(shape).background(Vx.Panel).padding(12.dp)) {
+            Mono("Panel title", Vx.Ivory, 13); Mono("Secondary text", Vx.Dim, 10)
+        }
+    }
 }
 
 @Composable
 private fun ThemePage(actions: Actions) {
-    Card("Theme") {
+    val ctx = LocalContext.current
+    var before by remember { mutableStateOf<Map<String, Any>?>(null) }
+    var saved by remember { mutableStateOf(Looks.saved(ctx)) }
+    var name by remember { mutableStateOf("") }
+    fun preview(apply: () -> Unit) { if (before == null) before = LP.lookSnapshot(); apply() }
+
+    ThemePreview()
+    before?.let { old ->
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            VxButton("Keep this look", Modifier.weight(1f), accent = true) { before = null }
+            VxButton("Undo", Modifier.weight(1f)) { LP.applyLook(old); before = null }
+        }
+    }
+    Card("Presets") {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Looks.PRESETS.forEach { (label, look) -> VxButton(label) { preview { LP.applyPreset(look) } } }
+        }
+    }
+    Card("My looks") {
+        OutlinedTextField(name, { name = it.take(24) }, Modifier.fillMaxWidth(), placeholder = { Text("Name this look") }, singleLine = true)
+        VxButton("Save current look", Modifier.fillMaxWidth()) {
+            if (name.isBlank()) toast(ctx, "Type a name first")
+            else { Looks.save(ctx, name.trim()); name = ""; saved = Looks.saved(ctx) }
+        }
+        saved.forEach { look ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                VxButton(look, Modifier.weight(1f)) { preview { LP.applyLook(Looks.load(ctx, look)) } }
+                VxButton("×") { Looks.delete(ctx, look); saved = Looks.saved(ctx) }
+            }
+        }
+    }
+    Card("Base") {
         Choice("Mode", listOf("Graphite", "Black", "Light"), LP.themeMode) { LP.putInt("themeMode", it) }
-        Mono("Accent · ${ACCENT_NAMES[LP.accent]}", Vx.Ivory, 12)
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            ACCENTS.forEachIndexed { i, c -> Swatch(c, i == LP.accent) { LP.putInt("accent", i) } }
+        Mono("Accent", Vx.Ivory, 12)
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            ACCENTS.forEachIndexed { i, c -> Swatch(c, LP.cAccent == 0 && i == LP.accent) { LP.putInt("cAccent", 0); LP.putInt("accent", i) } }
         }
         Choice("Font", listOf("Mono", "Sans", "Serif"), LP.fontStyle) { LP.putInt("fontStyle", it) }
+    }
+    Card("Your own colours") {
+        ColorRow("Accent", LP.cAccent, ACCENTS[LP.accent]) { LP.putInt("cAccent", it) }
+        ColorRow("Background", LP.cBg, Vx.Graphite) { LP.putInt("cBg", it) }
+        ColorRow("Background gradient", LP.cBg2, Vx.Graphite) { LP.putInt("cBg2", it) }
+        ColorRow("Cards and panels", LP.cPanel, Vx.Panel) { LP.putInt("cPanel", it) }
+        ColorRow("Text", LP.cText, Vx.Ivory) { LP.putInt("cText", it) }
+        ColorRow("Icons", LP.cIcon, LocalAccent.current) { LP.putInt("cIcon", it) }
+        ColorRow("Clock", LP.cClock, Vx.Ivory) { LP.putInt("cClock", it) }
+        ColorRow("App Library", LP.cLibrary, Vx.Graphite) { LP.putInt("cLibrary", it) }
+        ColorRow("Control centre", LP.cQuick, Vx.Panel) { LP.putInt("cQuick", it) }
+        Note("Background colours show when the wallpaper is Dots or Solid.")
     }
     Card("Home wallpaper") {
         Choice("Source", listOf("Dots", "Solid", "System", "My image"), LP.wallpaper) {
@@ -255,24 +352,7 @@ private fun ThemePage(actions: Actions) {
         VxButton("Choose image", Modifier.fillMaxWidth()) { actions.wallpaper() }
         Range("Dim image", "wallpaperDim", LP.wallpaperDim, 0..80, "%")
     }
-    LockWallpaperCard()
-}
-
-@Composable
-private fun LockWallpaperCard() {
-    val ctx = LocalContext.current
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) try {
-            ctx.contentResolver.openInputStream(uri)?.use {
-                android.app.WallpaperManager.getInstance(ctx).setStream(it, null, true, android.app.WallpaperManager.FLAG_LOCK)
-            }
-            toast(ctx, "Lock screen wallpaper set")
-        } catch (e: Exception) { toast(ctx, "This phone did not allow the change") }
-    }
-    Card("Lock screen") {
-        VxButton("Set lock screen wallpaper", Modifier.fillMaxWidth()) { picker.launch("image/*") }
-        Note("Android does not let a launcher redesign the lock screen or its clock. Those are changed in your phone's own settings.")
-    }
+    Reset("Reset all colours", "themeMode", "accent", "fontStyle", "cAccent", "cBg", "cBg2", "cPanel", "cText", "cIcon", "cClock", "cLibrary", "cQuick")
 }
 
 @Composable
@@ -281,38 +361,146 @@ private fun Swatch(color: Color, selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun ClockPage() {
+private fun ClockPage(actions: Actions) {
     Card("Preview") { ClockHeader {} }
     Card("Design") {
         Choice("Style", CLOCK_STYLES, LP.clockStyle) { LP.putInt("clockStyle", it) }
+        Choice("Font", CLOCK_FONTS, LP.clockFont) { LP.putInt("clockFont", it) }
+        Range("Thickness", "clockWeight", LP.clockWeight, 1..9)
+        Range("Letter spacing", "clockSpacing", LP.clockSpacing, -4..16)
+        Choice("Effect", listOf("None", "Shadow", "Glow", "Gradient"), LP.clockEffect) { LP.putInt("clockEffect", it) }
+        Choice("Background", listOf("None", "Card", "Outline"), LP.clockBackdrop) { LP.putInt("clockBackdrop", it) }
+        Note("Font, thickness, spacing and effects apply to the styles made of letters.")
+    }
+    Card("Colour") {
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            (listOf(Vx.Ivory, LocalAccent.current) + CLOCK_COLORS).forEachIndexed { i, c ->
+                Swatch(c, LP.cClock == 0 && i == LP.clockColor) { LP.putInt("cClock", 0); LP.putInt("clockColor", i) }
+            }
+        }
+        ColorRow("Any colour", LP.cClock, Vx.Ivory) { LP.putInt("cClock", it) }
+    }
+    Card("Size and position") {
+        VxButton("Move and resize on home screen", Modifier.fillMaxWidth(), accent = true) { actions.editClock() }
+        Note("Or long-press the clock on the home screen. Drag it anywhere, then use the dots to resize.")
         Range("Size", "clockScale", LP.clockScale, 60..160, "%")
-        Mono("Colour", Vx.Ivory, 12)
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            (listOf(Vx.Ivory, LocalAccent.current) + CLOCK_COLORS).forEachIndexed { i, c -> Swatch(c, i == LP.clockColor) { LP.putInt("clockColor", i) } }
+        Range("Width", "clockWidth", LP.clockWidth, 40..100, "%")
+        Choice("Alignment", listOf("Left", "Centre", "Right"), LP.clockAlign) { LP.putInt("clockAlign", it) }
+        Choice("Position", listOf("Above apps", "Below apps", "Free"), when (LP.clockPosition) { 2 -> 1; 3 -> 2; else -> 0 }) {
+            LP.putInt("clockPosition", intArrayOf(0, 2, 3)[it])
         }
     }
-    Card("Layout") {
-        Choice("Alignment", listOf("Left", "Centre", "Right"), LP.clockAlign) { LP.putInt("clockAlign", it) }
-        Choice("Position", listOf("Above apps", "Below apps"), if (LP.clockPosition == 2) 1 else 0) { LP.putInt("clockPosition", it * 2) }
+    Card("Date and time") {
         Toggle("Date", "clockDate", LP.clockDate)
+        Choice("Date style", listOf("Short", "Long", "Numbers", "Month", "Day"), LP.dateFormat) { LP.putInt("dateFormat", it) }
+        Choice("Date goes", listOf("Below time", "Above time"), LP.datePlace) { LP.putInt("datePlace", it) }
         Toggle("Battery", "clockBattery", LP.clockBattery)
         Toggle("24-hour time", "h24", LP.h24)
+    }
+    Note("To keep a clock design, save it under Themes and colours, My looks.")
+    Reset("Reset clock", "clockStyle", "clockPosition", "clockAlign", "clockScale", "clockColor", "cClock", "clockDate", "clockBattery",
+        "clockX", "clockY", "clockWidth", "clockFont", "clockWeight", "clockSpacing", "clockEffect", "clockBackdrop", "dateFormat", "datePlace")
+}
+
+@Composable
+private fun <T> Picker(title: String, options: List<T>, label: (T) -> String, onDismiss: () -> Unit, onPick: (T) -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss, containerColor = Vx.Panel,
+        title = { Text(title, color = Vx.Ivory) },
+        text = {
+            LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                items(options) { item -> Box(Modifier.fillMaxWidth().clickable { onPick(item) }.padding(vertical = 13.dp)) { Mono(label(item), Vx.Ivory, 13) } }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("CANCEL") } },
+    )
+}
+
+@Composable
+private fun GesturePage(repo: AppRepo, apps: List<AppInfo>) {
+    var choosing by remember { mutableStateOf<GestureSlot?>(null) }
+    var choosingApp by remember { mutableStateOf<GestureSlot?>(null) }
+    Card("Gestures on the home screen") {
+        GESTURE_SLOTS.forEach { slot ->
+            val action = slot.current()
+            val chosen = if (action == ACTION_APP) "Open " + (apps.firstOrNull { it.pkg == LP.gestureApp(slot.key) }?.let { repo.label(it) } ?: "an app")
+            else GESTURE_ACTIONS[action]
+            Row(Modifier.fillMaxWidth().clickable { choosing = slot }.padding(vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+                Mono(slot.label, Vx.Ivory, 12, 0f, Modifier.weight(1f))
+                Mono(chosen, LocalAccent.current, 11)
+            }
+        }
+    }
+    Card("Feel") {
+        Range("Swipe sensitivity", "sensitivity", LP.sensitivity, 1..5)
+        Toggle("Haptics", "haptics", LP.haptics)
+    }
+    Note("Lock screen, Recent apps and Screenshot need Vyom+ Navigation (Permissions). Android keeps the very edge of the screen and the bottom bar for its own back and home gestures, so start edge swipes a little inwards. Long-pressing the clock always moves the clock.")
+    Reset("Reset gestures", *(GESTURE_SLOTS.map { it.key } + "sensitivity").toTypedArray())
+    choosing?.let { slot ->
+        Picker(slot.label, GESTURE_ACTIONS.indices.toList(), { GESTURE_ACTIONS[it] }, { choosing = null }) {
+            LP.putInt(slot.key, it); choosing = null
+            if (it == ACTION_APP) choosingApp = slot
+        }
+    }
+    choosingApp?.let { slot ->
+        Picker("Open which app?", apps.filter { it.pkg !in LP.hidden }, { repo.label(it) }, { choosingApp = null }) {
+            LP.setGestureApp(slot.key, it.pkg); choosingApp = null
+        }
     }
 }
 
 @Composable
-private fun GesturePage() {
-    val actions = listOf("Nothing", "Notifications", "Quick panel", "App Library", "Settings", "Lock screen")
-    Card("On the home screen") {
-        Choice("Swipe up", actions, LP.gestureUp) { LP.putInt("gestureUp", it) }
-        Choice("Swipe down", actions, LP.gestureDown) { LP.putInt("gestureDown", it) }
-        Choice("Double-tap empty space", actions, LP.gestureDoubleTap) { LP.putInt("gestureDoubleTap", it) }
-        Note("Lock screen needs Vyom+ Navigation (Permissions). Long-press empty space always opens the home menu, and swiping in from the left edge opens the App Library.")
+private fun PanelPage() {
+    Card("Tiles") {
+        Range("Columns", "tileColumns", LP.tileColumns, 3..5)
+        Choice("Shape", listOf("Rounded", "Pill", "Square"), LP.tileShape) { LP.putInt("tileShape", it) }
+        Note("Open the control centre and tap Edit tiles to add, remove, move or widen tiles.")
+        Reset("Restore default tiles", "tiles")
     }
-    Card("Feel") {
-        Toggle("Haptics", "haptics", LP.haptics)
+    Card("Sections") {
+        Toggle("Media controls", "panelMedia", LP.panelMedia)
+        Toggle("Brightness and volume", "panelSliders", LP.panelSliders)
+        Toggle("Battery details", "panelInfo", LP.panelInfo)
+    }
+    Card("Background") {
+        ColorRow("Colour", LP.cQuick, Vx.Panel) { LP.putInt("cQuick", it) }
+        Range("Solid", "quickAlpha", LP.quickAlpha, 40..100, "%")
+        Range("Blur behind", "blur", LP.blur, 0..30)
+    }
+    Note("Android lets only the system switch Wi-Fi, Bluetooth, mobile data, airplane mode, location and battery saver, so those tiles show the state and open the system switch. Screen recording is started from the System panel tile.")
+    Reset("Reset quick settings", "tiles", "tileColumns", "tileShape", "panelMedia", "panelSliders", "panelInfo", "cQuick", "quickAlpha")
+}
+
+@Composable
+private fun EffectsPage() {
+    Card("Motion") {
         Toggle("Animations", "anim", LP.anim)
+        Choice("Page transition", listOf("Slide", "Fade", "Instant home", "Cube", "Depth"), LP.transitionStyle) { LP.putInt("transitionStyle", it) }
+        Toggle("Haptics", "haptics", LP.haptics)
     }
+    Card("Surfaces") {
+        Range("Corner radius", "corner", LP.corner, 4..30, " dp")
+        Range("Blur behind panels", "blur", LP.blur, 0..30)
+        Note("Blur needs Android 12 or newer.")
+    }
+    Reset("Reset effects", "anim", "transitionStyle", "haptics", "corner", "blur")
+}
+
+@Composable
+private fun LibraryPage() {
+    Card("Search") {
+        Choice("Search bar on home", listOf("Off", "Top", "Above dock"), LP.searchBar) { LP.putInt("searchBar", it) }
+        Note("You can also give Search to any gesture.")
+    }
+    Card("App Library") {
+        Range("Columns", "drawerCols", LP.drawerCols, 2..5)
+        Choice("Sort apps", listOf("A to Z", "Z to A", "Package"), LP.drawerSort) { LP.putInt("drawerSort", it) }
+        Range("Icon size", "libraryIconScale", LP.libraryIconScale, 70..130, "%")
+        ColorRow("Background", LP.cLibrary, Vx.Graphite) { LP.putInt("cLibrary", it) }
+        Range("Solid", "libraryAlpha", LP.libraryAlpha, 40..100, "%")
+    }
+    Reset("Reset search and library", "searchBar", "drawerCols", "drawerSort", "libraryIconScale", "cLibrary", "libraryAlpha")
 }
 
 @Composable
@@ -342,12 +530,15 @@ private fun AccessPage() {
     fun status(title: String, on: Boolean, why: String, grant: () -> Unit) =
         Link(title, (if (on) "On · " else "Off · ") + why, grant)
     status("Default home app", remember(resumed) { isDefaultHome(ctx) }, "needed for app shortcuts") { requestDefaultHome(ctx) }
-    status("Notification badges", remember(resumed) { notificationListenerOn(ctx) }, "counts only, text is never read") {
+    status("Notification badges", remember(resumed) { notificationListenerOn(ctx) }, "badge counts and media controls; text is never read") {
         open(ctx, Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
     }
     status("Vyom+ Navigation", navigation, "lock, recents, screenshot; does not read the screen") { open(ctx, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
-    status("Brightness and rotation", remember(resumed) { Settings.System.canWrite(ctx) }, "used by the quick panel") {
+    status("Brightness and rotation", remember(resumed) { Settings.System.canWrite(ctx) }, "used by the control centre") {
         open(ctx, Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:${ctx.packageName}")))
+    }
+    status("Do not disturb", remember(resumed) { ctx.getSystemService(android.app.NotificationManager::class.java).isNotificationPolicyAccessGranted }, "for the control centre tile") {
+        open(ctx, Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
     }
 }
 
@@ -387,6 +578,7 @@ private fun BackupPage(repo: AppRepo) {
 object LauncherBackup {
     private val files = listOf(
         "vyomplus_launcher", "vyomplus_branches", "vyom_preferences", "vyomplus_workspace", "vyomplus_folder_lock",
+        "vyomplus_looks", "vyomplus_lockstudio",
     ) + (0..2).flatMap { listOf("vyomplus_folders_$it", "vyomplus_icons_$it") }
 
     fun create(ctx: Context): String {

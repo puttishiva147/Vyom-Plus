@@ -37,7 +37,7 @@ import com.shiva.vyomplus.ui.Vx
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-val LocalAccent = compositionLocalOf { Vx.Ember }
+val LocalAccent = compositionLocalOf { Vx.accent }
 
 /** Signals from the Activity into Compose: HOME pressed again, or the app resumed. */
 object HomeSignal {

@@ -18,21 +18,27 @@ Make it your home: Settings > Permissions > Default home app (or Android Setting
 | Folders | Drop one app on another; rename; PIN lock |
 | Dock | Drag to add, remove and reorder; 4 styles, height, transparency, radius, icon size, names |
 | Icons | ADW/Nova icon packs, 6 shapes, dot-matrix/original/monochrome, per-app icon and name |
-| Look | Graphite, black and light themes, 6 accents, 3 fonts, 6 clock styles, wallpaper with dimming |
-| Gestures | Assign swipe up, swipe down and double-tap; left-edge swipe for the App Library |
-| Other | App Library, app shortcuts, app lock, hidden apps, 3 profiles, backup and restore, quick panel |
+| Themes | 10 presets, any colour for background, gradient, panels, text, icons, clock, App Library and control centre; saved looks with undo |
+| Clock | 11 styles, fonts, thickness, spacing, effects, date formats; drag anywhere on home and resize (long-press the clock) |
+| Control centre | Add, remove, move and widen tiles; brightness and volume sliders, media controls, battery; colour, transparency and blur |
+| Lock screen studio | Compose a lock wallpaper (photo or gradient, blur, dim, your own text) with a live preview |
+| Search | Apps, web, Play Store and Maps; optional search bar on home |
+| Gestures | 14 assignable gestures: swipes, tap, double-tap, long-press, two fingers, pinch, dock and edge swipes; adjustable sensitivity |
+| Other | App Library, app shortcuts, app lock, hidden apps, 3 profiles, backup and restore |
 
 ### Limits
 
 - A normal launcher cannot redesign the lock screen or its clock, the status bar, notification cards,
   or the system navigation bar. Vyom+ can set the lock screen wallpaper and open the notification shade.
-- Not available yet: overlapping items, per-page grids or wallpapers, blur, folders in the dock,
+- Android does not let apps switch Wi-Fi, Bluetooth, mobile data, airplane mode, location or battery saver directly
+  (the tiles open the system switch), record the screen, or change the system dark mode.
+- Not available yet: overlapping items, per-page grids or wallpapers, folders in the dock,
   custom folder sizes, imported font files, work-profile apps, landscape.
 - App lock and hidden apps only cover launches from Vyom+.
 
 ## TV Connect (companion for VYOM on your TV)
 
-Open it from the TV chip, the quick panel, or Settings.
+Open it from the TV chip, the control centre, or Settings.
 
 Look and feel is taken from VYOM itself: Graphite `#0B0B0C`, Panel `#111113`, Edge `#2A2A2F`, Ivory `#EDEDEA`,
 Ember `#FF4D2E`, Dim `#808086`, Ghost `#1E1E22`, monospace type, dot-matrix "V" logo.

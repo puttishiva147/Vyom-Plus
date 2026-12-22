@@ -10,6 +10,19 @@ val ACCENTS = listOf(
     Color(0xFFD27661), Color(0xFFFFB020), Color(0xFF9BE564),
     Color(0xFF4DD4FF), Color(0xFFB388FF), Color(0xFFEDEDEA),
 )
+private val LOOK_KEYS = setOf(
+    "themeMode", "accent", "fontStyle", "wallpaper", "wallpaperDim", "shape", "iconThemeMode", "dotDensity", "iconScale",
+    "labels", "labelScale", "cAccent", "cBg", "cBg2", "cPanel", "cText", "cIcon", "cClock", "cLibrary", "cQuick",
+    "libraryAlpha", "quickAlpha", "corner", "blur", "gridSpacing", "pageIndicator", "transitionStyle",
+    "dockStyle", "dockAlpha", "dockRadius", "dockHeight", "dockIconScale", "dockLabels",
+    "clockStyle", "clockPosition", "clockAlign", "clockScale", "clockColor", "clockDate", "clockBattery", "clockX", "clockY",
+    "clockWidth", "clockFont", "clockWeight", "clockSpacing", "clockEffect", "clockBackdrop", "dateFormat", "datePlace",
+    "tileColumns", "tileShape", "folderShape", "folderAlpha", "folderGrid", "libraryIconScale", "searchBar",
+)
+private val PRESET_KEYS = setOf(
+    "themeMode", "accent", "fontStyle", "wallpaper", "cAccent", "cBg", "cBg2", "cPanel", "cText", "cIcon", "cClock",
+    "cLibrary", "cQuick", "corner", "shape", "iconThemeMode", "clockStyle", "clockEffect",
+)
 val ACCENT_NAMES = listOf("Ember", "Amber", "Lime", "Cyan", "Violet", "Ivory")
 
 /**
@@ -22,7 +35,9 @@ object LP {
 
     class Pref<T : Any>(val key: String, private val default: () -> T, private val clamp: (T) -> T) {
         private var state by mutableStateOf<T?>(null)
-        operator fun getValue(owner: Any?, p: KProperty<*>): T = state ?: default()
+        operator fun getValue(owner: Any?, p: KProperty<*>): T = value()
+        fun value(): T = state ?: default()
+        fun reset() { state = null; sp.edit().remove(key).apply(); state = default() }
         fun read(from: SharedPreferences, prefix: String = "") {
             @Suppress("UNCHECKED_CAST")
             val raw = from.all[prefix + key] as? T
@@ -44,6 +59,7 @@ object LP {
     private fun int(key: String, range: IntRange, def: () -> Int) = reg(Pref(key, def) { it.coerceIn(range) })
     private fun bool(key: String, def: Boolean) = reg(Pref(key, { def }) { it })
     private fun str(key: String) = reg(Pref(key, { "" }) { it })
+    private fun color(key: String) = reg(Pref(key, { 0 }) { it })
 
     // appearance
     val themeMode by int("themeMode", 0, 0..2)          // graphite, black, light
@@ -78,8 +94,8 @@ object LP {
     val dockLabels by bool("dockLabels", false)
     val dockLibraryButton by bool("dockLibraryButton", true)
     // clock
-    val clockStyle by int("clockStyle", 0, 0..6)        // dots, large, small, off, stacked, analog, thin
-    val clockPosition by int("clockPosition", 0, 0..2)  // above the grid, -, below the grid
+    val clockStyle by int("clockStyle", 0, 0..10)       // names are in CLOCK_STYLES
+    val clockPosition by int("clockPosition", 0, 0..3)  // above the grid, -, below, free
     val clockAlign by int("clockAlign", 0, 0..2)
     val clockScale by int("clockScale", 100, 60..160)
     val clockColor by int("clockColor", 0, 0..6)        // theme text, accent, 5 fixed colours
@@ -92,14 +108,87 @@ object LP {
     // gestures: 0 none, 1 notifications, 2 quick panel, 3 app library, 4 settings, 5 lock screen
     val swipeDown by int("swipeDown", 0, 0..2)          // legacy, read once to seed gestureDown
     val doubleTapLock by bool("doubleTapLock", false)   // legacy, read once to seed gestureDoubleTap
-    val gestureDown by int("gestureDown", 0..5) { intArrayOf(1, 2, 3)[sp.getInt("swipeDown", 0).coerceIn(0, 2)] }
-    val gestureUp by int("gestureUp", 3, 0..5)
-    val gestureDoubleTap by int("gestureDoubleTap", 0..5) { if (sp.getBoolean("doubleTapLock", false)) 5 else 0 }
+    val gestureDown by int("gestureDown", 0..12) { intArrayOf(1, 2, 3)[sp.getInt("swipeDown", 0).coerceIn(0, 2)] }
+    val gestureUp by int("gestureUp", 3, 0..12)
+    val gestureDoubleTap by int("gestureDoubleTap", 0..12) { if (sp.getBoolean("doubleTapLock", false)) 5 else 0 }
     // feel
     val haptics by bool("haptics", true)
     val anim by bool("anim", true)
 
     var seeded by mutableStateOf(false); private set
+
+    // custom colours as ARGB; 0 means "use the theme's own"
+    val cAccent by color("cAccent")
+    val cBg by color("cBg")
+    val cBg2 by color("cBg2")            // second colour of the home gradient
+    val cPanel by color("cPanel")
+    val cText by color("cText")
+    val cIcon by color("cIcon")          // monochrome icon tint
+    val cClock by color("cClock")
+    val cLibrary by color("cLibrary")
+    val cQuick by color("cQuick")
+    val libraryAlpha by int("libraryAlpha", 100, 40..100)
+    val quickAlpha by int("quickAlpha", 94, 40..100)
+    val corner by int("corner", 18, 4..30)
+    val blur by int("blur", 12, 0..30)   // behind panels, Android 12+
+    // free clock
+    val clockX by int("clockX", 0, 0..1000)
+    val clockY by int("clockY", 60, 0..1000)
+    val clockWidth by int("clockWidth", 100, 40..100)
+    val clockFont by int("clockFont", 0, 0..5)
+    val clockWeight by int("clockWeight", 4, 1..9)
+    val clockSpacing by int("clockSpacing", 0, -4..16)
+    val clockEffect by int("clockEffect", 0, 0..3)
+    val clockBackdrop by int("clockBackdrop", 0, 0..2)
+    val dateFormat by int("dateFormat", 0, 0..4)
+    val datePlace by int("datePlace", 0, 0..1)
+    // more gestures (action numbers are listed in Gestures.kt)
+    val gestureTap by int("gestureTap", 0, 0..12)
+    val gestureLongPress by int("gestureLongPress", 9, 0..12)
+    val gestureTwoUp by int("gestureTwoUp", 6, 0..12)
+    val gestureTwoDown by int("gestureTwoDown", 2, 0..12)
+    val gestureTwoLeft by int("gestureTwoLeft", 0, 0..12)
+    val gestureTwoRight by int("gestureTwoRight", 0, 0..12)
+    val gesturePinch by int("gesturePinch", 10, 0..12)
+    val gestureDockLeft by int("gestureDockLeft", 0, 0..12)
+    val gestureDockRight by int("gestureDockRight", 0, 0..12)
+    val gestureEdgeLeft by int("gestureEdgeLeft", 3, 0..12)
+    val gestureEdgeRight by int("gestureEdgeRight", 0, 0..12)
+    val sensitivity by int("sensitivity", 3, 1..5)
+    // control centre
+    val tiles by str("tiles")
+    val tileColumns by int("tileColumns", 4, 3..5)
+    val tileShape by int("tileShape", 0, 0..2)
+    val panelMedia by bool("panelMedia", true)
+    val panelSliders by bool("panelSliders", true)
+    val panelInfo by bool("panelInfo", true)
+    // search, folders, library
+    val searchBar by int("searchBar", 0, 0..2)        // none, top, above dock
+    val folderShape by int("folderShape", 0, 0..2)    // rounded, circle, square
+    val folderAlpha by int("folderAlpha", 92, 0..100)
+    val folderGrid by int("folderGrid", 2, 2..3)
+    val libraryIconScale by int("libraryIconScale", 100, 70..130)
+
+    /** Action gestures that open an app remember which one, per slot. */
+    fun gestureApp(slot: String): String = apps[slot].orEmpty()
+    fun setGestureApp(slot: String, pkg: String) { apps[slot] = pkg; sp.edit().putString("gapp_$slot", pkg).apply() }
+    private val apps = mutableStateMapOf<String, String>()
+
+    val accentColor: Color get() = if (cAccent != 0) Color(cAccent) else ACCENTS[accent]
+
+    /** The current look as text, for saved themes. Behaviour and gesture settings are left out. */
+    fun lookSnapshot(): Map<String, Any> = registry.filter { it.key in LOOK_KEYS }.associate { it.key to it.value() }
+    /** Replaces the whole look: anything the look does not name goes back to its default. */
+    fun applyLook(values: Map<String, Any>) = registry.filter { it.key in LOOK_KEYS }.forEach { p ->
+        val v = values[p.key]
+        if (v != null && v.javaClass == p.value().javaClass) p.set(v) else p.reset()
+    }
+    /** A preset changes colours and style only; layout, clock position and dock stay as the user set them. */
+    fun applyPreset(values: Map<String, Any>) = registry.filter { it.key in PRESET_KEYS }.forEach { p ->
+        val v = values[p.key]
+        if (v != null && v.javaClass == p.value().javaClass) p.set(v) else p.reset()
+    }
+    fun reset(vararg keys: String) = registry.filter { it.key in keys }.forEach { it.reset() }
 
     val dock = mutableStateListOf<String>()
     val hidden = mutableStateListOf<String>()
@@ -113,6 +202,8 @@ object LP {
             list.clear(); list.addAll((sp.getString(key, "") ?: "").split("|").filter { it.isNotEmpty() })
         }
         load(dock, "dock"); load(hidden, "hidden"); load(lockedApps, "lockedApps")
+        apps.clear()
+        sp.all.forEach { (k, v) -> if (k.startsWith("gapp_") && v is String) apps[k.removePrefix("gapp_")] = v }
     }
 
     private fun pref(key: String) = registry.first { it.key == key }

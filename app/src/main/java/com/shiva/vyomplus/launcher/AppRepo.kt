@@ -68,7 +68,7 @@ class AppRepo(private val ctx: Context) {
 
     fun key(pkg: String, original: Boolean): String {
         val mode = if (original) 1 else LP.iconThemeMode
-        return "$pkg|$mode|${LP.shape}|${LP.dotDensity}|${LP.iconPack}|${LP.accent}|${LP.themeMode}|${BranchProfiles.selected(ctx)}|$revision"
+        return "$pkg|$mode|${LP.shape}|${LP.dotDensity}|${LP.iconPack}|${LP.accentColor.toArgb()}|${LP.cIcon}|${LP.themeMode}|${BranchProfiles.selected(ctx)}|$revision"
     }
     fun cached(key: String): ImageBitmap? = icons.get(key)
 
@@ -88,6 +88,8 @@ class AppRepo(private val ctx: Context) {
         }
         return bitmap.asImageBitmap().also { icons.put(key, it) }
     }
+
+    private fun iconTint() = if (LP.cIcon != 0) LP.cIcon else LP.accentColor.toArgb()
 
     private fun custom(pkg: String): Bitmap? {
         val uri = iconPrefs().getString("icon_$pkg", null)?.takeIf { it.isNotBlank() } ?: return null
@@ -119,7 +121,7 @@ class AppRepo(private val ctx: Context) {
             val mono = if (mode == 2 && Build.VERSION.SDK_INT >= 33) d.monochrome else null
             if (mono != null) {
                 canvas.drawColor(com.shiva.vyomplus.ui.Vx.Ghost.toArgb())
-                mono.mutate().setTint(ACCENTS[LP.accent].toArgb())
+                mono.mutate().setTint(iconTint())
                 layer(mono)
             } else { layer(d.background); layer(d.foreground) }
         } else {
@@ -157,7 +159,7 @@ class AppRepo(private val ctx: Context) {
     }
 
     private fun tinted(src: Bitmap): Bitmap {
-        val accent = ACCENTS[LP.accent].toArgb()
+        val accent = iconTint()
         val r = Color.red(accent) / 255f; val g = Color.green(accent) / 255f; val b = Color.blue(accent) / 255f
         val m = ColorMatrix(floatArrayOf(
             .30f * r, .59f * r, .11f * r, 0f, 40f * r,

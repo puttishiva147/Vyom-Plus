@@ -80,7 +80,7 @@ fun PinPrompt(title: String, onDismiss: () -> Unit, onVerified: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss, containerColor = Vx.Panel,
         title = { Text(title, color = Vx.Ivory) },
-        text = { PinKeypad(value = pin, onValueChange = { pin = it; error = "" }, title = "PROTECTED", subtitle = "Enter your security PIN", error = error, compact = true) },
+        text = { PinKeypad(value = pin, onValueChange = { pin = it; error = "" }, title = "PROTECTED", subtitle = "Enter your security PIN", error = error, compact = true, maxDigits = VyomPinVault.length(ctx), onBiometric = onVerified) },
         confirmButton = { TextButton(onClick = { if (VyomPinVault.verify(ctx, pin)) onVerified() else error = "Incorrect PIN" }) { Text("UNLOCK", color = LocalAccent.current) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("CANCEL", color = Vx.Dim) } },
     )

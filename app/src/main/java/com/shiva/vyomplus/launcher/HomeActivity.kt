@@ -12,6 +12,7 @@ import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.SideEffect
 import com.shiva.vyomplus.ui.Vx
+import androidx.compose.ui.graphics.luminance
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.core.content.ContextCompat
@@ -78,9 +79,13 @@ class HomeActivity : FragmentActivity() {
         setContent {
             SideEffect {
                 Vx.mode = LP.themeMode; Vx.fontStyle = LP.fontStyle
+                fun custom(argb: Int) = if (argb == 0) androidx.compose.ui.graphics.Color.Unspecified else androidx.compose.ui.graphics.Color(argb)
+                Vx.customBg = custom(LP.cBg); Vx.customPanel = custom(LP.cPanel); Vx.customText = custom(LP.cText)
+                Vx.accent = LP.accentColor; Vx.corner = LP.corner
                 androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply {
-                    isAppearanceLightStatusBars = LP.themeMode == 2
-                    isAppearanceLightNavigationBars = LP.themeMode == 2
+                    val light = Vx.Graphite.luminance() > .5f
+                    isAppearanceLightStatusBars = light
+                    isAppearanceLightNavigationBars = light
                 }
             }
             VyomPlusTheme { HomeRoot(vm, widgets, onAddWidget = { info, page, w, h -> addWidget(info, page, w, h) }) }

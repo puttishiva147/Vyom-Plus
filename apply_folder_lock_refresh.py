@@ -27,14 +27,14 @@ if section.count(old) != 1:
 section = section.replace(old, new, 1)
 s = s[:start] + section + s[end:]
 
-# Hidden Apps shares the same 4/5/6-digit PIN creation policy as App Lock.
+# Hidden Apps uses the same fixed four-digit PIN policy as App Lock.
 hidden_start = s.index("private fun HiddenAppsScreen(")
 hidden_end = s.index("private fun LockScreenStudio(", hidden_start)
 hidden = s[hidden_start:hidden_end]
 pin_state = '    var pin by remember { mutableStateOf("") }'
 if hidden.count(pin_state) != 1:
     raise SystemExit("Hidden Apps PIN state anchor mismatch")
-hidden = hidden.replace(pin_state, pin_state + '\n    var 4 by remember { mutableIntStateOf(4) }', 1)
+hidden = hidden.replace(pin_state, pin_state + '\n    // Fixed four-digit PIN; no variable-length selector.', 1)
 s = s[:hidden_start] + hidden + s[hidden_end:]
 
 p.write_text(s)

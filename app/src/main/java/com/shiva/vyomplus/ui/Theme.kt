@@ -5,6 +5,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -19,29 +22,35 @@ import androidx.compose.ui.unit.sp
 
 /** Same palette and monospace type as the VYOM TV launcher (ui/Theme.kt there). */
 object Vx {
-    val Graphite = Color(0xFF0B0B0C)
-    val Panel = Color(0xFF111113)
-    val Edge = Color(0xFF2A2A2F)
-    val Ivory = Color(0xFFEDEDEA)
+    /** 0 graphite, 1 black, 2 light. Every colour below follows it, so all screens switch together. */
+    var mode by mutableIntStateOf(0)
+    var fontStyle by mutableIntStateOf(0) // 0 mono, 1 sans, 2 serif
+    private fun pick(graphite: Long, black: Long, light: Long) = Color(when (mode) { 1 -> black; 2 -> light; else -> graphite })
+
+    val Graphite get() = pick(0xFF0B0B0C, 0xFF000000, 0xFFF4F3F0)
+    val Panel get() = pick(0xFF111113, 0xFF0A0A0B, 0xFFFFFFFF)
+    val Edge get() = pick(0xFF2A2A2F, 0xFF222226, 0xFFD9D7D2)
+    val Ivory get() = pick(0xFFEDEDEA, 0xFFEDEDEA, 0xFF17171A)
+    val Dim get() = pick(0xFF808086, 0xFF808086, 0xFF65656B)
+    val Ghost get() = pick(0xFF1E1E22, 0xFF151518, 0xFFE7E5E0)
     val Ember = Color(0xFFD27661)
-    val Dim = Color(0xFF808086)
-    val Ghost = Color(0xFF1E1E22)
+    val font: FontFamily get() = when (fontStyle) { 1 -> FontFamily.SansSerif; 2 -> FontFamily.Serif; else -> FontFamily.Monospace }
 }
 
-private val MonoFont = FontFamily.Monospace
 
 @Composable
 fun VyomPlusTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = darkColorScheme(
+            surfaceVariant = Vx.Ghost, onSurfaceVariant = Vx.Ivory, surfaceContainerHigh = Vx.Panel,
             primary = Vx.Ember, onPrimary = Vx.Graphite,
             background = Vx.Graphite, onBackground = Vx.Ivory,
             surface = Vx.Panel, onSurface = Vx.Ivory, outline = Vx.Edge,
         ),
         typography = Typography(
-            bodyLarge = TextStyle(fontFamily = MonoFont, fontSize = 14.sp, color = Vx.Ivory),
-            bodyMedium = TextStyle(fontFamily = MonoFont, fontSize = 13.sp, color = Vx.Ivory),
-            labelLarge = TextStyle(fontFamily = MonoFont, fontSize = 12.sp, letterSpacing = 1.5.sp),
+            bodyLarge = TextStyle(fontFamily = Vx.font, fontSize = 14.sp, color = Vx.Ivory),
+            bodyMedium = TextStyle(fontFamily = Vx.font, fontSize = 13.sp, color = Vx.Ivory),
+            labelLarge = TextStyle(fontFamily = Vx.font, fontSize = 12.sp, letterSpacing = 1.5.sp),
         ),
         content = content,
     )
@@ -49,7 +58,7 @@ fun VyomPlusTheme(content: @Composable () -> Unit) {
 
 @Composable
 fun Mono(text: String, color: Color = Vx.Ivory, size: Int = 13, spacing: Float = 0f, modifier: Modifier = Modifier, maxLines: Int = Int.MAX_VALUE) {
-    Text(text, color = color, fontSize = size.sp, fontFamily = MonoFont, letterSpacing = spacing.sp, modifier = modifier, maxLines = maxLines, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+    Text(text, color = color, fontSize = size.sp, fontFamily = Vx.font, letterSpacing = spacing.sp, modifier = modifier, maxLines = maxLines, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
 }
 
 @Composable

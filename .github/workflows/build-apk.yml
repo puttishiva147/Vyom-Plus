@@ -20,110 +20,28 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      # GitHub's ubuntu runner already includes the Android SDK. Avoid the
-      # failing android-actions/setup-android bootstrap step.
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.7"
 
-      - name: Unpack project from bundle
+      - name: Test and build
         run: |
-          set -euo pipefail
-          base64 --decode vyom-plus-bundle.txt > project.zip
-          unzip -q project.zip -d src
-          test -f src/Vyom-Plus/settings.gradle -o -f src/Vyom-Plus/settings.gradle.kts
-          ls -la src/Vyom-Plus
+          set -o pipefail
+          gradle :app:testDebugUnitTest :app:assembleDebug --no-daemon --stacktrace 2>&1 | tee build.log
 
-      - name: Inspect bundled Kotlin sources for system surfaces
-        run: python3 inspect_source.py > source-inspection.log
-
-      - name: Upload source inspection
-        uses: actions/upload-artifact@v4
-        with:
-          name: Vyom-Plus-source-inspection
-          path: source-inspection.log
-
-      - name: Apply Vyom+ feature updates
+      # Puts compiler and test errors on the run summary, so they can be read without downloading logs.
+      - name: Report errors
+        if: failure()
         run: |
-          set -euo pipefail
-          cat organizer-u1.part0 organizer-u1.part1 organizer-u1.part2 > /tmp/organizer.patch.b64
-          base64 --decode /tmp/organizer.patch.b64 > /tmp/organizer.patch.gz
-          gzip -t /tmp/organizer.patch.gz
-          gzip -dc /tmp/organizer.patch.gz > /tmp/organizer.patch
-          sed -n '/^--- \/dev\/null/,$p' /tmp/organizer.patch > /tmp/organizer-only.patch
-          patch --batch -p1 -d src < /tmp/organizer-only.patch 2>&1 | tee patch.log
-          python3 apply_organizer.py src/Vyom-Plus/app/src/main/java/com/shiva/vyomplus/launcher/HomeScreen.kt 2>&1 | tee -a patch.log
-
-      - name: Apply native launcher customization
-        run: |
-          set -euo pipefail
-          python3 apply_launcher_customization.py src/Vyom-Plus
-          python3 apply_wallpaper_preview.py src/Vyom-Plus
-          python3 apply_dot_icons.py src/Vyom-Plus
-          python3 apply_grid_spacing.py src/Vyom-Plus
-          python3 apply_app_library.py src/Vyom-Plus
-          python3 apply_folder_readability_security.py src/Vyom-Plus
-          python3 apply_ux_motion_icons.py src/Vyom-Plus
-          python3 apply_app_library_layout_fix.py
-          python3 apply_app_category_grid_fix.py
-          echo "Applying independent App Lock and Folder Lock modules"
-          echo "Security patch revision 3"
-          base64 --decode apply_security.py.gz.b64 | gzip -dc > /tmp/apply_security.py
-          python3 /tmp/apply_security.py
-          python3 apply_folder_lock_refresh.py
-          python3 apply_final_library_audit.py
-          python3 apply_library_regression_fix.py
-          python3 apply_dock_center_and_library_spacing.py
-          python3 apply_music_library_category.py
-          python3 apply_library_categories_and_theme.py
-          python3 apply_home_widget_ux.py src/Vyom-Plus
-          python3 apply_home_auto_paging.py
-          python3 apply_drag_drop.py src/Vyom-Plus
-          python3 apply_folder_drag.py
-
-      - name: Package source for repair
-        if: always()
-        run: |
-          set -euo pipefail
-          cd src
-          zip -qr ../vyom-plus-source-repair.zip Vyom-Plus -x '*/.gradle/*' '*/build/*' '*/.git/*'
-
-      - name: Upload source for repair
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: Vyom-Plus-source-repair
-          path: vyom-plus-source-repair.zip
-          if-no-files-found: ignore
-
-      - name: Build debug APK
-        working-directory: src/Vyom-Plus
-        run: gradle :app:assembleDebug --no-daemon --stacktrace 2>&1 | tee ../../build.log
-
-      - name: Verify APK exists
-        run: |
-          set -euo pipefail
-          test -s src/Vyom-Plus/app/build/outputs/apk/debug/app-debug.apk
-          ls -lh src/Vyom-Plus/app/build/outputs/apk/debug/app-debug.apk
+          grep -E '^e: |FAILED|AAPT: error|What went wrong' -A1 build.log | head -40 | sed 's/^/::error::/'
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: Vyom-Plus-debug-apk
-          path: src/Vyom-Plus/app/build/outputs/apk/debug/app-debug.apk
+          path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
-
-      - name: Upload build log
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: build-log
-          path: |
-            build.log
-            patch.log
-          if-no-files-found: ignore
-
 
       - name: Publish latest APK to AppKart release
         if: success() && github.ref == 'refs/heads/main'
@@ -131,20 +49,6 @@ jobs:
         with:
           tag_name: appkart-latest
           name: VYOM+ Latest APK
-          files: src/Vyom-Plus/app/build/outputs/apk/debug/app-debug.apk
+          files: app/build/outputs/apk/debug/app-debug.apk
           overwrite_files: true
           fail_on_unmatched_files: true
-
-      - name: Package editable source for review
-        if: success()
-        run: |
-          set -euo pipefail
-          cd src
-          zip -qr ../vyom-plus-source.zip Vyom-Plus -x '*/.gradle/*' '*/build/*' '*/.git/*'
-
-      - name: Upload source package
-        uses: actions/upload-artifact@v4
-        with:
-          name: Vyom-Plus-source
-          path: vyom-plus-source.zip
-          if-no-files-found: error

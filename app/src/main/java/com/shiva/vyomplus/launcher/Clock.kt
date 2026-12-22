@@ -15,6 +15,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import androidx.compose.material3.Text
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -66,8 +70,19 @@ fun batteryPct(ctx: Context): Int {
     return if (l < 0) -1 else l * 100 / s
 }
 
+val CLOCK_STYLES = listOf("Dot matrix", "Large", "Small", "Off", "Stacked", "Analog", "Thin")
+val CLOCK_COLORS = listOf(Color.White, Color(0xFFFFD36E), Color(0xFFB9D7FF), Color(0xFFB8F2D2), Color(0xFFFFB6C1))
+
 @Composable
-fun ClockHeader(tvConnected: Boolean, onTv: () -> Unit) {
+fun clockColor(): Color = when (LP.clockColor) {
+    0 -> Vx.Ivory
+    1 -> LocalAccent.current
+    else -> CLOCK_COLORS[LP.clockColor - 2]
+}
+
+/** The home clock. Also used as the live preview in Settings. */
+@Composable
+fun ClockHeader(onTv: () -> Unit) {
     val ctx = LocalContext.current
     val accent = LocalAccent.current
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -79,30 +94,61 @@ fun ClockHeader(tvConnected: Boolean, onTv: () -> Unit) {
             delay(if (LP.anim) 1000L else 60_000L - now % 60_000L + 50L)
         }
     }
-    val time = SimpleDateFormat(if (LP.h24) "HH:mm" else "h:mm", Locale.getDefault()).format(Date(now))
-    val ampm = if (LP.h24) "" else SimpleDateFormat("a", Locale.getDefault()).format(Date(now)).uppercase()
-    val date = SimpleDateFormat("EEE d MMM", Locale.getDefault()).format(Date(now)).uppercase()
+    fun format(pattern: String) = SimpleDateFormat(pattern, Locale.getDefault()).format(Date(now))
+    val time = format(if (LP.h24) "HH:mm" else "h:mm")
+    val ampm = if (LP.h24) "" else format("a").uppercase()
     val colon = !LP.anim || (now / 1000) % 2 == 0L
+    val color = clockColor()
+    val scale = LP.clockScale / 100f
+    val align = when (LP.clockAlign) { 1 -> Alignment.CenterHorizontally; 2 -> Alignment.End; else -> Alignment.Start }
+    fun openClock() = open(ctx, Intent(android.provider.AlarmClock.ACTION_SHOW_ALARMS))
 
-    Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 8.dp)) {
-        when (LP.clockStyle) {
-            0 -> Row(verticalAlignment = Alignment.Bottom) {
-                DotText(time, 7.dp, Vx.Ivory, accent, colon)
-                if (ampm.isNotEmpty()) { Spacer(Modifier.width(8.dp)); Mono(ampm, Vx.Dim, 12, 2f) }
-            }
-            1 -> Mono(time + (if (ampm.isEmpty()) "" else " $ampm"), Vx.Ivory, 54, -1f)
-            2 -> Mono(time + (if (ampm.isEmpty()) "" else " $ampm"), Vx.Ivory, 22, 1f)
-        }
-        Spacer(Modifier.height(8.dp))
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Mono(date, Vx.Dim, 11, 1.5f, Modifier.weight(1f), maxLines = 1)
-            if (battery >= 0) {
-                Box(Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(9.dp))
-                    .background(Vx.Panel).border(1.dp, Vx.Edge, androidx.compose.foundation.shape.RoundedCornerShape(9.dp))
-                    .padding(horizontal = 9.dp, vertical = 4.dp)) {
-                    Mono("$battery% BATTERY", if (battery <= 15) accent else Vx.Dim, 9, .5f, maxLines = 1)
+    @Composable
+    fun text(value: String, size: Int, weight: FontWeight = FontWeight.Normal) =
+        Text(value, color = color, fontSize = (size * scale).sp, lineHeight = (size * scale * 1.05f).sp, fontFamily = Vx.font, fontWeight = weight, maxLines = 1)
+
+    Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 8.dp), horizontalAlignment = align) {
+        Box(Modifier.clickable { openClock() }) {
+            when (LP.clockStyle) {
+                0 -> Row(verticalAlignment = Alignment.Bottom) {
+                    DotText(time, 7.dp * scale, color, accent, colon)
+                    if (ampm.isNotEmpty()) { Spacer(Modifier.width(8.dp)); Mono(ampm, Vx.Dim, 12, 2f) }
                 }
+                1 -> text("$time $ampm".trim(), 52)
+                2 -> text("$time $ampm".trim(), 22)
+                4 -> Column(horizontalAlignment = align) {
+                    text(time.substringBefore(':').padStart(2, '0'), 64, FontWeight.Bold)
+                    text(time.substringAfter(':'), 64, FontWeight.Light)
+                }
+                5 -> AnalogClock(now, 120.dp * scale, color, accent)
+                6 -> text(time, 72, FontWeight.Thin)
             }
         }
+        if (LP.clockDate || LP.clockBattery) Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (LP.clockDate) Mono(format("EEE d MMM").uppercase(), Vx.Dim, 11, 1.5f, maxLines = 1)
+            if (LP.clockDate && LP.clockBattery && battery >= 0) Mono("  ·  ", Vx.Dim, 11)
+            if (LP.clockBattery && battery >= 0) Mono("$battery%", if (battery <= 15) accent else Vx.Dim, 11, 1f)
+            Spacer(Modifier.width(12.dp))
+            Box(Modifier.clickable(onClick = onTv).padding(2.dp)) { Mono("TV", accent, 11, 2f) }
+        }
+    }
+}
+
+@Composable
+private fun AnalogClock(now: Long, size: Dp, color: Color, accent: Color) {
+    val c = java.util.Calendar.getInstance().apply { timeInMillis = now }
+    val minute = c.get(java.util.Calendar.MINUTE)
+    val hour = c.get(java.util.Calendar.HOUR) + minute / 60f
+    Canvas(Modifier.size(size)) {
+        val r = this.size.minDimension / 2
+        val center = Offset(r, r)
+        fun point(turns: Float, length: Float): Offset {
+            val a = turns * 2 * Math.PI - Math.PI / 2
+            return Offset(r + (kotlin.math.cos(a) * r * length).toFloat(), r + (kotlin.math.sin(a) * r * length).toFloat())
+        }
+        repeat(12) { drawCircle(Vx.Dim, r * if (it % 3 == 0) .035f else .018f, point(it / 12f, .9f)) }
+        drawLine(color, center, point(hour / 12f, .5f), r * .07f, StrokeCap.Round)
+        drawLine(color, center, point(minute / 60f, .75f), r * .045f, StrokeCap.Round)
+        drawCircle(accent, r * .06f, center)
     }
 }

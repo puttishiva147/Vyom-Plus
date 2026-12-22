@@ -10,6 +10,8 @@ import android.content.IntentFilter
 import android.os.Bundle
 import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.SideEffect
+import com.shiva.vyomplus.ui.Vx
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.core.content.ContextCompat
@@ -24,19 +26,22 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     fun refresh() {
         repo.reload()
+        WorkspaceStore.load(getApplication())
         if (!LP.seeded) {
             val dock = repo.defaultDock()
-            LP.dock.clear(); LP.dock.addAll(dock)
-            LP.pins.clear()
-            LP.pins.addAll(repo.apps.value.map { it.pkg }.filter { it !in dock }.take(12))
-            LP.saveLists()
+            LP.dock.clear(); LP.dock.addAll(dock); LP.saveLists()
+            if (WorkspaceStore.layout.items.isEmpty()) {
+                repo.apps.value.map { it.pkg }.filter { it !in dock }.take(8).forEach { WorkspaceStore.addApp(it) }
+            }
             LP.putBool("seeded", true)
         }
     }
 
-    fun onPackageChanged(pkg: String?, removed: Boolean) {
-        if (pkg != null) { repo.evict(pkg); if (removed) LP.forgetPackage(pkg) }
+    fun onPackageChanged(pkg: String?, removed: Boolean, added: Boolean) {
+        if (pkg != null && removed) { LP.forgetPackage(pkg); WorkspaceStore.forgetPackage(pkg) }
         repo.reload()
+        repo.refreshIcons()
+        if (pkg != null && added && LP.autoAddApps && repo.apps.value.any { it.pkg == pkg }) WorkspaceStore.addApp(pkg)
     }
 }
 
@@ -44,13 +49,17 @@ class HomeActivity : FragmentActivity() {
     private val vm: HomeViewModel by viewModels()
     private lateinit var widgets: WidgetController
     private var pendingId = -1
+    private var pendingPage = 0
+    private var pendingW = 1
+    private var pendingH = 1
 
     private val pkgReceiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context?, i: Intent?) {
             val pkg = i?.data?.schemeSpecificPart
-            val removed = i?.action == Intent.ACTION_PACKAGE_REMOVED && i.getBooleanExtra(Intent.EXTRA_REPLACING, false).not()
-            vm.onPackageChanged(pkg, removed)
-            widgets.prune()
+            val replacing = i?.getBooleanExtra(Intent.EXTRA_REPLACING, false) == true
+            val removed = i?.action == Intent.ACTION_PACKAGE_REMOVED && !replacing
+            vm.onPackageChanged(pkg, removed, i?.action == Intent.ACTION_PACKAGE_ADDED && !replacing)
+            if (removed) widgets.prune()
         }
     }
 
@@ -58,13 +67,23 @@ class HomeActivity : FragmentActivity() {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // The system may recreate us while a bind or configure screen is on top.
+        savedInstanceState?.getIntArray(STATE_PENDING)?.let { pendingId = it[0]; pendingPage = it[1]; pendingW = it[2]; pendingH = it[3] }
         widgets = WidgetController(this)
         val f = IntentFilter().apply {
             addAction(Intent.ACTION_PACKAGE_ADDED); addAction(Intent.ACTION_PACKAGE_REMOVED); addAction(Intent.ACTION_PACKAGE_CHANGED)
             addDataScheme("package")
         }
         ContextCompat.registerReceiver(this, pkgReceiver, f, ContextCompat.RECEIVER_NOT_EXPORTED)
-        setContent { VyomPlusTheme { HomeRoot(vm, widgets, onAddWidget = { addWidget(it) }) } }
+        setContent {
+            SideEffect { Vx.mode = LP.themeMode; Vx.fontStyle = LP.fontStyle }
+            VyomPlusTheme { HomeRoot(vm, widgets, onAddWidget = { info, page, w, h -> addWidget(info, page, w, h) }) }
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putIntArray(STATE_PENDING, intArrayOf(pendingId, pendingPage, pendingW, pendingH))
     }
 
     override fun onStart() { super.onStart(); widgets.host.startListening() }
@@ -74,9 +93,9 @@ class HomeActivity : FragmentActivity() {
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); HomeSignal.tick++ }
 
     // ---- widget bind / configure flow (system dialogs return here)
-    private fun addWidget(info: AppWidgetProviderInfo) {
+    private fun addWidget(info: AppWidgetProviderInfo, page: Int, w: Int, h: Int) {
         val id = widgets.host.allocateAppWidgetId()
-        pendingId = id
+        pendingId = id; pendingPage = page; pendingW = w; pendingH = h
         if (widgets.manager.bindAppWidgetIdIfAllowed(id, info.provider)) {
             configureOrCommit(id)
         } else {
@@ -90,11 +109,14 @@ class HomeActivity : FragmentActivity() {
     private fun configureOrCommit(id: Int) {
         val info = widgets.manager.getAppWidgetInfo(id)
         if (info?.configure != null) {
-            widgets.host.startAppWidgetConfigureActivityForResult(this, id, 0, REQ_CONFIG, null)
-        } else {
-            LP.addWidget(id)
-        }
+            try {
+                widgets.host.startAppWidgetConfigureActivityForResult(this, id, 0, REQ_CONFIG, null)
+            } catch (e: Exception) { commit(id) } // some providers declare a screen they do not export
+        } else commit(id)
     }
+
+    private fun commit(id: Int) =
+        WorkspaceStore.update(WorkspaceStore.layout.add(ItemType.WIDGET, id.toString(), pendingW, pendingH, pendingPage))
 
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -102,12 +124,13 @@ class HomeActivity : FragmentActivity() {
         val ok = resultCode == RESULT_OK
         when (requestCode) {
             REQ_BIND -> if (ok) configureOrCommit(pendingId) else widgets.host.deleteAppWidgetId(pendingId)
-            REQ_CONFIG -> if (ok) LP.addWidget(pendingId) else widgets.host.deleteAppWidgetId(pendingId)
+            REQ_CONFIG -> if (ok) commit(pendingId) else widgets.host.deleteAppWidgetId(pendingId)
         }
     }
 
     companion object {
         private const val REQ_BIND = 71
         private const val REQ_CONFIG = 72
+        private const val STATE_PENDING = "pendingWidget"
     }
 }

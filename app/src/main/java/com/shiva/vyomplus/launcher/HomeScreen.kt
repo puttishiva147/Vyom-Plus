@@ -70,275 +70,6 @@ import com.shiva.vyomplus.ui.*
 import kotlin.math.ceil
 import kotlin.math.max
 
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-fun HomeRoot(vm: HomeViewModel, widgets: WidgetController, onAddWidget: (AppWidgetProviderInfo) -> Unit) {
-    val ctx = LocalContext.current
-    val apps by vm.repo.apps.collectAsState()
-    val accent = ACCENTS[LP.accent]
-    var appLibrary by remember { mutableStateOf(false) }
-    
-    var qs by remember { mutableStateOf(false) }
-    var settings by remember { mutableStateOf(false) }
-    var widgetManager by remember { mutableStateOf(false) }
-    var iconMode by remember { mutableIntStateOf(ctx.getSharedPreferences("vyom_preferences", android.content.Context.MODE_PRIVATE).getInt("icon_mode", 0)) }
-    var lockStudio by remember { mutableStateOf(false) }
-    var folderLockScreen by remember { mutableStateOf(false) }
-    var hiddenScreen by remember { mutableStateOf(false) }
-    var hiddenUnlocked by remember { mutableStateOf(false) }
-    var picker by remember { mutableStateOf(false) }
-    var addAppsScreen by remember { mutableStateOf(false) }
-    var menu by remember { mutableStateOf<AppInfo?>(null) }
-    var editHome by remember { mutableStateOf(false) }
-    var folderManager by remember { mutableStateOf(false) }
-    var homeEditMenu by remember { mutableStateOf(false) }
-    var pendingWallpaperUri by remember { mutableStateOf<String?>(null) }
-    val wallpaperPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) pendingWallpaperUri = uri.toString()
-    }
-    
-    
-    var branchManager by remember { mutableStateOf(false) }
-    var openFolderId by remember { mutableStateOf<String?>(null) }
-    var folders by remember { mutableStateOf(FolderStore.all(ctx)) }
-    val buzz = rememberBuzz()
-
-    val pinned = LP.pins.mapNotNull { p -> apps.firstOrNull { it.pkg == p } }
-    val screenHeightDp = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
-
-    // Respect the physical screen height: a user may select 6–7 rows in
-    // settings, but a compact phone must paginate before icons get crushed.
-    val appCellHeight = 120
-    val rowsThatFit = ((screenHeightDp - 300).coerceAtLeast(appCellHeight * 2) / appCellHeight).coerceAtLeast(1)
-    val rowsPerPage = minOf(LP.rows, rowsThatFit)
-    val per = (LP.cols * rowsPerPage).coerceAtLeast(1)
-    val homePages = max(1, ceil(pinned.size / per.toFloat()).toInt())
-
-    // Pack widgets by their real provider minimum height and selected size.
-    // When the next widget cannot fit, start another horizontally swipeable
-    // widget page instead of extending the current page below the dock.
-    val widgetSizeSnapshot = LP.widgetSizes.toMap()
-    val widgetIdSnapshot = LP.widgetIds.toList()
-    val widgetPageGroups = remember(widgetIdSnapshot, widgetSizeSnapshot, screenHeightDp) {
-        val usableHeight = (screenHeightDp - 300).coerceAtLeast(120)
-        val result = mutableListOf<MutableList<Int>>()
-        var usedHeight = 0
-        widgetIdSnapshot.forEach { id ->
-            val providerHeight = widgets.manager.getAppWidgetInfo(id)?.minHeight?.dp?.coerceAtLeast(88.dp) ?: 120.dp
-            val sizeClass = widgetSizeSnapshot[id] ?: 1
-            val estimatedHeight = when (sizeClass) {
-                0 -> providerHeight.coerceIn(88.dp, 116.dp)
-                1 -> providerHeight.coerceIn(120.dp, 150.dp)
-                2 -> providerHeight.coerceIn(156.dp, 190.dp)
-                else -> providerHeight.coerceIn(196.dp, 230.dp)
-            }.value.toInt()
-            if (result.isEmpty() || (result.last().isNotEmpty() && usedHeight + estimatedHeight + 10 > usableHeight)) {
-                result.add(mutableListOf())
-                usedHeight = 0
-            }
-            result.last().add(id)
-            usedHeight += estimatedHeight + 10
-        }
-        if (result.isEmpty()) result.add(mutableListOf())
-        result.map { it.toList() }
-    }
-    val widgetPageCount = widgetPageGroups.size
-    val totalPages = widgetPageCount + homePages
-    val pager = rememberPagerState(initialPage = widgetPageCount) { totalPages }
-    val pagerScope = rememberCoroutineScope()
-    var previousWidgetPageCount by remember { mutableIntStateOf(widgetPageCount) }
-
-    // Preserve the currently selected app page when widget insertion creates
-    // another widget page before it.
-    LaunchedEffect(widgetPageCount) {
-        val delta = widgetPageCount - previousWidgetPageCount
-        if (delta != 0 && pager.currentPage >= previousWidgetPageCount) {
-            pager.scrollToPage((pager.currentPage + delta).coerceIn(0, totalPages - 1))
-        }
-        previousWidgetPageCount = widgetPageCount
-    }
-    LaunchedEffect(totalPages) {
-        if (pager.currentPage >= totalPages) pager.scrollToPage((totalPages - 1).coerceAtLeast(0))
-    }
-
-    LaunchedEffect(HomeSignal.tick) {
-        appLibrary = false; qs = false; settings = false; picker = false; menu = null
-        folders = FolderStore.all(ctx)
-        if (pager.currentPage != widgetPageCount) {
-            if (LP.transitionStyle == 2) pager.scrollToPage(widgetPageCount) else pager.animateScrollToPage(widgetPageCount)
-        }
-    }
-    BackHandler(enabled = editHome || appLibrary || qs || settings || picker || addAppsScreen || menu != null || hiddenScreen || widgetManager || lockStudio || folderLockScreen) {
-        when {
-            editHome -> editHome = false
-            menu != null -> menu = null
-            homeEditMenu -> homeEditMenu = false
-            picker -> picker = false
-            addAppsScreen -> addAppsScreen = false
-            widgetManager -> widgetManager = false
-            hiddenScreen -> { hiddenScreen = false; hiddenUnlocked = false }
-            lockStudio -> lockStudio = false
-            folderLockScreen -> folderLockScreen = false
-            settings -> settings = false
-            qs -> qs = false
-            appLibrary -> appLibrary = false
-            else -> qs = false
-        }
-    }
-
-    fun swipeDownAction() {
-        when (LP.swipeDown) {
-            0 -> openShade(ctx)
-            1 -> qs = true
-            else -> appLibrary = true
-        }
-    }
-
-    val acc = remember { floatArrayOf(0f) }
-
-    CompositionLocalProvider(LocalAccent provides accent) {
-        Box(Modifier.fillMaxSize()) {
-            Wallpaper()
-            val edgeThresholdPx = with(androidx.compose.ui.platform.LocalDensity.current) { 76.dp.toPx() }
-            Box(
-                Modifier.align(Alignment.CenterStart).offset(x = 24.dp).width(28.dp).fillMaxHeight()
-                    .statusBarsPadding().navigationBarsPadding()
-                    .pointerInput(Unit) {
-                        var distance = 0f
-                        detectHorizontalDragGestures(
-                            onHorizontalDrag = { _, amount -> distance += amount },
-                            onDragEnd = { if (distance > edgeThresholdPx) appLibrary = true; distance = 0f },
-                            onDragCancel = { distance = 0f },
-                        )
-                    }
-            )
-
-            Column(Modifier.fillMaxSize().statusBarsPadding()) {
-                if (editHome) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Mono("EDIT HOME · DRAG TO REORDER", Vx.Ivory, 10, 1f, Modifier.weight(1f))
-                        VxButton("DONE") { editHome = false }
-                    }
-                }
-                if (LP.clockStyle != 3 && LP.clockPosition == 0) ClockHeader(tvConnected = false) { open(ctx, Intent(ctx, ConnectActivity::class.java)) }
-                Box(
-                    Modifier.weight(1f).fillMaxWidth()
-                        .pointerInput(Unit) {
-                            detectVerticalDragGestures(
-                                onDragStart = { acc[0] = 0f },
-                                onDragCancel = { acc[0] = 0f },
-                                onDragEnd = {
-                                    if (acc[0] < -140f) { /* App Library opens only from the dock or left-edge gesture. */ }
-                                    else if (acc[0] > 140f) swipeDownAction()
-                                },
-                            ) { _, d -> acc[0] += d }
-                        }
-                        .pointerInput(Unit) {
-                            detectTapGestures(
-                                onDoubleTap = {
-                                    if (LP.doubleTapLock) a11y(ctx, android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN, "Double-tap lock")
-                                },
-                                onLongPress = { buzz(); editHome = true; homeEditMenu = true },
-                            )
-                        },
-                ) {
-                    HorizontalPager(pager, Modifier.fillMaxSize()) { page ->
-                        val pageModifier = if (LP.transitionStyle == 1) Modifier.graphicsLayer {
-                            val offset = (pager.currentPage - page) + pager.currentPageOffsetFraction
-                            alpha = (1f - kotlin.math.abs(offset)).coerceIn(0.18f, 1f)
-                        } else Modifier
-                        Box(pageModifier.fillMaxSize()) {
-                        if (page < widgetPageCount) {
-                            WidgetsPage(widgets, widgetPageGroups[page], onAdd = { picker = true }, editMode = editHome)
-                        } else {
-                            val appPage = page - widgetPageCount
-                            val slice = pinned.drop(appPage * per).take(per)
-                            Column(Modifier.fillMaxSize()) {
-                                if (appPage == 0 && LP.clockStyle != 3 && LP.clockPosition == 1) ClockHeader(tvConnected = false) { open(ctx, Intent(ctx, ConnectActivity::class.java)) }
-                                if (appPage == 0 && folders.isNotEmpty()) {
-                                    FolderShortcuts(vm.repo, apps, folders, onOpen = { openFolderId = it; folderManager = true }, onManage = { openFolderId = null; folderManager = true }, editMode = editHome, onReorder = { folders = it })
-                                }
-                                AppGridPage(vm.repo, slice, onMenu = { menu = it }, modifier = Modifier.weight(1f), editMode = editHome, globalStartIndex = appPage * per, pageCapacity = per, onMoved = { target -> pagerScope.launch { pager.animateScrollToPage((widgetPageCount + target / per).coerceIn(widgetPageCount, totalPages - 1)) } })
-                            }
-                        }
-                        }
-                    }
-                }
-                PageDots(pager.currentPage, totalPages)
-                Dock(vm.repo, apps, onMenu = { menu = it }, onLibrary = { appLibrary = true }, onHidden = { appLibrary = false; hiddenScreen = true; hiddenUnlocked = false })
-            }
-
-            AnimatedVisibility(
-                visible = appLibrary,
-                enter = androidx.compose.animation.slideInHorizontally(
-                    initialOffsetX = { -it },
-                    animationSpec = androidx.compose.animation.core.tween(190, easing = androidx.compose.animation.core.FastOutSlowInEasing),
-                ) + fadeIn(animationSpec = androidx.compose.animation.core.tween(150)),
-                exit = androidx.compose.animation.slideOutHorizontally(
-                    targetOffsetX = { -it },
-                    animationSpec = androidx.compose.animation.core.tween(160, easing = androidx.compose.animation.core.FastOutLinearInEasing),
-                ) + fadeOut(animationSpec = androidx.compose.animation.core.tween(130)),
-            ) {
-                Box(Modifier.fillMaxSize()) {
-                    Box(Modifier.fillMaxSize().background(Color(0x99000000)).clickable { appLibrary = false })
-                    LeftAppLibrary(
-                        repo = vm.repo,
-                        apps = apps,
-                        onClose = { appLibrary = false },
-                        onMenu = { menu = it },
-                        onSettings = { appLibrary = false; settings = true },
-                        onHidden = { appLibrary = false; hiddenScreen = true; hiddenUnlocked = false },
-                        onFolderLock = { appLibrary = false; folderLockScreen = true },
-                    )
-                }
-            }
-            AnimatedVisibility(qs, enter = slideInVertically { -it } + fadeIn(), exit = slideOutVertically { -it } + fadeOut()) {
-                QuickPanel(onClose = { qs = false }, onSettings = { qs = false; settings = true })
-            }
-            if (settings) {
-                SettingsScreen(vm.repo, apps, onClose = { settings = false }, onManageWidgets = { settings = false; widgetManager = true }, onAppLock = { settings = false; lockStudio = true })
-                Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Mono("STG", Vx.Ivory, 18, 3f)
-                    Mono("SHIVA TECHNOLOGIES GROUP", Vx.Dim, 9, 1.5f)
-                }
-            }
-            if (widgetManager) WidgetManagerScreen(widgets, onAdd = { picker = true }, onClose = { widgetManager = false })
-            pendingWallpaperUri?.let { uri ->
-                WallpaperPreviewDialog(uri,
-                    onApply = {
-                        try {
-                            ctx.contentResolver.takePersistableUriPermission(android.net.Uri.parse(uri), Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                            LP.putString("customWallpaperUri", uri); LP.putInt("wallpaper", 3)
-                        } catch (_: Exception) { toast(ctx, "Unable to save this wallpaper.") }
-                        pendingWallpaperUri = null
-                    },
-                    onCancel = { pendingWallpaperUri = null },
-                )
-            }
-            if (homeEditMenu) HomeEditSheet(
-                onClose = { homeEditMenu = false },
-                onApps = { homeEditMenu = false; editHome = false; addAppsScreen = true },
-                onWidgets = { homeEditMenu = false; editHome = false; picker = true },
-                onWallpaper = { homeEditMenu = false; editHome = false; wallpaperPicker.launch(arrayOf("image/*")) },
-                onThemes = { homeEditMenu = false; editHome = false; settings = true },
-                onFolders = { homeEditMenu = false; editHome = false; folderManager = true },
-                onSettings = { homeEditMenu = false; editHome = false; settings = true },
-            )
-            if (lockStudio) AppLockHub(
-                repo = vm.repo, apps = apps,
-                onClose = { lockStudio = false },
-            )
-            if (folderLockScreen) FolderLockScreen(onClose = { folderLockScreen = false })
-            if (hiddenScreen) HiddenAppsScreen(vm.repo, apps, unlocked = hiddenUnlocked, onUnlock = { hiddenUnlocked = true }, onClose = { hiddenScreen = false; hiddenUnlocked = false })
-            if (picker) WidgetPicker(widgets, onPick = { picker = false; onAddWidget(it) }, onClose = { picker = false })
-            if (addAppsScreen) AddAppsToHomeScreen(vm.repo, apps, onClose = { addAppsScreen = false })
-            if (folderManager) FolderManagerDialog(vm.repo, apps, onClose = { folderManager = false; folders = FolderStore.all(ctx); HomeSignal.tick++ }, initialFolderId = openFolderId, onFoldersChanged = { folders = it; HomeSignal.tick++ })
-            if (branchManager) BranchManagerDialog(onClose = { branchManager = false })
-            menu?.let { app -> AppMenu(vm.repo, app, onClose = { menu = null }, onOrganize = { menu = null; openFolderId = null; folderManager = true }) }
-        }
-    }
-}
-
 @Composable
 fun WallpaperPreviewDialog(uri: String, onApply: () -> Unit, onCancel: () -> Unit) {
     val context = LocalContext.current
@@ -362,367 +93,7 @@ fun WallpaperPreviewDialog(uri: String, onApply: () -> Unit, onCancel: () -> Uni
 }
 
 @Composable
-private fun Wallpaper() {
-    when (LP.wallpaper) {
-        0 -> Canvas(Modifier.fillMaxSize().background(Vx.Graphite)) {
-            val pitch = 26.dp.toPx()
-            var y = pitch / 2
-            while (y < size.height) {
-                var x = pitch / 2
-                while (x < size.width) { drawCircle(Color(0xFF16161A), 2.4.dp.toPx(), Offset(x, y)); x += pitch }
-                y += pitch
-            }
-        }
-        1 -> Box(Modifier.fillMaxSize().background(Vx.Graphite))
-        2 -> {
-            val context = LocalContext.current
-            val bitmap = remember {
-                try {
-                    val drawable = WallpaperManager.getInstance(context).drawable ?: throw IllegalStateException("System wallpaper unavailable")
-                    val w = drawable.intrinsicWidth.coerceAtLeast(1).coerceAtMost(1600)
-                    val h = drawable.intrinsicHeight.coerceAtLeast(1).coerceAtMost(3000)
-                    android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888).also { b ->
-                        val canvas = android.graphics.Canvas(b)
-                        drawable.setBounds(0, 0, w, h); drawable.draw(canvas)
-                    }
-                } catch (_: Exception) { null }
-            }
-            if (bitmap != null) Image(bitmap.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            else Box(Modifier.fillMaxSize().background(Vx.Graphite))
-            Box(Modifier.fillMaxSize().background(Color(0x44000000)))
-        }
-        else -> {
-            val context = LocalContext.current
-            val uri = LP.customWallpaperUri
-            val bitmap = remember(uri) {
-                if (uri.isBlank()) null else try {
-                    context.contentResolver.openInputStream(android.net.Uri.parse(uri))?.use { android.graphics.BitmapFactory.decodeStream(it) }
-                } catch (_: Exception) { null }
-            }
-            if (bitmap != null) Image(bitmap.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            else Box(Modifier.fillMaxSize().background(Vx.Graphite))
-        }
-    }
-}
-
-@Composable
-private fun PageDots(current: Int, count: Int) {
-    val accent = LocalAccent.current
-    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.Center) {
-        repeat(count) {
-            Box(Modifier.padding(horizontal = 3.dp).size(if (it == current) 7.dp else 5.dp).clip(CircleShape).background(if (it == current) accent else Vx.Edge))
-        }
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun AppCell(repo: AppRepo, app: AppInfo, showLabel: Boolean, onMenu: (AppInfo) -> Unit, allowLongPressMenu: Boolean = true) {
-    val ctx = LocalContext.current
-    val accent = LocalAccent.current
-    val buzz = rememberBuzz()
-    val count = NotifCounts.counts.collectAsState().value[app.pkg] ?: 0
-    var askPin by remember(app.pkg) { mutableStateOf(false) }
-    var enteredPin by remember(app.pkg) { mutableStateOf("") }
-    var pinError by remember(app.pkg) { mutableStateOf("") }
-    fun launchApp() {
-        if (app.pkg in LP.lockedApps) { askPin = true; enteredPin = ""; pinError = "" }
-        else if (!repo.launch(app.pkg)) toast(ctx, "Cannot open " + app.label)
-    }
-    Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-            .combinedClickable(onClick = { buzz(); launchApp() }, onLongClick = { if (allowLongPressMenu) { buzz(); onMenu(app) } })
-            .padding(vertical = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Box {
-            AppIcon(repo, app.pkg, (62 * LP.iconScale / 100f).dp)
-            if (count > 0) Box(Modifier.align(Alignment.TopEnd).size(11.dp).clip(CircleShape).background(accent).border(1.5.dp, Vx.Graphite, CircleShape))
-        }
-        if (showLabel && LP.labels) {
-            Spacer(Modifier.height(4.dp))
-            Mono(app.label, Vx.Ivory, (10f * LP.labelScale / 100f).toInt().coerceAtLeast(8), 0f, Modifier.padding(horizontal = 2.dp).widthIn(max = 78.dp), maxLines = 1)
-        }
-    }
-    if (askPin) AlertDialog(onDismissRequest = { askPin = false }, title = { Text("Unlock " + app.label) },
-        text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            BasicTextField(enteredPin, { enteredPin = it.filter(Char::isDigit).take(8) }, singleLine = true,
-                textStyle = TextStyle(color = Vx.Ivory, fontSize = 20.sp),
-                decorationBox = { inner -> Box(Modifier.fillMaxWidth().background(Vx.Panel).padding(12.dp)) {
-                    if (enteredPin.isEmpty()) Text("Enter your 4–8 digit PIN", color = Vx.Dim); inner()
-                } })
-            if (pinError.isNotBlank()) Text(pinError, color = Color(0xFFFF6B57))
-        } },
-        confirmButton = { TextButton(onClick = { if (VyomPinVault.verify(ctx, enteredPin)) { askPin = false; if (!repo.launch(app.pkg)) toast(ctx, "Cannot open " + app.label) } else pinError = "Incorrect PIN" }) { Text("UNLOCK") } },
-        dismissButton = { TextButton(onClick = { askPin = false }) { Text("CANCEL") } })
-}
-
-@Composable
-private fun AppGridPage(repo: AppRepo, items: List<AppInfo>, onMenu: (AppInfo) -> Unit, modifier: Modifier = Modifier, editMode: Boolean = false, globalStartIndex: Int = 0, pageCapacity: Int = LP.cols * LP.rows, onMoved: (Int) -> Unit = {}) {
-    Column(modifier.fillMaxSize().padding(horizontal = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (items.isEmpty()) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Mono("Empty. Swipe up, long-press an app, choose ADD TO HOME.", Vx.Dim, 12, 0f, Modifier.padding(30.dp))
-            }
-        } else {
-            val visibleRows = ceil(items.size / LP.cols.toFloat()).toInt().coerceIn(1, LP.rows)
-            for (r in 0 until visibleRows) {
-                Row(Modifier.fillMaxWidth().height(112.dp)) {
-                    for (c in 0 until LP.cols) {
-                        Box(Modifier.weight(1f).fillMaxHeight().padding((LP.gridSpacing / 2f).dp), contentAlignment = Alignment.Center) {
-                            items.getOrNull(r * LP.cols + c)?.let { app ->
-                                val localIndex = r * LP.cols + c
-                                var dragOffset by remember(app.pkg) { mutableStateOf(Offset.Zero) }
-                                Box(
-                                    Modifier.offset { androidx.compose.ui.unit.IntOffset(dragOffset.x.toInt(), dragOffset.y.toInt()) }
-                                        .pointerInput(editMode, app.pkg, globalStartIndex, pageCapacity, items.size) {
-                                            if (editMode) detectDragGesturesAfterLongPress(
-                                                onDragStart = { dragOffset = Offset.Zero },
-                                                onDragEnd = {
-                                                    val cellW = size.width.toFloat().coerceAtLeast(1f)
-                                                    val cellH = size.height.toFloat().coerceAtLeast(1f)
-                                                    val pageDelta = when {
-                                                        dragOffset.x > cellW * LP.cols * .45f -> pageCapacity
-                                                        dragOffset.x < -cellW * LP.cols * .45f -> -pageCapacity
-                                                        else -> 0
-                                                    }
-                                                    val dx = if (pageDelta == 0) (dragOffset.x / cellW).toInt() else 0
-                                                    val dy = (dragOffset.y / cellH).toInt()
-                                                    val from = LP.pins.indexOf(app.pkg)
-                                                    val target = (globalStartIndex + localIndex + pageDelta + dy * LP.cols + dx).coerceIn(0, (LP.pins.size - 1).coerceAtLeast(0))
-                                                    if (from >= 0 && target != from && LP.pins.isNotEmpty()) {
-                                                        val moved = LP.pins.removeAt(from)
-                                                        LP.pins.add(target.coerceIn(0, LP.pins.size), moved)
-                                                        LP.saveLists()
-                                                        onMoved(target)
-                                                    }
-                                                    dragOffset = Offset.Zero
-                                                },
-                                                onDragCancel = { dragOffset = Offset.Zero },
-                                            ) { change, amount ->
-                                                change.consume()
-                                                dragOffset += amount
-                                            }
-                                        },
-                                ) {
-                                    AppCell(repo, app, true, onMenu, allowLongPressMenu = !editMode)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun Dock(repo: AppRepo, apps: List<AppInfo>, onMenu: (AppInfo) -> Unit, onLibrary: () -> Unit, onHidden: () -> Unit) {
-    val accent = LocalAccent.current
-    val shape = RoundedCornerShape(26.dp)
-    val items = LP.dock.mapNotNull { p -> apps.firstOrNull { it.pkg == p } }.take(LP.dockSlots - 1)
-    Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp)
-        .clip(shape).background(Color(0xCC111113)).border(1.dp, Vx.Edge, shape).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        val leftCount = (LP.dockSlots - 1) / 2
-        val rightCount = LP.dockSlots - 1 - leftCount
-        val left = items.take(leftCount); val right = items.drop(leftCount)
-        left.forEach { app -> val index = LP.dock.indexOf(app.pkg); Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { DockAppCell(repo, app, index, onMenu) } }
-        repeat((leftCount - left.size).coerceAtLeast(0)) { Spacer(Modifier.weight(1f)) }
-        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-            Box(Modifier.size(50.dp).clip(CircleShape).background(Vx.Ghost).border(1.dp, accent, CircleShape)
-                .combinedClickable(onClick = { onLibrary() }, onLongClick = { onHidden() }), contentAlignment = Alignment.Center) {
-                Canvas(Modifier.size(22.dp)) {
-                    for (r in 0..2) for (c in 0..2) drawCircle(accent, 2.2.dp.toPx(), Offset((c + 0.5f) * size.width / 3, (r + 0.5f) * size.height / 3))
-                }
-            }
-        }
-        right.forEach { app -> val index = LP.dock.indexOf(app.pkg); Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { DockAppCell(repo, app, index, onMenu) } }
-        repeat((rightCount - right.size).coerceAtLeast(0)) { Spacer(Modifier.weight(1f)) }
-    }
-}
-
-@Composable
-private fun DockAppCell(repo: AppRepo, app: AppInfo, originalIndex: Int, onMenu: (AppInfo) -> Unit) {
-    var offset by remember(app.pkg) { mutableStateOf(Offset.Zero) }
-    Box(Modifier.offset { androidx.compose.ui.unit.IntOffset(offset.x.toInt(), offset.y.toInt()) }
-        .pointerInput(app.pkg, originalIndex) {
-            detectDragGesturesAfterLongPress(
-                onDragEnd = {
-                    val direction = when {
-                        offset.x > size.width * .35f -> 1
-                        offset.x < -size.width * .35f -> -1
-                        else -> 0
-                    }
-                    val from = LP.dock.indexOf(app.pkg)
-                    val to = (from + direction).coerceIn(0, LP.dock.lastIndex)
-                    if (from >= 0 && to in LP.dock.indices && from != to) {
-                        val moved = LP.dock.removeAt(from)
-                        LP.dock.add(to, moved)
-                        LP.saveLists()
-                    }
-                    offset = Offset.Zero
-                },
-                onDragCancel = { offset = Offset.Zero },
-            ) { change, amount -> change.consume(); offset += amount }
-        }) {
-        AppCell(repo, app, false, onMenu, allowLongPressMenu = false)
-    }
-}
-
-// ------------------------------------------------------------------------ widgets page
-
-@Composable
-private fun WidgetsPage(widgets: WidgetController, ids: List<Int>, onAdd: () -> Unit, editMode: Boolean = false) {
-    fun moveWidget(id: Int, direction: Int) {
-        val from = LP.widgetIds.indexOf(id)
-        val to = (from + direction).coerceIn(0, LP.widgetIds.lastIndex)
-        if (from >= 0 && to in LP.widgetIds.indices && from != to) {
-            val moved = LP.widgetIds.removeAt(from)
-            LP.widgetIds.add(to, moved)
-            LP.saveLists()
-        }
-    }
-    if (ids.isEmpty()) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Mono("NO WIDGETS", Vx.Ivory, 14, 2f)
-                Mono("Add widgets from the Vyom+ Settings app.", Vx.Dim, 11)
-            }
-        }
-    } else {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            ids.forEachIndexed { index, id ->
-                var drag by remember(id) { mutableStateOf(Offset.Zero) }
-                Box(Modifier.fillMaxWidth().offset { androidx.compose.ui.unit.IntOffset(drag.x.toInt(), drag.y.toInt()) }
-                    .pointerInput(editMode, id, ids) {
-                        if (editMode) detectDragGestures(onDragEnd = { drag = Offset.Zero }, onDragCancel = { drag = Offset.Zero }) { change, amount ->
-                            change.consume(); drag += amount
-                            if (kotlin.math.abs(drag.y) > size.height * .35f) {
-                                val from = LP.widgetIds.indexOf(id)
-                                val to = (from + if (drag.y > 0) 1 else -1).coerceIn(0, LP.widgetIds.lastIndex)
-                                if (from >= 0 && to in LP.widgetIds.indices && from != to) { val item = LP.widgetIds.removeAt(from); LP.widgetIds.add(to, item); LP.saveLists() }
-                                drag = Offset.Zero
-                            }
-                        }
-                    }) {
-                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                            HostedWidget(widgets, id)
-                            if (editMode) WidgetEditControls(widgets, id, index, ids.size, ::moveWidget)
-                        }
-                    }
-            }
-        }
-    }
-}
-
-@Composable
-private fun HostedWidget(widgets: WidgetController, id: Int) {
-    val info = remember(id) { widgets.manager.getAppWidgetInfo(id) } ?: return
-    val density = androidx.compose.ui.platform.LocalDensity.current
-    val baseHeight = info.minHeight.dp.coerceAtLeast(88.dp)
-    val sizeClass = LP.widgetSizes[id] ?: 1
-    val h = when (sizeClass) {
-        0 -> baseHeight.coerceIn(88.dp, 116.dp)
-        1 -> baseHeight.coerceIn(120.dp, 150.dp)
-        2 -> baseHeight.coerceIn(156.dp, 190.dp)
-        else -> baseHeight.coerceIn(196.dp, 230.dp)
-    }
-    val widthFraction = when (sizeClass) { 0 -> .64f; 1 -> .82f; else -> 1f }
-    var measuredWidthPx by remember(id) { mutableIntStateOf(0) }
-    val shape = RoundedCornerShape(18.dp)
-    Box(Modifier.fillMaxWidth(widthFraction).height(h).onSizeChanged { measuredWidthPx = it.width }
-        .clip(shape).background(Vx.Panel).border(1.dp, Vx.Edge, shape)) {
-        androidx.compose.ui.viewinterop.AndroidView(
-            factory = { c -> widgets.host.createView(c, id, info) },
-            update = { v ->
-                val wd = if (measuredWidthPx > 0) with(density) { measuredWidthPx.toDp().value.toInt() } else info.minWidth.coerceAtLeast(120)
-                val hd = h.value.toInt().coerceAtLeast(88)
-                v.updateAppWidgetSize(null, wd, hd, wd, hd)
-            },
-            modifier = Modifier.fillMaxSize(),
-        )
-    }
-}
-
-@Composable
-private fun WidgetEditControls(widgets: WidgetController, id: Int, index: Int, total: Int, move: (Int, Int) -> Unit) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-            Mono("SIZE", Vx.Dim, 9, 1f)
-            listOf("S", "M", "L", "XL").forEachIndexed { size, label ->
-                VxButton(if ((LP.widgetSizes[id] ?: 1) == size) "• $label" else label, Modifier.weight(1f)) { LP.setWidgetSize(id, size) }
-            }
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            VxButton("MOVE UP", Modifier.weight(1f)) { if (index > 0) move(id, -1) }
-            VxButton("MOVE DOWN", Modifier.weight(1f)) { if (index < total - 1) move(id, 1) }
-            VxButton("REMOVE", Modifier.weight(1f)) { widgets.host.deleteAppWidgetId(id); LP.removeWidget(id) }
-        }
-    }
-}
-
-@Composable
-private fun WidgetPicker(widgets: WidgetController, onPick: (AppWidgetProviderInfo) -> Unit, onClose: () -> Unit) {
-    val list = remember { widgets.providers() }
-    Column(Modifier.fillMaxSize().background(Vx.Graphite).statusBarsPadding().navigationBarsPadding().padding(14.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Mono("ADD WIDGET", Vx.Ivory, 14, 3f)
-            Spacer(Modifier.weight(1f))
-            VxButton("CLOSE") { onClose() }
-        }
-        Spacer(Modifier.height(10.dp))
-        androidx.compose.foundation.lazy.LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(list.size) { i ->
-                val p = list[i]
-                VxCard(Modifier.clickable { onPick(p) }) {
-                    Mono(widgets.label(p), Vx.Ivory, 14)
-                    Mono(widgets.appLabel(p), Vx.Dim, 11)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun AppMenu(repo: AppRepo, app: AppInfo, onClose: () -> Unit, onOrganize: () -> Unit) {
-    val ctx = LocalContext.current
-    val iconPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) try {
-            ctx.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            ctx.getSharedPreferences("vyomplus_icons_${BranchProfiles.selected(ctx)}", android.content.Context.MODE_PRIVATE).edit().putString("icon_${app.pkg}", uri.toString()).apply()
-            repo.evict(app.pkg)
-            onClose()
-        } catch (_: Exception) { toast(ctx, "Unable to save this icon.") }
-    }
-    val pinned = app.pkg in LP.pins
-    val docked = app.pkg in LP.dock
-    Box(Modifier.fillMaxSize().background(Color(0xAA000000)).clickable { onClose() }, contentAlignment = Alignment.Center) {
-        VxCard(Modifier.padding(30.dp).clickable(enabled = false) {}) {
-            Mono(app.label.uppercase(), Vx.Ivory, 14, 2f)
-            Spacer(Modifier.height(6.dp))
-            VxButton(if (pinned) "REMOVE FROM HOME" else "ADD TO HOME", Modifier.fillMaxWidth()) { LP.togglePin(app.pkg); onClose() }
-            VxButton(if (docked) "REMOVE FROM DOCK" else "ADD TO DOCK", Modifier.fillMaxWidth()) {
-                if (!LP.toggleDock(app.pkg)) toast(ctx, "Dock is full (${LP.dockSlots - 1} apps)")
-                onClose()
-            }
-            VxButton("SET CUSTOM ICON", Modifier.fillMaxWidth()) { iconPicker.launch(arrayOf("image/*")) }
-            VxButton("RESET CUSTOM ICON", Modifier.fillMaxWidth()) {
-                ctx.getSharedPreferences("vyomplus_icons_${BranchProfiles.selected(ctx)}", android.content.Context.MODE_PRIVATE).edit().remove("icon_${app.pkg}").apply()
-                repo.evict(app.pkg); onClose()
-            }
-            VxButton("ADD TO FOLDER / GROUP", Modifier.fillMaxWidth()) { onOrganize() }
-            VxButton("APP INFO", Modifier.fillMaxWidth()) { appInfo(ctx, app.pkg); onClose() }
-            VxButton("UNINSTALL", Modifier.fillMaxWidth()) { uninstall(ctx, app.pkg); onClose() }
-        }
-    }
-}
-
-
-
-@Composable
-private fun HiddenAppsScreen(repo: AppRepo, apps: List<AppInfo>, unlocked: Boolean, onUnlock: () -> Unit, onClose: () -> Unit) {
+fun HiddenAppsScreen(repo: AppRepo, apps: List<AppInfo>, unlocked: Boolean, onUnlock: () -> Unit, onClose: () -> Unit) {
     val ctx = LocalContext.current
     val activity = ctx as? androidx.fragment.app.FragmentActivity
     var pin by remember { mutableStateOf("") }
@@ -777,6 +148,7 @@ private fun HiddenAppsScreen(repo: AppRepo, apps: List<AppInfo>, unlocked: Boole
                         AppIcon(repo, app.pkg, 58.dp)
                         Spacer(Modifier.height(7.dp))
                         Text(app.label, color = Vx.Ivory, maxLines = 2, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis, style = TextStyle(fontSize = 11.sp, lineHeight = 14.sp))
+                        VxButton("Unhide") { LP.setHidden(app.pkg, false) }
                     }
                 }
             }
@@ -785,160 +157,6 @@ private fun HiddenAppsScreen(repo: AppRepo, apps: List<AppInfo>, unlocked: Boole
         }
     }
     pendingLockedApp?.let { app -> ProtectedAppLaunchDialog(repo, app, onDismiss = { pendingLockedApp = null }, onLaunched = {}) }
-}
-
-
-@Composable
-private fun LockScreenStudio(onClose: () -> Unit) {
-    val ctx = LocalContext.current
-    val prefs = remember { ctx.getSharedPreferences("vyom_lock_studio", android.content.Context.MODE_PRIVATE) }
-    var style by remember { mutableIntStateOf(prefs.getInt("clock_style", 0)) }
-    var color by remember { mutableIntStateOf(prefs.getInt("clock_color", 0)) }
-    var position by remember { mutableIntStateOf(prefs.getInt("clock_position", 1)) }
-    var depth by remember { mutableStateOf(prefs.getBoolean("depth_preview", true)) }
-    var status by remember { mutableStateOf("") }
-    var leftShortcut by remember { mutableStateOf(prefs.getString("left_shortcut", "Phone") ?: "Phone") }
-    var rightShortcut by remember { mutableStateOf(prefs.getString("right_shortcut", "Camera") ?: "Camera") }
-    val shortcutChoices = listOf("None", "Phone", "Camera", "Flashlight")
-
-    val colors = listOf(Color.White, Color(0xFFFFD36E), Color(0xFFB9D7FF), Color(0xFFB8F2D2), Color(0xFFFFB6C1))
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) {
-            try {
-                val stream = ctx.contentResolver.openInputStream(uri)
-                val bitmap = stream?.use { BitmapFactory.decodeStream(it) }
-                if (bitmap != null) {
-                    WallpaperManager.getInstance(ctx).setBitmap(bitmap, null, true, WallpaperManager.FLAG_LOCK)
-                    status = "Lock-screen wallpaper applied."
-                } else status = "Could not read that image."
-            } catch (e: Exception) { status = "Unable to apply lock wallpaper: ${e.message}" }
-        }
-    }
-    Column(Modifier.fillMaxSize().background(Vx.Graphite).statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Mono("LOCK SCREEN STUDIO", Vx.Ivory, 14, 2f)
-            Spacer(Modifier.weight(1f))
-            VxButton("DONE") { onClose() }
-        }
-        Spacer(Modifier.height(14.dp))
-        Box(Modifier.fillMaxWidth().height(390.dp).clip(RoundedCornerShape(28.dp)).background(Color(0xFF25272A)), contentAlignment = Alignment.Center) {
-            Column(Modifier.fillMaxSize().padding(top = if (position == 0) 28.dp else if (position == 2) 235.dp else 125.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                val clock = when (style) { 1 -> "10:09"; 2 -> "10 09"; 3 -> "10 09"; else -> "10:09" }
-                Mono(clock, colors[color], if (style == 3) 40 else 48, if (style == 2) 5f else 1f)
-                Mono("SATURDAY  19 DEC", colors[color].copy(alpha = .8f), 10, 2f)
-            }
-            if (depth) Mono("DEPTH EFFECT PREVIEW", Vx.Ivory.copy(alpha = .65f), 9, 2f, Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp))
-            Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 34.dp, vertical = 42.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                Mono(if (leftShortcut == "None") "—" else leftShortcut.uppercase(), Vx.Ivory, 9, 1f)
-                Mono(if (rightShortcut == "None") "—" else rightShortcut.uppercase(), Vx.Ivory, 9, 1f)
-            }
-
-        }
-        Spacer(Modifier.height(14.dp))
-        Mono("CLOCK STYLE", Vx.Ivory, 11, 2f)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf("Digital", "Thin", "Dot", "Stack").forEachIndexed { i, label -> VxButton(label, Modifier.weight(1f), accent = style == i) { style = i; prefs.edit().putInt("clock_style", i).apply() } }
-        }
-        Spacer(Modifier.height(12.dp))
-        Mono("CLOCK COLOUR", Vx.Ivory, 11, 2f)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            colors.forEachIndexed { i, c -> Box(Modifier.size(34.dp).clip(CircleShape).background(c).border(if (color == i) 3.dp else 0.dp, Vx.Ivory, CircleShape).clickable { color = i; prefs.edit().putInt("clock_color", i).apply() }) }
-        }
-        Spacer(Modifier.height(12.dp))
-        Mono("CLOCK POSITION", Vx.Ivory, 11, 2f)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf("Top", "Centre", "Bottom").forEachIndexed { i, label -> VxButton(label, Modifier.weight(1f), accent = position == i) { position = i; prefs.edit().putInt("clock_position", i).apply() } }
-        }
-        Mono("LOCK-SCREEN SHORTCUT PREVIEW", Vx.Ivory, 11, 2f)
-        Mono("Choose the left and right shortcuts shown in this design preview.", Vx.Dim, 10)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            VxButton("LEFT: $leftShortcut", Modifier.weight(1f)) {
-                val next = shortcutChoices[(shortcutChoices.indexOf(leftShortcut) + 1) % shortcutChoices.size]
-                leftShortcut = next
-                prefs.edit().putString("left_shortcut", next).apply()
-            }
-            VxButton("RIGHT: $rightShortcut", Modifier.weight(1f)) {
-                val next = shortcutChoices[(shortcutChoices.indexOf(rightShortcut) + 1) % shortcutChoices.size]
-                rightShortcut = next
-                prefs.edit().putString("right_shortcut", next).apply()
-            }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Mono("Depth-style preview", Vx.Ivory, 12, 0f, Modifier.weight(1f))
-            androidx.compose.material3.Switch(checked = depth, onCheckedChange = { depth = it; prefs.edit().putBoolean("depth_preview", it).apply() })
-        }
-        Mono("Clock styling and shortcut placement are saved as a Vyom+ preview. Android/OEM lock-screen shortcuts and clock rendering are controlled by the system.", Vx.Dim, 10)
-        VxButton("CHOOSE LOCK-SCREEN WALLPAPER", Modifier.fillMaxWidth()) { picker.launch("image/*") }
-        if (status.isNotBlank()) Mono(status, Vx.Ivory, 11)
-    }
-}
-
-
-@Composable
-private fun HomeEditSheet(
-    onClose: () -> Unit, onApps: () -> Unit, onWidgets: () -> Unit,
-    onWallpaper: () -> Unit, onThemes: () -> Unit, onFolders: () -> Unit, onSettings: () -> Unit,
-) {
-    Box(Modifier.fillMaxSize().background(Color(0x99000000)).clickable { onClose() }, contentAlignment = Alignment.BottomCenter) {
-        VxCard(Modifier.fillMaxWidth().padding(12.dp).clickable(enabled = false) {}) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Mono("CUSTOMIZE HOME SCREEN", Vx.Ivory, 12, 2f)
-                Spacer(Modifier.weight(1f))
-                VxButton("CLOSE") { onClose() }
-            }
-            VxButton("ADD APPS", Modifier.fillMaxWidth(), accent = true) { onApps() }
-            VxButton("ADD WIDGETS · SIZE & POSITION", Modifier.fillMaxWidth()) { onWidgets() }
-            VxButton("WALLPAPER · GALLERY / SYSTEM", Modifier.fillMaxWidth()) { onWallpaper() }
-            VxButton("ICON THEMES · DOT / ORIGINAL", Modifier.fillMaxWidth()) { onThemes() }
-            VxButton("CREATE / MANAGE FOLDERS", Modifier.fillMaxWidth()) { onFolders() }
-            VxButton("HOME SCREEN SETTINGS", Modifier.fillMaxWidth()) { onSettings() }
-            Mono("Long-press an app for app-specific actions. Changes are saved to the active branch.", Vx.Dim, 10)
-        }
-    }
-}
-
-
-
-
-
-
-
-@Composable
-private fun WidgetManagerScreen(widgets: WidgetController, onAdd: () -> Unit, onClose: () -> Unit) {
-    val ids = LP.widgetIds.toList()
-    Column(
-        Modifier.fillMaxSize().background(Vx.Graphite).statusBarsPadding().navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Mono("WIDGET MANAGEMENT", Vx.Ivory, 13, 2f)
-            Spacer(Modifier.weight(1f))
-            VxButton("DONE") { onClose() }
-        }
-        VxButton("ADD WIDGET", Modifier.fillMaxWidth(), accent = true) { onAdd() }
-        if (ids.isEmpty()) {
-            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                Mono("No widgets added yet.", Vx.Dim, 11)
-            }
-        } else {
-            Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                ids.forEachIndexed { index, id ->
-                    HostedWidget(widgets, id)
-                    WidgetEditControls(widgets, id, index, ids.size) { widgetId, direction ->
-                        val from = LP.widgetIds.indexOf(widgetId)
-                        val to = (from + direction).coerceIn(0, LP.widgetIds.lastIndex)
-                        if (from >= 0 && to in LP.widgetIds.indices && from != to) {
-                            val moved = LP.widgetIds.removeAt(from)
-                            LP.widgetIds.add(to, moved)
-                            LP.saveLists()
-                        }
-                    }
-                }
-            }
-        }
-    }
 }
 
 object VyomPinVault {
@@ -964,8 +182,8 @@ object VyomPinVault {
     }
 }
 
-
 private data class LibraryGroup(val name: String, val symbol: String)
+
 private val libraryGroups = listOf(
     LibraryGroup("Communication", "chat"),
     LibraryGroup("Social", "people"),
@@ -1032,7 +250,6 @@ private fun appLibraryCategory(context: android.content.Context, app: AppInfo): 
     }
 }
 
-
 @Composable
 private fun LibraryCategoryIcon(category: String, modifier: Modifier = Modifier) {
     val ink = Color(0xFFB9B3AA)
@@ -1072,6 +289,7 @@ private fun LibraryCategoryIcon(category: String, modifier: Modifier = Modifier)
         }
     }
 }
+
 @Composable
 private fun CategoryFolderCard(group: LibraryGroup, count: Int, onClick: () -> Unit) {
     val shape = RoundedCornerShape(27.dp)
@@ -1097,7 +315,7 @@ private fun CategoryFolderCard(group: LibraryGroup, count: Int, onClick: () -> U
         ) {
             Box(
                 Modifier.size(62.dp).clip(RoundedCornerShape(19.dp))
-                    .background(Color(0xFF111113))
+                    .background(Vx.Panel)
                     .border(1.dp, Color(0xFF38383B), RoundedCornerShape(22.dp)),
                 contentAlignment = Alignment.Center,
             ) {
@@ -1113,7 +331,7 @@ private fun CategoryFolderCard(group: LibraryGroup, count: Int, onClick: () -> U
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun LeftAppLibrary(
+fun LeftAppLibrary(
     repo: AppRepo, apps: List<AppInfo>, onClose: () -> Unit, onMenu: (AppInfo) -> Unit,
     onSettings: () -> Unit, onHidden: () -> Unit, onFolderLock: () -> Unit,
 ) {
@@ -1186,7 +404,7 @@ private fun LeftAppLibrary(
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
             Modifier.weight(1f).height(42.dp).clip(RoundedCornerShape(22.dp))
-                .background(Color(0xFF111113)).border(1.dp, Vx.Edge, RoundedCornerShape(22.dp))
+                .background(Vx.Panel).border(1.dp, Vx.Edge, RoundedCornerShape(22.dp))
                 .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -1242,7 +460,7 @@ private fun LeftAppLibrary(
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Column(
                             Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 10.dp)
-                                .clip(RoundedCornerShape(22.dp)).background(Color(0xFF111113))
+                                .clip(RoundedCornerShape(22.dp)).background(Vx.Panel)
                                 .border(1.dp, Vx.Edge, RoundedCornerShape(22.dp)).padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
@@ -1266,13 +484,13 @@ private fun LeftAppLibrary(
                 }
             } else {
                 LazyVerticalGrid(
-                    columns = GridCells.Fixed(2),
+                    columns = GridCells.Fixed(LP.drawerCols),
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     contentPadding = PaddingValues(start = 2.dp, end = 2.dp, top = 8.dp, bottom = 14.dp),
                 ) {
-                    items(folderApps, key = { it.pkg }) { app ->
+                    items(when (LP.drawerSort) { 1 -> folderApps.reversed(); 2 -> folderApps.sortedBy { it.pkg }; else -> folderApps }, key = { it.pkg }) { app ->
                         val cardShape = RoundedCornerShape(20.dp)
                         Column(
                             Modifier.fillMaxWidth()
@@ -1288,10 +506,10 @@ private fun LeftAppLibrary(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center,
                         ) {
-                            AppIcon(repo, app.pkg, 62.dp, original = true)
+                            AppIcon(repo, app.pkg, 62.dp)
                             Spacer(Modifier.height(9.dp))
                             Text(
-                                text = app.label,
+                                text = repo.label(app),
                                 modifier = Modifier.fillMaxWidth(),
                                 color = Vx.Ivory,
                                 fontSize = 11.sp,
@@ -1351,7 +569,6 @@ private fun LeftAppLibrary(
     }
 }
 
-
 @Composable
 private fun PinLengthSelector(selected: Int, onSelect: (Int) -> Unit) {
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -1369,7 +586,7 @@ private fun PinLengthSelector(selected: Int, onSelect: (Int) -> Unit) {
 }
 
 @Composable
-private fun AppLockHub(repo: AppRepo, apps: List<AppInfo>, onClose: () -> Unit) {
+fun AppLockHub(repo: AppRepo, apps: List<AppInfo>, onClose: () -> Unit) {
     val ctx = LocalContext.current
     var authenticated by remember { mutableStateOf(false) }
     var pin by remember { mutableStateOf("") }
@@ -1439,7 +656,7 @@ private fun AppLockHub(repo: AppRepo, apps: List<AppInfo>, onClose: () -> Unit) 
 }
 
 @Composable
-private fun FolderLockScreen(onClose: () -> Unit) {
+fun FolderLockScreen(onClose: () -> Unit) {
     val ctx = LocalContext.current
     var folders by remember { mutableStateOf(FolderStore.allAcrossBranches(ctx)) }
     LaunchedEffect(HomeSignal.tick) { folders = FolderStore.allAcrossBranches(ctx) }
@@ -1496,7 +713,7 @@ fun PinKeypad(
     val keys = listOf("1","2","3","4","5","6","7","8","9","finger","0","back")
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(if (compact) 20.dp else 26.dp))
-            .background(Color(0xFF141416))
+            .background(Vx.Panel)
             .border(1.dp, Vx.Edge, RoundedCornerShape(if (compact) 20.dp else 26.dp))
             .padding(if (compact) 12.dp else 18.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1512,7 +729,7 @@ fun PinKeypad(
             repeat(maxDigits) { i ->
                 Box(
                     Modifier.size(if (compact) 9.dp else 11.dp).clip(CircleShape)
-                        .background(if (i < value.length) LocalAccent.current else Color(0xFF38383D))
+                        .background(if (i < value.length) LocalAccent.current else Vx.Edge)
                 )
             }
         }
@@ -1528,8 +745,8 @@ fun PinKeypad(
                     Box(
                         Modifier.weight(1f).height(if (compact) 43.dp else 52.dp)
                             .clip(RoundedCornerShape(15.dp))
-                            .background(if (isAction) Color(0xFF202024) else Color(0xFF242428))
-                            .border(1.dp, if (isAction) Vx.Edge else Color(0xFF303035), RoundedCornerShape(15.dp))
+                            .background(if (isAction) Vx.Ghost else Vx.Ghost)
+                            .border(1.dp, if (isAction) Vx.Edge else Vx.Edge, RoundedCornerShape(15.dp))
                             .clickable {
                                 when (key) {
                                     "back" -> if (value.isNotEmpty()) onValueChange(value.dropLast(1))
@@ -1553,7 +770,6 @@ fun PinKeypad(
     }
 }
 
-
 @Composable
 fun ProtectedAppLaunchDialog(repo: AppRepo, app: AppInfo, onDismiss: () -> Unit, onLaunched: () -> Unit) {
     val ctx = LocalContext.current
@@ -1571,33 +787,4 @@ fun ProtectedAppLaunchDialog(repo: AppRepo, app: AppInfo, onDismiss: () -> Unit,
         }) { Text("UNLOCK", color = LocalAccent.current) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("CANCEL", color = Vx.Dim) } },
     )
-}
-
-
-@Composable
-private fun AddAppsToHomeScreen(repo: AppRepo, apps: List<AppInfo>, onClose: () -> Unit) {
-    var query by remember { mutableStateOf("") }
-    val visible = remember(apps, query, LP.hidden.toList()) {
-        apps.filter { it.pkg !in LP.hidden && (query.isBlank() || it.label.contains(query, true) || it.pkg.contains(query, true)) }.sortedBy { it.label.lowercase() }
-    }
-    Column(Modifier.fillMaxSize().background(Vx.Graphite).statusBarsPadding().navigationBarsPadding().padding(18.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) { Mono("ADD APPS", Vx.Ivory, 17, 2f); Mono("Choose apps to show on your home screen", Vx.Dim, 9) }
-            VxButton("DONE") { onClose() }
-        }
-        Spacer(Modifier.height(12.dp))
-        androidx.compose.material3.OutlinedTextField(value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth(), placeholder = { Text("Search installed apps") }, singleLine = true)
-        Spacer(Modifier.height(8.dp))
-        Mono("\${LP.pins.size} APPS ON HOME", Vx.Dim, 9, 1f)
-        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(visible, key = { it.pkg }) { app ->
-                val added = app.pkg in LP.pins
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(Vx.Panel).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    AppIcon(repo, app.pkg, 42.dp); Spacer(Modifier.width(12.dp))
-                    Mono(app.label, Vx.Ivory, 11, 0f, Modifier.weight(1f))
-                    VxButton(if (added) "REMOVE" else "ADD", accent = !added) { LP.togglePin(app.pkg) }
-                }
-            }
-        }
-    }
 }

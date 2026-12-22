@@ -48,73 +48,11 @@ object BranchProfiles {
 
     fun switch(ctx: Context, target: Int) {
         if (target !in 0..2 || target == selected(ctx)) return
-        save(ctx, selected(ctx))
-        load(ctx, target)
-        ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit().putInt(SELECTED, target).apply()
-    }
-
-    fun initialize(ctx: Context) {
         val p = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE)
-        if (!p.getBoolean("initialized", false)) {
-            save(ctx, 0)
-            p.edit().putBoolean("initialized", true).apply()
-        } else load(ctx, selected(ctx))
-    }
-
-    private fun save(ctx: Context, branch: Int) {
-        val p = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit()
-        fun k(name: String) = "b${branch}_$name"
-        p.putString(k("pins"), LP.pins.joinToString("|"))
-            .putString(k("dock"), LP.dock.joinToString("|"))
-            .putString(k("hidden"), LP.hidden.joinToString("|"))
-            .putString(k("widgets"), LP.widgetIds.joinToString("|"))
-        LP.widgetIds.forEach { id -> p.putInt(k("widgetSize_$id"), LP.widgetSizes[id] ?: 1) }
-        p.putInt(k("accent"), LP.accent).putInt(k("shape"), LP.shape).putInt(k("iconThemeMode"), LP.iconThemeMode)
-            .putInt(k("cols"), LP.cols).putInt(k("rows"), LP.rows).putInt(k("gridSpacing"), LP.gridSpacing)
-            .putInt(k("iconScale"), LP.iconScale).putInt(k("clockStyle"), LP.clockStyle).putInt(k("clockPosition"), LP.clockPosition)
-            .putInt(k("wallpaper"), LP.wallpaper).putString(k("customWallpaperUri"), LP.customWallpaperUri)
-            .putInt(k("drawerCols"), LP.drawerCols).putInt(k("drawerSort"), LP.drawerSort)
-            .putInt(k("dockSlots"), LP.dockSlots).putInt(k("labelScale"), LP.labelScale)
-            .putInt(k("folderStyle"), LP.folderStyle).putInt(k("transitionStyle"), LP.transitionStyle)
-            .putInt(k("swipeDown"), LP.swipeDown)
-            .putBoolean(k("labels"), LP.labels).putBoolean(k("h24"), LP.h24)
-            .putBoolean(k("doubleTapLock"), LP.doubleTapLock).putBoolean(k("haptics"), LP.haptics)
-            .putBoolean(k("anim"), LP.anim).apply()
-    }
-
-    private fun load(ctx: Context, branch: Int) {
-        val p = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE)
-        fun k(name: String) = "b${branch}_$name"
-        fun list(name: String) = (p.getString(k(name), "") ?: "").split("|").filter { it.isNotBlank() }
-        LP.pins.clear(); LP.pins.addAll(list("pins"))
-        LP.dock.clear(); LP.dock.addAll(list("dock"))
-        LP.hidden.clear(); LP.hidden.addAll(list("hidden"))
-        LP.widgetIds.clear(); LP.widgetIds.addAll(list("widgets").mapNotNull { it.toIntOrNull() })
-        LP.widgetSizes.clear(); LP.widgetIds.forEach { id -> LP.setWidgetSize(id, p.getInt(k("widgetSize_$id"), 1)) }
-        LP.putInt("accent", p.getInt(k("accent"), LP.accent))
-        LP.putInt("shape", p.getInt(k("shape"), LP.shape))
-        LP.putInt("iconThemeMode", p.getInt(k("iconThemeMode"), LP.iconThemeMode))
-        LP.putInt("cols", p.getInt(k("cols"), LP.cols))
-        LP.putInt("rows", p.getInt(k("rows"), LP.rows))
-        LP.putInt("gridSpacing", p.getInt(k("gridSpacing"), LP.gridSpacing))
-        LP.putInt("iconScale", p.getInt(k("iconScale"), LP.iconScale))
-        LP.putInt("clockStyle", p.getInt(k("clockStyle"), LP.clockStyle))
-        LP.putInt("clockPosition", p.getInt(k("clockPosition"), LP.clockPosition))
-        LP.putInt("wallpaper", p.getInt(k("wallpaper"), LP.wallpaper))
-        LP.putString("customWallpaperUri", p.getString(k("customWallpaperUri"), LP.customWallpaperUri) ?: "")
-        LP.putInt("drawerCols", p.getInt(k("drawerCols"), LP.drawerCols))
-        LP.putInt("drawerSort", p.getInt(k("drawerSort"), LP.drawerSort))
-        LP.putInt("dockSlots", p.getInt(k("dockSlots"), LP.dockSlots))
-        LP.putInt("labelScale", p.getInt(k("labelScale"), LP.labelScale))
-        LP.putInt("folderStyle", p.getInt(k("folderStyle"), LP.folderStyle))
-        LP.putInt("transitionStyle", p.getInt(k("transitionStyle"), LP.transitionStyle))
-        LP.putInt("swipeDown", p.getInt(k("swipeDown"), LP.swipeDown))
-        LP.putBool("labels", p.getBoolean(k("labels"), LP.labels))
-        LP.putBool("h24", p.getBoolean(k("h24"), LP.h24))
-        LP.putBool("doubleTapLock", p.getBoolean(k("doubleTapLock"), LP.doubleTapLock))
-        LP.putBool("haptics", p.getBoolean(k("haptics"), LP.haptics))
-        LP.putBool("anim", p.getBoolean(k("anim"), LP.anim))
-        LP.saveLists()
+        p.edit().also { LP.saveProfile(it, "b${selected(ctx)}_") }.apply()
+        LP.loadProfile(p, "b${target}_")
+        p.edit().putInt(SELECTED, target).apply()
+        WorkspaceStore.load(ctx)
     }
 }
 
@@ -168,10 +106,12 @@ object FolderStore {
         }
         ctx.getSharedPreferences(prefs(BranchProfiles.selected(ctx)), Context.MODE_PRIVATE).edit().putString(KEY, arr.toString()).apply()
     }
-    fun create(ctx: Context, name: String, packages: List<String>, icon: String = "◈") {
+    fun create(ctx: Context, name: String, packages: List<String>, icon: String = "◈"): String {
         val current = all(ctx).toMutableList()
-        current.add(VyomFolder(java.util.UUID.randomUUID().toString(), name.ifBlank { "New Folder" }, packages.distinct(), icon))
+        val id = java.util.UUID.randomUUID().toString()
+        current.add(VyomFolder(id, name.ifBlank { "New Folder" }, packages.distinct(), icon))
         save(ctx, current)
+        return id
     }
     fun rename(ctx: Context, id: String, name: String) = save(ctx, all(ctx).map { if (it.id == id) it.copy(name = name) else it })
     fun delete(ctx: Context, id: String) {
@@ -196,26 +136,6 @@ object FolderStore {
         val item = current.removeAt(from); current.add(to, item); save(ctx, current)
     }
 }
-
-@Composable
-fun BranchBar(onFolders: () -> Unit, onManageBranches: () -> Unit) {
-    val ctx = LocalContext.current
-    var selected by remember { mutableIntStateOf(BranchProfiles.selected(ctx)) }
-    var labels by remember { mutableStateOf(BranchProfiles.names(ctx)) }
-    LaunchedEffect(HomeSignal.tick) { BranchProfiles.initialize(ctx); selected = BranchProfiles.selected(ctx); labels = BranchProfiles.names(ctx) }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-        labels.forEachIndexed { index, label ->
-            VxButton(label, Modifier.weight(1f), active = selected == index) {
-                if (selected != index) {
-                    BranchProfiles.switch(ctx, index); selected = index; HomeSignal.tick++
-                }
-            }
-        }
-        VxButton("GROUPS", accent = true, onClick = onFolders)
-        VxButton("EDIT", onClick = onManageBranches)
-    }
-}
-
 
 @Composable
 fun FolderShortcuts(repo: AppRepo, apps: List<AppInfo>, folders: List<VyomFolder>, onOpen: (String) -> Unit, onManage: () -> Unit, editMode: Boolean = false, onReorder: (List<VyomFolder>) -> Unit = {}) {
@@ -461,32 +381,4 @@ fun FolderManagerDialog(repo: AppRepo, apps: List<AppInfo>, onClose: () -> Unit,
         dismissButton = { TextButton(onClick = { pendingLockedFolder = null; folderPin = "" }) { Text("CANCEL", color = Vx.Dim) } },
     )
     if (editing != null) androidx.compose.material3.AlertDialog(onDismissRequest = { editing = null }, title = { Text("Rename folder") }, text = { androidx.compose.material3.OutlinedTextField(editName, { editName = it }, singleLine = true) }, confirmButton = { TextButton(onClick = { editing?.let { FolderStore.rename(ctx, it, editName.trim()) }; folders = FolderStore.all(ctx); onFoldersChanged(folders); editing = null }) { Text("SAVE") } }, dismissButton = { TextButton(onClick = { editing = null }) { Text("CANCEL") } })
-}
-
-@Composable
-fun BranchManagerDialog(onClose: () -> Unit) {
-    val ctx = LocalContext.current
-    var names by remember { mutableStateOf(BranchProfiles.names(ctx)) }
-    AlertDialog(
-        onDismissRequest = onClose,
-        containerColor = Vx.Panel,
-        title = { Text("MANAGE BRANCHES", color = Vx.Ivory) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                names.forEachIndexed { index, name ->
-                    OutlinedTextField(
-                        value = name,
-                        onValueChange = { value -> names = names.toMutableList().also { it[index] = value } },
-                        label = { Text("Branch ${index + 1}") },
-                        singleLine = true,
-                    )
-                }
-                Text("Each branch keeps its own apps, dock, widgets, folders, wallpaper and appearance.", color = Vx.Dim)
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { names.forEachIndexed { i, name -> BranchProfiles.rename(ctx, i, name) }; onClose() }) { Text("SAVE") }
-        },
-        dismissButton = { TextButton(onClick = onClose) { Text("CANCEL") } },
-    )
 }

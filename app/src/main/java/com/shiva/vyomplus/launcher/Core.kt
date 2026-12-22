@@ -45,12 +45,6 @@ object HomeSignal {
     var resume by mutableIntStateOf(0)
 }
 
-fun shapeOf(i: Int): Shape = when (i) {
-    0 -> CircleShape
-    1 -> RoundedCornerShape(30)
-    else -> RoundedCornerShape(12)
-}
-
 @Composable
 fun rememberBuzz(): () -> Unit {
     val h = LocalHapticFeedback.current
@@ -59,37 +53,12 @@ fun rememberBuzz(): () -> Unit {
 
 @Composable
 fun AppIcon(repo: AppRepo, pkg: String, size: Dp, original: Boolean = false) {
-    val bmp by produceState<ImageBitmap?>(repo.cached(pkg), pkg) {
-        if (value == null) value = withContext(Dispatchers.IO) { repo.iconFor(pkg) }
+    val key = repo.key(pkg, original)
+    val bmp by produceState(repo.cached(key), key) {
+        value = repo.cached(key) ?: withContext(Dispatchers.IO) { repo.icon(pkg, original) }
     }
-    val iconShape = shapeOf(LP.shape)
-    val sourceBitmap = bmp
-    val dotPixels = remember(sourceBitmap) { sourceBitmap?.toPixelMap() }
-    Box(Modifier.size(size).shadow(4.dp, iconShape, clip = false).clip(iconShape).background(Vx.Ghost), contentAlignment = Alignment.Center) {
-        if (original || LP.iconThemeMode == 1) {
-            // Category cards can request the complete app artwork regardless of the
-            // launcher-wide dot icon preference. Fit preserves the source aspect ratio.
-            sourceBitmap?.let {
-                Image(it, null, Modifier.fillMaxSize().padding(0.5.dp), contentScale = ContentScale.Fit)
-            }
-        } else if (LP.iconThemeMode == 0 && dotPixels != null && sourceBitmap != null) {
-            // Convert the original artwork to a recognizable dot matrix at launcher render time.
-            androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-                val columns = 7
-                val rows = 7
-                val cellW = this.size.width / columns
-                val cellH = this.size.height / rows
-                for (row in 0 until rows) for (col in 0 until columns) {
-                    val px = ((col + .5f) * sourceBitmap.width / columns).toInt().coerceIn(0, sourceBitmap.width - 1)
-                    val py = ((row + .5f) * sourceBitmap.height / rows).toInt().coerceIn(0, sourceBitmap.height - 1)
-                    val color = dotPixels[px, py]
-                    if (color.alpha > .12f) {
-                        drawCircle(color, minOf(cellW, cellH) * .43f,
-                            androidx.compose.ui.geometry.Offset((col + .5f) * cellW, (row + .5f) * cellH))
-                    }
-                }
-            }
-        }
+    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+        bmp?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
     }
 }
 

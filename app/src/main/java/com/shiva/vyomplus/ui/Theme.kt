@@ -1,0 +1,100 @@
+package com.shiva.vyomplus.ui
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+/** Same palette and monospace type as the VYOM TV launcher (ui/Theme.kt there). */
+object Vx {
+    val Graphite = Color(0xFF0B0B0C)
+    val Panel = Color(0xFF111113)
+    val Edge = Color(0xFF2A2A2F)
+    val Ivory = Color(0xFFEDEDEA)
+    val Ember = Color(0xFFD27661)
+    val Dim = Color(0xFF808086)
+    val Ghost = Color(0xFF1E1E22)
+}
+
+private val MonoFont = FontFamily.Monospace
+
+@Composable
+fun VyomPlusTheme(content: @Composable () -> Unit) {
+    MaterialTheme(
+        colorScheme = darkColorScheme(
+            primary = Vx.Ember, onPrimary = Vx.Graphite,
+            background = Vx.Graphite, onBackground = Vx.Ivory,
+            surface = Vx.Panel, onSurface = Vx.Ivory, outline = Vx.Edge,
+        ),
+        typography = Typography(
+            bodyLarge = TextStyle(fontFamily = MonoFont, fontSize = 14.sp, color = Vx.Ivory),
+            bodyMedium = TextStyle(fontFamily = MonoFont, fontSize = 13.sp, color = Vx.Ivory),
+            labelLarge = TextStyle(fontFamily = MonoFont, fontSize = 12.sp, letterSpacing = 1.5.sp),
+        ),
+        content = content,
+    )
+}
+
+@Composable
+fun Mono(text: String, color: Color = Vx.Ivory, size: Int = 13, spacing: Float = 0f, modifier: Modifier = Modifier, maxLines: Int = Int.MAX_VALUE) {
+    Text(text, color = color, fontSize = size.sp, fontFamily = MonoFont, letterSpacing = spacing.sp, modifier = modifier, maxLines = maxLines, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+}
+
+@Composable
+fun VxButton(label: String, modifier: Modifier = Modifier, accent: Boolean = false, active: Boolean = false, onClick: () -> Unit) {
+    val haptic = LocalHapticFeedback.current
+    val shape = RoundedCornerShape(10.dp)
+    Box(
+        modifier
+            .clip(shape)
+            .background(if (accent) Vx.Ember else if (active) Vx.Ghost else Vx.Panel)
+            .border(1.dp, if (active) Vx.Ember else Vx.Edge, shape)
+            .clickable {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                onClick()
+            }
+            .padding(horizontal = 12.dp, vertical = 14.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Mono(label, if (accent) Vx.Graphite else Vx.Ivory, 12, 1.5f)
+    }
+}
+
+@Composable
+fun VxCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    val shape = RoundedCornerShape(12.dp)
+    Column(
+        modifier.fillMaxWidth().clip(shape).background(Vx.Panel).border(1.dp, Vx.Edge, shape).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        content = content,
+    )
+}
+
+/** The Vyom+ mark: dot-matrix V in Ivory with an Ember plus on the same grid (matches the app icon). */
+@Composable
+fun DotLogo(size: Int = 28) {
+    Canvas(Modifier.size(size.dp)) {
+        val pitch = this.size.width / 7f
+        val yOff = (this.size.height - 6f * pitch) / 2f
+        fun at(c: Int, r: Int) = Offset(pitch * (c + 0.5f), yOff + pitch * (r + 0.5f))
+        for (r in 0 until 4) {
+            drawCircle(Vx.Ivory, pitch * 0.36f, at(r, r))
+            drawCircle(Vx.Ivory, pitch * 0.36f, at(6 - r, r))
+        }
+        for ((c, r) in listOf(5 to 4, 4 to 4, 6 to 4, 5 to 3, 5 to 5)) {
+            drawCircle(Vx.Ember, pitch * 0.36f, at(c, r))
+        }
+    }
+}

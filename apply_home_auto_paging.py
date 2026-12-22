@@ -16,7 +16,7 @@ new = """    val pinned = LP.pins.mapNotNull { p -> apps.firstOrNull { it.pkg ==
     // Respect the physical screen height: a user may select 6–7 rows in
     // settings, but a compact phone must paginate before icons get crushed.
     val appCellHeight = 120
-    val rowsThatFit = ((screenHeightDp - 260).coerceAtLeast(appCellHeight * 2) / appCellHeight).coerceAtLeast(1)
+    val rowsThatFit = ((screenHeightDp - 300).coerceAtLeast(appCellHeight * 2) / appCellHeight).coerceAtLeast(1)
     val rowsPerPage = minOf(LP.rows, rowsThatFit)
     val per = (LP.cols * rowsPerPage).coerceAtLeast(1)
     val homePages = max(1, ceil(pinned.size / per.toFloat()).toInt())
@@ -27,7 +27,7 @@ new = """    val pinned = LP.pins.mapNotNull { p -> apps.firstOrNull { it.pkg ==
     val widgetSizeSnapshot = LP.widgetSizes.toMap()
     val widgetIdSnapshot = LP.widgetIds.toList()
     val widgetPageGroups = remember(widgetIdSnapshot, widgetSizeSnapshot, screenHeightDp) {
-        val usableHeight = (screenHeightDp - 260).coerceAtLeast(120)
+        val usableHeight = (screenHeightDp - 300).coerceAtLeast(120)
         val result = mutableListOf<MutableList<Int>>()
         var usedHeight = 0
         widgetIdSnapshot.forEach { id ->

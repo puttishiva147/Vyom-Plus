@@ -9,7 +9,7 @@ s = home.read_text()
 call = "AppGridPage(vm.repo, slice, onMenu = { menu = it }, modifier = Modifier.weight(1f), editMode = editHome)"
 if call not in s:
     raise SystemExit("AppGridPage pager call not found")
-s = s.replace(call, call[:-1] + ", globalStartIndex = appPage * per, onMoved = { target -> pagerScope.launch { pager.animateScrollToPage((widgetPageCount + target / per).coerceIn(widgetPageCount, totalPages - 1)) } })", 1)
+s = s.replace(call, call[:-1] + ", globalStartIndex = appPage * per, pageCapacity = per, onMoved = { target -> pagerScope.launch { pager.animateScrollToPage((widgetPageCount + target / per).coerceIn(widgetPageCount, totalPages - 1)) } })", 1)
 
 if "val pagerScope = rememberCoroutineScope()" not in s:
     anchor = "val pager = rememberPagerState(initialPage = widgetPageCount) { totalPages }"
@@ -44,7 +44,7 @@ if old_click not in s:
 s = s.replace(old_click, new_click, 1)
 
 old_grid_sig = "private fun AppGridPage(repo: AppRepo, items: List<AppInfo>, onMenu: (AppInfo) -> Unit, modifier: Modifier = Modifier, editMode: Boolean = false) {"
-new_grid_sig = "private fun AppGridPage(repo: AppRepo, items: List<AppInfo>, onMenu: (AppInfo) -> Unit, modifier: Modifier = Modifier, editMode: Boolean = false, globalStartIndex: Int = 0, onMoved: (Int) -> Unit = {}) {"
+new_grid_sig = "private fun AppGridPage(repo: AppRepo, items: List<AppInfo>, onMenu: (AppInfo) -> Unit, modifier: Modifier = Modifier, editMode: Boolean = false, globalStartIndex: Int = 0, pageCapacity: Int = LP.cols * LP.rows, onMoved: (Int) -> Unit = {}) {"
 if old_grid_sig not in s:
     raise SystemExit("AppGridPage signature anchor not found")
 s = s.replace(old_grid_sig, new_grid_sig, 1)
@@ -56,16 +56,21 @@ block = """                            items.getOrNull(r * LP.cols + c)?.let { a
                                 var dragOffset by remember(app.pkg) { mutableStateOf(Offset.Zero) }
                                 Box(
                                     Modifier.offset { androidx.compose.ui.unit.IntOffset(dragOffset.x.toInt(), dragOffset.y.toInt()) }
-                                        .pointerInput(editMode, app.pkg, globalStartIndex, items.size) {
+                                        .pointerInput(editMode, app.pkg, globalStartIndex, pageCapacity, items.size) {
                                             if (editMode) detectDragGesturesAfterLongPress(
                                                 onDragStart = { dragOffset = Offset.Zero },
                                                 onDragEnd = {
                                                     val cellW = size.width.toFloat().coerceAtLeast(1f)
                                                     val cellH = size.height.toFloat().coerceAtLeast(1f)
-                                                    val dx = (dragOffset.x / cellW).toInt()
+                                                    val pageDelta = when {
+                                                        dragOffset.x > cellW * LP.cols * .45f -> pageCapacity
+                                                        dragOffset.x < -cellW * LP.cols * .45f -> -pageCapacity
+                                                        else -> 0
+                                                    }
+                                                    val dx = if (pageDelta == 0) (dragOffset.x / cellW).toInt() else 0
                                                     val dy = (dragOffset.y / cellH).toInt()
                                                     val from = LP.pins.indexOf(app.pkg)
-                                                    val target = (globalStartIndex + localIndex + dy * LP.cols + dx).coerceIn(0, (LP.pins.size - 1).coerceAtLeast(0))
+                                                    val target = (globalStartIndex + localIndex + pageDelta + dy * LP.cols + dx).coerceIn(0, (LP.pins.size - 1).coerceAtLeast(0))
                                                     if (from >= 0 && target != from && LP.pins.isNotEmpty()) {
                                                         val moved = LP.pins.removeAt(from)
                                                         LP.pins.add(target.coerceIn(0, LP.pins.size), moved)

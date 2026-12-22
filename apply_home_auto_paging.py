@@ -100,7 +100,7 @@ new_pager = """                        if (page < widgetPageCount) {
                                 if (appPage == 0 && folders.isNotEmpty()) {
                                     FolderShortcuts(vm.repo, apps, folders, onOpen = { openFolderId = it; folderManager = true }, onManage = { openFolderId = null; folderManager = true }, editMode = editHome, onReorder = { folders = it })
                                 }
-                                AppGridPage(vm.repo, slice, onMenu = { menu = it }, modifier = Modifier.weight(1f), editMode = editHome, rows = rowsPerPage)
+                                AppGridPage(vm.repo, slice, onMenu = { menu = it }, modifier = Modifier.weight(1f), editMode = editHome)
                             }
                         }"""
 if old_pager not in s:
@@ -108,18 +108,9 @@ if old_pager not in s:
 s = s.replace(old_pager, new_pager, 1)
 s = s.replace("PageDots(pager.currentPage, homePages + 1)", "PageDots(pager.currentPage, totalPages)", 1)
 
-# App grid uses the fitted row count, not the configured maximum, so each
-# page is a real screen-sized grid and overflow automatically becomes a page.
-old_grid_sig = "private fun AppGridPage(repo: AppRepo, items: List<AppInfo>, onMenu: (AppInfo) -> Unit, modifier: Modifier = Modifier, editMode: Boolean = false, rows: Int = LP.rows) {"
-new_grid_sig = "private fun AppGridPage(repo: AppRepo, items: List<AppInfo>, onMenu: (AppInfo) -> Unit, modifier: Modifier = Modifier, editMode: Boolean = false, rows: Int = LP.rows) {"
-if old_grid_sig not in s:
-    raise SystemExit("AppGridPage signature anchor not found")
-s = s.replace(old_grid_sig, new_grid_sig, 1)
-grid_start = s.index(new_grid_sig)
-grid_end = s.index("@OptIn(ExperimentalFoundationApi::class)\n@Composable\nprivate fun Dock", grid_start)
-grid_block = s[grid_start:grid_end]
-grid_block = grid_block.replace("val visibleRows = ceil(items.size / LP.cols.toFloat()).toInt().coerceIn(1, LP.rows)", "val visibleRows = ceil(items.size / LP.cols.toFloat()).toInt().coerceIn(1, rows)", 1)
-s = s[:grid_start] + grid_block + s[grid_end:]
+# AppGridPage already sizes its rendered rows from the number of items passed.
+# Because each slice is capped at cols * rowsPerPage above, it now renders only
+# rows that fit without needing a second grid implementation.
 
 # Each widget page receives only the widgets packed into that page. Keep the
 # vertical scroll as a safety fallback for a single provider larger than the

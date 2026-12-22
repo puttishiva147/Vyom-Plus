@@ -27,6 +27,17 @@ if section.count(old) != 1:
 section = section.replace(old, new, 1)
 s = s[:start] + section + s[end:]
 
+# Apply a consistent four-digit PIN policy to AppLock and Hidden Apps.
+s = s.replace('    var selectedPinLength by remember { mutableIntStateOf(4) }\\n', '')
+s = s.replace('if (!configured) PinLengthSelector(selectedPinLength) { selectedPinLength = it; pin = ""; error = "" }', '')
+s = s.replace('maxDigits = if (configured) 8 else selectedPinLength', 'maxDigits = 4')
+s = s.replace('if (pin.length != selectedPinLength)', 'if (pin.length != 4)')
+s = s.replace('Enter exactly $selectedPinLength digits to continue.', 'Enter exactly 4 digits to continue.')
+s = s.replace('Choose a 4, 5 or 6 digit PIN', 'Choose a 4-digit PIN')
+s = s.replace('4, 5 or 6 digit PIN', '4-digit PIN')
+s = s.replace('Select 4, 5 or 6 digits above', 'Enter exactly four digits')
+
+
 # Hidden Apps uses the same fixed four-digit PIN policy as App Lock.
 hidden_start = s.index("private fun HiddenAppsScreen(")
 hidden_end = s.index("private fun LockScreenStudio(", hidden_start)

@@ -167,9 +167,12 @@ object VyomPinVault {
         val salt = ByteArray(16).also { java.security.SecureRandom().nextBytes(it) }
         val spec = javax.crypto.spec.PBEKeySpec(pin.toCharArray(), salt, 160_000, 256)
         val hash = try { javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded } finally { spec.clearPassword() }
-        prefs(ctx).edit().putString("pin_salt", android.util.Base64.encodeToString(salt, android.util.Base64.NO_WRAP)).putString("pin_hash", android.util.Base64.encodeToString(hash, android.util.Base64.NO_WRAP)).apply()
+        prefs(ctx).edit().putString("pin_salt", android.util.Base64.encodeToString(salt, android.util.Base64.NO_WRAP)).putString("pin_hash", android.util.Base64.encodeToString(hash, android.util.Base64.NO_WRAP))
+            .putInt("pin_length", pin.length).apply()
         return true
     }
+    /** Digits in the saved PIN, or 8 for a PIN saved before the length was recorded. */
+    fun length(ctx: android.content.Context) = prefs(ctx).getInt("pin_length", 8).coerceIn(4, 8)
     fun verify(ctx: android.content.Context, pin: String): Boolean {
         return try {
             val p = prefs(ctx)
@@ -616,7 +619,8 @@ fun AppLockHub(repo: AppRepo, apps: List<AppInfo>, onClose: () -> Unit) {
                 Mono(if (configured) "Enter your existing VYOM security PIN to open App Lock settings." else "Set up your VYOM security PIN in Private Library before using App Lock.", Vx.Dim, 11)
                 if (configured) {
                     Spacer(Modifier.height(14.dp))
-                    PinKeypad(value = pin, onValueChange = { pin = it; error = "" }, title = "VERIFY SECURITY PIN", subtitle = "App Lock settings access", error = error)
+                    PinKeypad(value = pin, onValueChange = { pin = it; error = "" }, title = "VERIFY SECURITY PIN", subtitle = "App Lock settings access", error = error, maxDigits = VyomPinVault.length(ctx),
+                        onBiometric = { authenticated = true; pin = ""; error = "" })
                     Spacer(Modifier.height(10.dp))
                     VxButton("VERIFY & CONTINUE", Modifier.fillMaxWidth(), accent = true) {
                         if (VyomPinVault.verify(ctx, pin)) { authenticated = true; pin = ""; error = "" } else error = "Incorrect PIN."
@@ -709,7 +713,9 @@ fun PinKeypad(
     error: String = "",
     compact: Boolean = false,
     maxDigits: Int = 8,
+    onBiometric: (() -> Unit)? = null,
 ) {
+    val fingerprint = rememberFingerprint(onBiometric)
     val keys = listOf("1","2","3","4","5","6","7","8","9","finger","0","back")
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(if (compact) 20.dp else 26.dp))
@@ -742,6 +748,7 @@ fun PinKeypad(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                 rowKeys.forEach { key ->
                     val isAction = key == "finger" || key == "back"
+                    if (key == "finger" && fingerprint == null) { Spacer(Modifier.weight(1f)); return@forEach }
                     Box(
                         Modifier.weight(1f).height(if (compact) 43.dp else 52.dp)
                             .clip(RoundedCornerShape(15.dp))
@@ -750,7 +757,7 @@ fun PinKeypad(
                             .clickable {
                                 when (key) {
                                     "back" -> if (value.isNotEmpty()) onValueChange(value.dropLast(1))
-                                    "finger" -> Unit
+                                    "finger" -> fingerprint?.invoke()
                                     else -> if (value.length < maxDigits) onValueChange(value + key)
                                 }
                             },
@@ -779,7 +786,8 @@ fun ProtectedAppLaunchDialog(repo: AppRepo, app: AppInfo, onDismiss: () -> Unit,
         onDismissRequest = onDismiss,
         containerColor = Vx.Panel,
         title = { Text("Unlock ${app.label}", color = Vx.Ivory) },
-        text = { PinKeypad(value = pin, onValueChange = { pin = it; error = "" }, title = "APP PROTECTED", subtitle = "Enter your VYOM security PIN", error = error, compact = true) },
+        text = { PinKeypad(value = pin, onValueChange = { pin = it; error = "" }, title = "APP PROTECTED", subtitle = "Enter your VYOM security PIN", error = error, compact = true, maxDigits = VyomPinVault.length(ctx),
+            onBiometric = { if (repo.launch(app.pkg)) { onDismiss(); onLaunched() } else error = "Cannot open ${app.label}" }) },
         confirmButton = { TextButton(onClick = {
             if (VyomPinVault.verify(ctx, pin)) {
                 if (repo.launch(app.pkg)) { onDismiss(); onLaunched() } else { error = "Cannot open ${app.label}" }
@@ -787,4 +795,35 @@ fun ProtectedAppLaunchDialog(repo: AppRepo, app: AppInfo, onDismiss: () -> Unit,
         }) { Text("UNLOCK", color = LocalAccent.current) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("CANCEL", color = Vx.Dim) } },
     )
+}
+
+/** Returns a function that shows the system fingerprint prompt, or null where there is none to offer. */
+@Composable
+private fun rememberFingerprint(onSuccess: (() -> Unit)?): (() -> Unit)? {
+    val ctx = LocalContext.current
+    val latest by androidx.compose.runtime.rememberUpdatedState(onSuccess)
+    val strong = androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
+    val activity = remember(ctx) {
+        generateSequence(ctx) { (it as? android.content.ContextWrapper)?.baseContext }
+            .filterIsInstance<androidx.fragment.app.FragmentActivity>().firstOrNull()
+    }
+    val available = remember {
+        androidx.biometric.BiometricManager.from(ctx).canAuthenticate(strong) == androidx.biometric.BiometricManager.BIOMETRIC_SUCCESS
+    }
+    if (onSuccess == null || activity == null || !available) return null
+    return {
+        val prompt = androidx.biometric.BiometricPrompt(
+            activity, { command -> activity.runOnUiThread(command) },
+            object : androidx.biometric.BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(result: androidx.biometric.BiometricPrompt.AuthenticationResult) { latest?.invoke() }
+            },
+        )
+        prompt.authenticate(
+            androidx.biometric.BiometricPrompt.PromptInfo.Builder()
+                .setTitle("Verify it's you")
+                .setNegativeButtonText("Use PIN")
+                .setAllowedAuthenticators(strong)
+                .build()
+        )
+    }
 }

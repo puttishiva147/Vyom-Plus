@@ -79,6 +79,7 @@ jobs:
           python3 apply_library_categories_and_theme.py
           python3 apply_home_widget_ux.py src/Vyom-Plus
           python3 apply_home_auto_paging.py
+          python3 apply_drag_drop.py src/Vyom-Plus
 
       - name: Package source for repair
         if: always()

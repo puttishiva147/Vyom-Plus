@@ -29,7 +29,7 @@ Make it your home: Settings > Permissions > Default home app (or Android Setting
 | Icons | ADW/Nova icon packs, 6 shapes, dot-matrix/original/monochrome, per-app icon and name |
 | Themes | 10 presets, any colour for background, gradient, panels, text, icons, clock, App Library and control centre; saved looks with undo |
 | Clock | 11 styles, fonts, thickness, spacing, effects, date formats; drag anywhere on home and resize (long-press the clock) |
-| Control centre | Add, remove, move and widen tiles; brightness and volume sliders, media controls, battery; colour, transparency and blur |
+| Control centre | Connection card, media card, thick brightness and volume sliders, round keys with Vyom+ icons; add, remove, move and widen tiles; colour, transparency and blur |
 | Lock screen studio | Compose a lock wallpaper (photo or gradient, blur, dim, your own text) with a live preview |
 | Search | Apps, web, Play Store and Maps; optional search bar on home |
 | Gestures | 14 assignable gestures: swipes, tap, double-tap, long-press, two fingers, pinch, dock and edge swipes; adjustable sensitivity |
@@ -90,3 +90,9 @@ existing phone web page keep working; Vyom+ detects a missing `/events` (404) an
 
 Push to GitHub: the **Build Vyom+ APK** workflow produces `Vyom-Plus-debug-apk`. Or open in Android Studio (JDK 17).
 QR scanning uses Google Play services' code scanner (`play-services-code-scanner`), which is not Firebase.
+
+## 0.8.0
+
+- App Library folders move live while you hold and drag; Removed, Folder lock and Hidden buttons are gone from the library. Hidden apps open by holding the "App Library" title (or the library button), behind the PIN.
+- Home folders can be resized (hold and release) and use the Vyom+ emblem design, with app previews as an option.
+- The clock shows on the main page only (switch in Clock studio), app names are no longer clipped, and settings search finds individual options.

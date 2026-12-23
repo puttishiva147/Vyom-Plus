@@ -17,7 +17,7 @@ private val LOOK_KEYS = setOf(
     "dockStyle", "dockAlpha", "dockRadius", "dockHeight", "dockIconScale", "dockLabels",
     "clockStyle", "clockPosition", "clockAlign", "clockScale", "clockColor", "clockDate", "clockBattery", "clockX", "clockY",
     "clockWidth", "clockFont", "clockWeight", "clockSpacing", "clockEffect", "clockBackdrop", "dateFormat", "datePlace",
-    "tileColumns", "tileShape", "libraryGroupColumns", "keypadStyle", "keypadColor", "keypadAlpha", "keypadBorder", "keypadLetters", "folderShape", "folderAlpha", "folderGrid", "libraryIconScale", "searchBar",
+    "tileColumns", "tileShape", "libraryGroupColumns", "keypadStyle", "keypadColor", "keypadAlpha", "keypadBorder", "keypadLetters", "folderShape", "folderAlpha", "folderGrid", "folderLook", "clockAllPages", "libraryIconScale", "searchBar",
 )
 private val PRESET_KEYS = setOf(
     "themeMode", "accent", "fontStyle", "wallpaper", "cAccent", "cBg", "cBg2", "cPanel", "cText", "cIcon", "cClock",
@@ -102,6 +102,8 @@ object LP {
     val clockDate by bool("clockDate", true)
     val clockBattery by bool("clockBattery", true)
     val h24 by bool("h24", false)
+    val clockAllPages by bool("clockAllPages", false)   // off: the clock lives on the main page only
+    val folderLook by int("folderLook", 0, 0..1)        // Vyom+ emblem, app previews
     // library
     val drawerCols by int("drawerCols", 2, 2..5)
     val drawerSort by int("drawerSort", 0, 0..2)

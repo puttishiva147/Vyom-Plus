@@ -3,8 +3,8 @@ package com.shiva.vyomplus.launcher
 /* Pieces shared by the two folder systems' screens: a draggable grid, icon choice and app selection. They hold no folder data. */
 
 import androidx.compose.foundation.*
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -24,6 +24,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -34,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.shiva.vyomplus.ui.*
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** Somewhere a dragged item can be dropped, shown along the bottom while dragging. */
 class DropZone<T>(val label: String, val accept: (T) -> Unit)
@@ -42,6 +44,7 @@ class DropZone<T>(val label: String, val accept: (T) -> Unit)
  * A grid where a tap opens, a hold without moving asks for options, and a hold-and-drag rearranges or
  * drops onto a [DropZone].
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun <T> DragGrid(
     items: List<T>, columns: Int, key: (T) -> String, modifier: Modifier,
@@ -82,52 +85,96 @@ fun <T> DragGrid(
         }
     }
 
-    Box(modifier.onSizeChanged { size = it }) {
+    val scope = rememberCoroutineScope()
+    // Watches before the grid's own scrolling, so a held item is never stolen by a scroll.
+    val gestures = Modifier.pointerInput(Unit) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            val info = infoAt(down.position) ?: return@awaitEachGesture
+            val item = latestItems.getOrNull(info.index) ?: return@awaitEachGesture
+            val slop = viewConfiguration.touchSlop
+            var tapped = false
+            val ended = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                    if (!change.pressed) { tapped = true; break }
+                    if ((change.position - down.position).getDistance() > slop) break
+                }
+                true
+            }
+            if (ended != null) { if (tapped) tap(item); return@awaitEachGesture }
+
+            val id = key(item)
+            buzz()
+            dragged = id; finger = down.position; travelled = 0f
+            grab = down.position - Offset(info.offset.x.toFloat(), info.offset.y.toFloat())
+            var lastTarget: String? = null
+            var dropped = false
+            try {
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    val change = event.changes.firstOrNull { it.id == down.id }
+                    event.changes.forEach { it.consume() }
+                    if (change == null || !change.pressed) { dropped = true; break }
+                    finger = change.position
+                    travelled = maxOf(travelled, (finger - down.position).getDistance())
+                    val overZones = latestZones.isNotEmpty() && finger.y > size.height - barPx
+                    val target = if (overZones || travelled <= slop) null else infoAt(finger)?.key as? String
+                    if (target == null || target == id) lastTarget = null
+                    else if (target != lastTarget) {
+                        // Items make way while the finger is still down.
+                        lastTarget = target
+                        val from = latestItems.indexOfFirst { key(it) == id }
+                        val to = latestItems.indexOfFirst { key(it) == target }
+                        if (from >= 0 && to >= 0) {
+                            val first = grid.firstVisibleItemIndex
+                            val offset = grid.firstVisibleItemScrollOffset
+                            move(from, to)
+                            // Otherwise the grid follows the item that used to be first.
+                            if (from == first || to == first) scope.launch { grid.scrollToItem(first, offset) }
+                        }
+                    }
+                }
+                if (dropped) {
+                    val current = latestItems.firstOrNull { key(it) == id }
+                    val zones = latestZones
+                    if (current != null) {
+                        if (travelled < slop * 1.5f) hold(current)
+                        else if (zones.isNotEmpty() && finger.y > size.height - barPx) {
+                            zones[(finger.x / size.width * zones.size).toInt().coerceIn(0, zones.lastIndex)].accept(current)
+                        }
+                    }
+                }
+            } finally {
+                dragged = null
+            }
+        }
+    }
+
+    Box(modifier.onSizeChanged { size = it }.then(gestures)) {
         LazyVerticalGrid(
             GridCells.Fixed(columns),
-            Modifier.fillMaxSize()
-                .pointerInput(Unit) { detectTapGestures { p -> infoAt(p)?.let { latestItems.getOrNull(it.index) }?.let { tap(it) } } }
-                .pointerInput(Unit) {
-                    detectDragGesturesAfterLongPress(
-                        onDragStart = start@{ p ->
-                            val info = infoAt(p) ?: return@start
-                            val item = latestItems.getOrNull(info.index) ?: return@start
-                            buzz()
-                            dragged = key(item); finger = p; travelled = 0f
-                            grab = p - Offset(info.offset.x.toFloat(), info.offset.y.toFloat())
-                        },
-                        onDrag = { change, amount -> change.consume(); finger += amount; travelled += amount.getDistance() },
-                        onDragEnd = {
-                            val from = latestItems.indexOfFirst { key(it) == dragged }
-                            val item = latestItems.getOrNull(from)
-                            val zones = latestZones
-                            if (item != null) {
-                                if (travelled < viewConfiguration.touchSlop * 1.5f) hold(item)
-                                else if (zones.isNotEmpty() && finger.y > size.height - barPx) {
-                                    zones[(finger.x / size.width * zones.size).toInt().coerceIn(0, zones.lastIndex)].accept(item)
-                                } else infoAt(finger)?.let { move(from, it.index) }
-                            }
-                            dragged = null
-                        },
-                        onDragCancel = { dragged = null },
-                    )
-                },
+            Modifier.fillMaxSize(),
             state = grid,
             verticalArrangement = Arrangement.spacedBy(10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             itemsIndexed(items, key = { _, item -> key(item) }) { index, item ->
                 val lifted = dragged == key(item)
                 Box(
-                    Modifier.zIndex(if (lifted) 1f else 0f).semantics { onClick { onTap(item); true } }.graphicsLayer {
-                        if (lifted) {
-                            val info = grid.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
-                            if (info != null) {
-                                translationX = finger.x - grab.x - info.offset.x
-                                translationY = finger.y - grab.y - info.offset.y
+                    (if (lifted) Modifier.zIndex(1f) else Modifier.animateItemPlacement())
+                        .semantics { onClick { onTap(item); true } }
+                        .graphicsLayer {
+                            if (lifted) {
+                                val info = grid.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key(item) }
+                                if (info != null) {
+                                    translationX = finger.x - grab.x - info.offset.x
+                                    translationY = finger.y - grab.y - info.offset.y
+                                }
+                                scaleX = 1.1f; scaleY = 1.1f; alpha = .95f
                             }
-                            scaleX = 1.06f; scaleY = 1.06f; alpha = .92f
                         }
-                    }
+                        .then(if (lifted) Modifier.border(2.dp, LocalAccent.current, RoundedCornerShape(18.dp)) else Modifier)
                 ) { cell(item) }
             }
         }

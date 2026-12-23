@@ -33,6 +33,30 @@ import com.shiva.vyomplus.ConnectActivity
 import com.shiva.vyomplus.ui.*
 import kotlin.math.roundToInt
 
+/** Individual options, so searching finds what is inside a page and not only the page. */
+private val SETTING_OPTIONS: List<Pair<String, Page>> by lazy {
+    fun on(page: Page, vararg labels: String) = labels.map { it to page }
+    on(Page.APPPREFS, "Add new apps to home", "Show clones in App Library") +
+    on(Page.LIBRARY, "Search bar on home", "Folder tiles per row", "App Library columns", "Sort apps", "App Library icon size", "App Library background colour", "App Library transparency") +
+    on(Page.LIBFOLDERS, "New App Library folder", "Category order", "Restore removed apps") +
+    on(Page.HOME, "Grid columns", "Grid rows", "Icon spacing", "Lock layout", "Page indicator", "Add, reorder or delete pages", "Home page") +
+    on(Page.HOMEFOLDERS, "Folder design", "Folder shape", "Folder preview", "Folder background", "Manage home screen folders") +
+    on(Page.DOCK, "Dock style", "Dock transparency", "Dock corner radius", "Dock height", "Dock icon size", "Dock app names", "Dock app slots", "App Library button") +
+    on(Page.WIDGETS, "Add a widget", "Resize widget") +
+    on(Page.THEME, "Theme presets", "Save current look", "Dark, black or light mode", "Accent colour", "Font", "Background colour", "Background gradient", "Card and panel colour", "Text colour", "Icon colour", "Clock colour", "Control centre colour", "Home wallpaper", "Choose wallpaper image", "Dim wallpaper") +
+    on(Page.CLOCK, "Clock style", "Clock font", "Clock thickness", "Clock letter spacing", "Clock effect", "Clock background", "Move and resize clock", "Clock size", "Clock width", "Clock alignment", "Clock position", "Date", "Date style", "Battery on clock", "24-hour time", "Clock on every page") +
+    on(Page.LOCK, "Lock screen wallpaper", "Lock screen text", "Lock screen blur") +
+    on(Page.KEYPAD, "Keypad style", "Key colour", "Keypad borders", "Letters under numbers", "Key press animation", "Keypad vibration") +
+    on(Page.ICONS, "Icon artwork", "Dot density", "Icon shape", "Icon size", "Icon pack", "Show app names", "Label size", "Monochrome icon colour") +
+    on(Page.EFFECTS, "Animations", "Page transition", "Haptics vibration", "Corner radius", "Blur behind panels") +
+    on(Page.GESTURES, "Swipe up", "Swipe down", "Double tap", "Long press", "Two finger swipe", "Pinch", "Edge swipe", "Dock swipe", "Swipe sensitivity") +
+    on(Page.PANEL, "Control centre tiles", "Tile columns", "Tile shape", "Media controls", "Brightness and volume sliders", "Battery details", "Control centre background", "Control centre transparency") +
+    on(Page.PRIVACY, "App lock", "Folder lock", "Security PIN") +
+    on(Page.PROFILES, "Rename profile", "Switch profile") +
+    on(Page.ACCESS, "Default home app", "Notification badges", "Vyom+ Navigation", "Brightness permission", "Do not disturb permission") +
+    on(Page.BACKUP, "Export backup", "Restore from file")
+}
+
 /** Everything a settings page can ask the home screen to open. */
 private class Actions(
     val pages: () -> Unit, val widgets: () -> Unit, val folders: () -> Unit, val hidden: () -> Unit,
@@ -58,7 +82,7 @@ private enum class Page(val section: String, val title: String, val summary: Str
     EFFECTS("Look", "Animations and effects", "Transitions, blur, corners, haptics", "animation transition effect blur corner radius haptics vibration"),
     GESTURES("Controls", "Navigation and gestures", "Swipes, taps, two fingers, edges", "gesture swipe up down left right double tap long press pinch edge dock sensitivity"),
     PANEL("Controls", "Quick settings", "Control centre tiles and look", "control centre center panel tiles quick settings media brightness volume transparency"),
-    PRIVACY("System", "Privacy and security", "App lock, folder lock, hidden apps", "privacy security pin lock hidden apps folder"),
+    PRIVACY("System", "Privacy and security", "App lock, folder lock, PIN", "privacy security pin lock folder"),
     PROFILES("System", "Profiles", "Three independent home screens", "profile branch work personal rename switch"),
     ACCESS("System", "Permissions", "Default home, badges, navigation", "default home permission notification badges accessibility brightness do not disturb"),
     BACKUP("System", "Backup and restore", "Save or restore your setup", "backup restore export import file"),
@@ -93,12 +117,16 @@ fun SettingsScreen(
                         OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = { Text("Search settings") }, singleLine = true)
                         val q = query.trim()
                         val found = Page.values().filter { q.isEmpty() || "${it.title} ${it.summary} ${it.keywords}".contains(q, ignoreCase = true) }
-                        if (found.isEmpty()) Mono("No matching settings.", Vx.Dim, 12)
+                        val options = if (q.length < 2) emptyList() else SETTING_OPTIONS.filter { it.first.contains(q, ignoreCase = true) }
+                        if (found.isEmpty() && options.isEmpty()) Mono("No matching settings.", Vx.Dim, 12)
+                        if (options.isNotEmpty()) {
+                            Mono("Options", LocalAccent.current, 11, 1.5f, Modifier.padding(top = 8.dp))
+                            options.forEach { (label, target) -> Link(label, "in ${target.title}") { page = target } }
+                        }
                         found.groupBy { it.section }.forEach { (section, entries) ->
                             Mono(section, LocalAccent.current, 11, 1.5f, Modifier.padding(top = 8.dp))
                             entries.forEach { entry -> Link(entry.title, entry.summary) { page = entry } }
                         }
-                        if (q.isEmpty() || "hidden applications".contains(q, ignoreCase = true)) Link("Hidden applications", "${LP.hidden.size} hidden, behind your PIN", actions.hidden)
                         Link("TV Connect", "Remote, keyboard and voice for your TV") { open(ctx, Intent(ctx, ConnectActivity::class.java)) }
                     }
                     Page.CLONE -> ClonePage(repo, apps)
@@ -108,7 +136,7 @@ fun SettingsScreen(
                         Toggle("Add new apps to home", "autoAddApps", LP.autoAddApps)
                         Toggle("Show clones in App Library", "clonesInLibrary", LP.clonesInLibrary)
                     }
-                    Page.LIBFOLDERS -> LibraryOrganiser()
+                    Page.LIBFOLDERS -> LibraryOrganiser(repo, apps)
                     Page.HOME -> HomePage(actions)
                     Page.HOMEFOLDERS -> HomeFoldersPage(actions)
                     Page.KEYPAD -> KeypadPage()
@@ -128,7 +156,8 @@ fun SettingsScreen(
                     Page.PRIVACY -> Card("Protection") {
                         Link("App lock", "${LP.lockedApps.size} apps need your PIN", actions.appLock)
                         Link("Folder lock", "Require your PIN to open folders", actions.folderLock)
-                        Link("Hidden apps", "${LP.hidden.size} hidden", actions.hidden)
+                        // Hidden apps are deliberately not listed here; this only appears until a PIN exists.
+                        if (!VyomPinVault.configured(ctx)) Link("Create security PIN", "Needed for locks and private apps", actions.hidden)
                         Note("These protect apps opened through Vyom+. Android still lets them be opened from Settings, notifications or another launcher.")
                     }
                     Page.PROFILES -> ProfilesPage()
@@ -410,10 +439,11 @@ private fun ClockPage(actions: Actions) {
         Choice("Date goes", listOf("Below time", "Above time"), LP.datePlace) { LP.putInt("datePlace", it) }
         Toggle("Battery", "clockBattery", LP.clockBattery)
         Toggle("24-hour time", "h24", LP.h24)
+        Toggle("Clock on every page", "clockAllPages", LP.clockAllPages)
     }
     Note("To keep a clock design, save it under Themes and colours, My looks.")
     Reset("Reset clock", "clockStyle", "clockPosition", "clockAlign", "clockScale", "clockColor", "cClock", "clockDate", "clockBattery",
-        "clockX", "clockY", "clockWidth", "clockFont", "clockWeight", "clockSpacing", "clockEffect", "clockBackdrop", "dateFormat", "datePlace")
+        "clockX", "clockY", "clockWidth", "clockFont", "clockWeight", "clockSpacing", "clockEffect", "clockBackdrop", "dateFormat", "datePlace", "clockAllPages")
 }
 
 @Composable
@@ -467,8 +497,8 @@ private fun GesturePage(repo: AppRepo, apps: List<AppInfo>) {
 @Composable
 private fun PanelPage() {
     Card("Tiles") {
-        Range("Columns", "tileColumns", LP.tileColumns, 3..5)
-        Choice("Shape", listOf("Rounded", "Pill", "Square"), LP.tileShape) { LP.putInt("tileShape", it) }
+        Range("Columns", "tileColumns", LP.tileColumns, 4..5)
+        Choice("Shape", listOf("Circle", "Rounded", "Square"), LP.tileShape) { LP.putInt("tileShape", it) }
         Note("Open the control centre and tap Edit tiles to add, remove, move or widen tiles.")
         Reset("Restore default tiles", "tiles")
     }
@@ -506,16 +536,17 @@ private fun HomeFoldersPage(actions: Actions) {
     Link("Manage home screen folders", "Create, fill, rename, recolour, delete", actions.folders)
     Card("Appearance") {
         Choice("Shape", listOf("Rounded", "Circle", "Square"), LP.folderShape) { LP.putInt("folderShape", it) }
-        Choice("Preview", listOf("2 × 2", "3 × 3"), LP.folderGrid - 2) { LP.putInt("folderGrid", it + 2) }
+        Choice("Folder design", listOf("Vyom+ emblem", "App previews"), LP.folderLook) { LP.putInt("folderLook", it) }
+        if (LP.folderLook == 1) Choice("Preview", listOf("2 × 2", "3 × 3"), LP.folderGrid - 2) { LP.putInt("folderGrid", it + 2) }
         Range("Background", "folderAlpha", LP.folderAlpha, 0..100, "% solid")
-        Note("Move a folder by holding it on the home screen; hold it at a screen edge to change page. These folders are not shared with the App Library.")
+        Note("Hold a folder and release to resize or edit it. Move it by holding and dragging; hold it at a screen edge to change page. These folders are not shared with the App Library.")
     }
-    Reset("Reset folder appearance", "folderShape", "folderGrid", "folderAlpha")
+    Reset("Reset folder appearance", "folderShape", "folderGrid", "folderAlpha", "folderLook")
 }
 
 /** Order, names and visibility of the App Library's own categories and folders. */
 @Composable
-private fun LibraryOrganiser() {
+private fun LibraryOrganiser(repo: AppRepo, apps: List<AppInfo>) {
     val ctx = LocalContext.current
     val state = remember(LibraryStore.revision) { LibraryStore.load(ctx) }
     var name by remember { mutableStateOf("") }
@@ -533,6 +564,16 @@ private fun LibraryOrganiser() {
                 Mono(group.name, Vx.Ivory, 12, 0f, Modifier.weight(1f), maxLines = 1)
                 VxButton("↑") { if (i > 0) LibraryStore.update(ctx) { it.moveGroup(group.id, state.groups[i - 1].id) } }
                 VxButton("↓") { if (i < state.groups.lastIndex) LibraryStore.update(ctx) { it.moveGroup(group.id, state.groups[i + 1].id) } }
+            }
+        }
+    }
+    val gone = apps.filter { it.pkg in state.removed && it.pkg !in LP.hidden }
+    if (gone.isNotEmpty()) Card("Removed from App Library") {
+        gone.forEach { app ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AppIcon(repo, app.pkg, 36.dp); Spacer(Modifier.width(10.dp))
+                Mono(repo.label(app), Vx.Ivory, 12, 0f, Modifier.weight(1f), maxLines = 1)
+                VxButton("Restore") { LibraryStore.update(ctx) { it.restore(app.pkg) } }
             }
         }
     }

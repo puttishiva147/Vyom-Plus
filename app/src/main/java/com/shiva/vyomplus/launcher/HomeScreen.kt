@@ -229,7 +229,7 @@ fun AppLockHub(repo: AppRepo, apps: List<AppInfo>, onClose: () -> Unit) {
             Column(Modifier.fillMaxWidth().weight(1f, fill = false).clip(RoundedCornerShape(24.dp)).background(Vx.Panel).border(1.dp, Vx.Edge, RoundedCornerShape(24.dp)).verticalScroll(rememberScrollState()).padding(18.dp)) {
                 Mono("AUTHENTICATION REQUIRED", Vx.Ivory, 13, 1.2f)
                 Spacer(Modifier.height(8.dp))
-                Mono(if (configured) "Enter your existing VYOM security PIN to open App Lock settings." else "Set up your VYOM security PIN in Private Library before using App Lock.", Vx.Dim, 11)
+                Mono(if (configured) "Enter your existing VYOM security PIN to open App Lock settings." else "Create your security PIN first: Settings, Privacy and security.", Vx.Dim, 11)
                 if (configured) {
                     Spacer(Modifier.height(14.dp))
                     PinKeypad(value = pin, onValueChange = { pin = it; error = "" }, title = "VERIFY SECURITY PIN", subtitle = "App Lock settings access", error = error, compact = true, maxDigits = VyomPinVault.length(ctx),
@@ -310,7 +310,7 @@ fun FolderLockScreen(onClose: () -> Unit) {
                         Mono(folder.detail + if (locked) " · PIN required" else "", Vx.Dim, 9)
                     }
                     VxButton(if (locked) "Unlock" else "Lock") {
-                        if (!VyomPinVault.configured(ctx)) toast(ctx, "Create a PIN first in Hidden apps")
+                        if (!VyomPinVault.configured(ctx)) toast(ctx, "Create a PIN first in Settings, Privacy and security")
                         else if (locked) unlocking = folder.id
                         else { FolderLockStore.setLocked(ctx, folder.id, true); lockRefresh++ }
                     }

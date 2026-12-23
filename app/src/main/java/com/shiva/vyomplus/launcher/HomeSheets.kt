@@ -174,6 +174,28 @@ fun WidgetMenuSheet(widgets: WidgetController, itemId: Long, onClose: () -> Unit
     }
 }
 
+/** Options for a folder held on the home screen, including ready-made sizes. */
+@Composable
+fun FolderMenuSheet(item: Item, name: String, onClose: () -> Unit, onResize: () -> Unit, onEdit: () -> Unit) {
+    val ctx = LocalContext.current
+    fun size(w: Int, h: Int) {
+        val l = WorkspaceStore.layout
+        // Grow where it is; if there is no room, slide to the nearest spot on the same page that fits.
+        val spots = (0..(l.cols - w)).flatMap { x -> (0..(l.rows - h)).map { y -> x to y } }
+            .sortedBy { (x, y) -> kotlin.math.abs(x - item.x) + kotlin.math.abs(y - item.y) }
+        val next = spots.firstNotNullOfOrNull { (x, y) -> l.resize(item.id, x, y, w, h) }
+        if (next == null) toast(ctx, "No room for that size on this page") else { WorkspaceStore.update(next); onClose() }
+    }
+    Sheet(name, onClose) {
+        listOf(Triple("Small", 1, 1), Triple("Wide", 2, 1), Triple("Big", 2, 2), Triple("Extra big", 4, 2)).forEach { (label, w, h) ->
+            SheetRow("$label  $w × $h" + if (item.w == w && item.h == h) "  ✓" else "") { size(w, h) }
+        }
+        SheetRow("Drag to any size", onResize)
+        SheetRow("Edit folder", onEdit)
+        SheetRow("Remove from home (folder is kept)") { WorkspaceStore.update(WorkspaceStore.layout.remove(item.id)); onClose() }
+    }
+}
+
 @Composable
 fun FolderPopup(
     repo: AppRepo, folder: VyomFolder, byPkg: Map<String, AppInfo>,

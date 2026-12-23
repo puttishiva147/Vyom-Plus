@@ -4,6 +4,7 @@ package com.shiva.vyomplus.launcher
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -18,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -28,7 +30,7 @@ import com.shiva.vyomplus.ui.*
 @Composable
 fun LeftAppLibrary(
     repo: AppRepo, apps: List<AppInfo>, onClose: () -> Unit, onMenu: (AppInfo) -> Unit,
-    onSettings: () -> Unit, onHidden: () -> Unit, onFolderLock: () -> Unit,
+    onSettings: () -> Unit, onHidden: () -> Unit,
 ) {
     val ctx = LocalContext.current
     val profile = BranchProfiles.selected(ctx)
@@ -40,7 +42,6 @@ fun LeftAppLibrary(
     var actions by remember { mutableStateOf<AppInfo?>(null) }
     var moving by remember { mutableStateOf<AppInfo?>(null) }
     var adding by remember { mutableStateOf(false) }
-    var showRemoved by remember { mutableStateOf(false) }
     var unlockThen by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
     var lockedApp by remember { mutableStateOf<AppInfo?>(null) }
 
@@ -63,8 +64,8 @@ fun LeftAppLibrary(
     BackHandler(enabled = open != null || query.isNotEmpty()) { if (query.isNotEmpty()) query = "" else openId = null }
 
     // Registered last, so Back closes whatever is on top first.
-    BackHandler(enabled = actions != null || moving != null || editing != null || showRemoved) {
-        actions = null; moving = null; editing = null; showRemoved = false
+    BackHandler(enabled = actions != null || moving != null || editing != null) {
+        actions = null; moving = null; editing = null
     }
 
     Column(
@@ -74,13 +75,14 @@ fun LeftAppLibrary(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (open != null) RoundButton({ Mono("‹", Vx.Ivory, 20) }) { openId = null }
-            Column(Modifier.weight(1f)) {
+            // Holding the title is the quiet way into hidden apps, which still asks for the PIN.
+            Column(Modifier.weight(1f).pointerInput(Unit) { detectTapGestures(onLongPress = { onHidden() }) }) {
                 Mono(open?.name ?: "App Library", Vx.Ivory, 19, 1f, maxLines = 1)
                 Mono("${if (open != null) members(open.id).size else visible.count { it.pkg !in state.removed }} apps", Vx.Dim, 10)
             }
             if (open == null) RoundButton({ VIcon("folder", Vx.Ivory, 22.dp) }) { creating = emptyList() }
-            else RoundButton({ VIcon("system", Vx.Ivory, 22.dp) }) { guarded(open.id) { editing = open.id } }
-            if (open == null) RoundButton({ VIcon("system", Vx.Ivory, 22.dp) }) { onSettings() }
+            else RoundButton({ VIcon("edit", Vx.Ivory, 22.dp) }) { guarded(open.id) { editing = open.id } }
+            if (open == null) RoundButton({ VIcon("settings", Vx.Ivory, 24.dp) }) { onSettings() }
             RoundButton({ Mono("×", Vx.Ivory, 20) }) { onClose() }
         }
         OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = { Text("Search apps") }, singleLine = true)
@@ -113,11 +115,7 @@ fun LeftAppLibrary(
                     onHold = { g -> guarded(g.id) { editing = g.id } },
                     onMove = { from, to -> update { it.moveGroup(groups[from].id, groups[to].id) } },
                 ) { GroupTile(repo, it, members(it.id), FolderLockStore.isLocked(ctx, it.id)) }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    VxButton("Removed (${state.removed.count { it in byPkg }})", Modifier.weight(1f)) { showRemoved = true }
-                    VxButton("Folder lock", Modifier.weight(1f)) { onFolderLock() }
-                    VxButton("Hidden", Modifier.weight(1f)) { onHidden() }
-                }
+                Mono("Hold and drag to move a folder. Hold and release to edit it.", Vx.Dim, 9)
             }
         }
     }
@@ -171,21 +169,6 @@ fun LeftAppLibrary(
             adding = false
         })
     }
-    if (showRemoved) {
-        val gone = state.removed.mapNotNull { byPkg[it] }
-        FullScreen("Removed from App Library", { showRemoved = false }) {
-            if (gone.isEmpty()) Mono("Nothing has been removed. Removing an app here never uninstalls it.", Vx.Dim, 12)
-            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(gone, key = { it.pkg }) { app ->
-                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(Vx.Panel).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        AppIcon(repo, app.pkg, 40.dp); Spacer(Modifier.width(12.dp))
-                        Mono(repo.label(app), Vx.Ivory, 12, 0f, Modifier.weight(1f))
-                        VxButton("Restore", accent = true) { update { it.restore(app.pkg) } }
-                    }
-                }
-            }
-        }
-    }
     unlockThen?.let { (_, then) -> PinPrompt("Locked folder", onDismiss = { unlockThen = null }) { unlockThen = null; then() } }
     lockedApp?.let { app -> ProtectedAppLaunchDialog(repo, app, onDismiss = { lockedApp = null }, onLaunched = { onClose() }) }
 }
@@ -230,7 +213,7 @@ private fun GroupTile(repo: AppRepo, group: LibGroup, members: List<AppInfo>, lo
     ) {
         Box(Modifier.fillMaxWidth().height(92.dp), contentAlignment = Alignment.Center) {
             // A locked folder does not reveal what is inside.
-            if (locked || members.isEmpty()) VIcon(if (locked) "security" else group.icon, tint, 46.dp)
+            if (locked || members.isEmpty() || LP.folderLook == 0) VyomFolderArt(if (locked) "security" else group.icon, tint, 88.dp, RoundedCornerShape(26.dp))
             else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 members.take(4).chunked(2).forEach { row ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { row.forEach { AppIcon(repo, it.pkg, 40.dp) } }
@@ -238,11 +221,7 @@ private fun GroupTile(repo: AppRepo, group: LibGroup, members: List<AppInfo>, lo
             }
         }
         Spacer(Modifier.height(8.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            VIcon(group.icon, tint, 16.dp)
-            Spacer(Modifier.width(6.dp))
-            Mono(group.name, Vx.Ivory, 12, maxLines = 1)
-        }
+        Mono(group.name, Vx.Ivory, 12, maxLines = 1)
         Mono(if (locked) "Locked" else "${members.size} apps", Vx.Dim, 9)
     }
 }
@@ -259,7 +238,7 @@ private fun GroupEditor(group: LibGroup, onClose: () -> Unit, onDeleted: () -> U
         IconChoice(group.icon, if (group.color != 0) Color(group.color) else LocalAccent.current) { icon -> change { it.copy(icon = icon) } }
         ColorRow("Colour", group.color, LocalAccent.current) { color -> change { it.copy(color = color) } }
         SheetRow(if (locked) "Remove PIN lock" else "Lock with PIN") {
-            if (!VyomPinVault.configured(ctx)) toast(ctx, "Create a PIN first: Settings, Privacy, Hidden apps")
+            if (!VyomPinVault.configured(ctx)) toast(ctx, "Create a PIN first in Settings, Privacy and security")
             else { FolderLockStore.setLocked(ctx, group.id, !locked); locked = !locked; LibraryStore.update(ctx) { it } }
         }
         if (group.folder) SheetRow("Delete folder (apps stay installed)") {

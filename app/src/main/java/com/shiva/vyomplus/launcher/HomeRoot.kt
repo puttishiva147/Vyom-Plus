@@ -58,6 +58,7 @@ import androidx.compose.ui.zIndex
 import com.shiva.vyomplus.ConnectActivity
 import com.shiva.vyomplus.ui.*
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -77,6 +78,7 @@ private sealed interface Overlay {
     object Search : Overlay
     data class AppMenu(val pkg: String, val itemId: Long? = null) : Overlay
     data class WidgetMenu(val itemId: Long) : Overlay
+    data class FolderMenu(val itemId: Long) : Overlay
     data class Folder(val folderId: String) : Overlay
     data class ManageFolders(val folderId: String?) : Overlay
 }
@@ -134,6 +136,12 @@ fun HomeRoot(vm: HomeViewModel, widgets: WidgetController, onAddWidget: (AppWidg
         WorkspaceStore.layout.pages + if (drag?.moved == true) 1 else 0
     }
 
+    val scope = rememberCoroutineScope()
+    fun clockOnScreen() = LP.clockStyle != 3 && (LP.clockAllPages || pager.currentPage == WorkspaceStore.layout.home)
+    /** 1 on the main page, fading to 0 as it is swiped away. */
+    fun clockAlpha() = if (LP.clockAllPages) 1f
+        else (1f - abs(pager.currentPage + pager.currentPageOffsetFraction - WorkspaceStore.layout.home)).coerceIn(0f, 1f)
+
     fun reloadFolders() { folders = FolderStore.all(ctx) }
     fun close() { overlay = Overlay.None; reloadFolders() }
 
@@ -175,6 +183,7 @@ fun HomeRoot(vm: HomeViewModel, widgets: WidgetController, onAddWidget: (AppWidg
             LP.putInt("clockPosition", 3)
         }
         overlay = Overlay.None
+        scope.launch { pager.scrollToPage(WorkspaceStore.layout.home) }
         clockEdit = true
     }
 
@@ -215,7 +224,7 @@ fun HomeRoot(vm: HomeViewModel, widgets: WidgetController, onAddWidget: (AppWidg
 
     /** What the finger went down on, if the home screen is in front. */
     fun hit(p: Offset): Drag? {
-        if (overlay != Overlay.None || resizing != null || geo.clock.contains(p)) return null
+        if (overlay != Overlay.None || resizing != null || (clockOnScreen() && geo.clock.contains(p))) return null
         if (geo.grid.contains(p)) {
             val (cx, cy) = geo.cell(p)
             val item = WorkspaceStore.layout.itemAt(pager.currentPage, cx, cy) ?: return null
@@ -233,7 +242,7 @@ fun HomeRoot(vm: HomeViewModel, widgets: WidgetController, onAddWidget: (AppWidg
             item == null -> Overlay.None
             item.type == ItemType.APP -> Overlay.AppMenu(item.ref, item.id)
             item.type == ItemType.WIDGET -> Overlay.WidgetMenu(item.id)
-            else -> Overlay.ManageFolders(item.ref).takeIf { !FolderLockStore.isLocked(ctx, item.ref) } ?: Overlay.None
+            else -> Overlay.FolderMenu(item.id)
         }
     }
 
@@ -303,6 +312,7 @@ fun HomeRoot(vm: HomeViewModel, widgets: WidgetController, onAddWidget: (AppWidg
 
     CompositionLocalProvider(LocalAccent provides accent) {
         val latestHit by rememberUpdatedState(::hit)
+        val latestClockOnScreen by rememberUpdatedState(::clockOnScreen)
         val latestDrop by rememberUpdatedState(::drop)
         val latestMenu by rememberUpdatedState(::showMenu)
         val latestGesture by rememberUpdatedState(::runGesture)
@@ -319,7 +329,7 @@ fun HomeRoot(vm: HomeViewModel, widgets: WidgetController, onAddWidget: (AppWidg
                     val start = down.position
                     val target = latestHit(start)
                     val inGrid = geo.grid.contains(start)
-                    val onClock = geo.clock.contains(start)
+                    val onClock = latestClockOnScreen() && geo.clock.contains(start)
                     val onDock = geo.dock.contains(start)
                     val onWidget = target?.item?.type == ItemType.WIDGET // widgets scroll their own lists
                     val edgeZone = 56.dp.toPx()
@@ -455,8 +465,10 @@ fun HomeRoot(vm: HomeViewModel, widgets: WidgetController, onAddWidget: (AppWidg
             Column(Modifier.fillMaxSize().statusBarsPadding()) {
                 val clock: @Composable () -> Unit = {
                     if (clockShown) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        Box(Modifier.fillMaxWidth(LP.clockWidth / 100f).onGloballyPositioned { geo.clock = it.boundsInRoot() }) {
+                        // The space stays on other pages so icons do not jump while swiping.
+                        Box(Modifier.fillMaxWidth(LP.clockWidth / 100f).graphicsLayer { alpha = clockAlpha() }.onGloballyPositioned { geo.clock = it.boundsInRoot() }) {
                             ClockHeader(onTv = onTv)
+                            if (!clockOnScreen()) Box(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures { } })
                         }
                     }
                 }
@@ -491,7 +503,8 @@ fun HomeRoot(vm: HomeViewModel, widgets: WidgetController, onAddWidget: (AppWidg
                                                 AppTile(repo, app, iconSize(cellW, cellH), LP.labels) { launch(app) }
                                             }
                                             ItemType.FOLDER -> folders.firstOrNull { it.id == item.ref }?.let { f ->
-                                                FolderTile(repo, f, iconSize(cellW, cellH), LP.labels) { openFolder(f.id) }
+                                                if (item.w > 1 || item.h > 1) BigFolderTile(repo, f, byPkg, item.w, item.h, onLaunch = ::launch) { openFolder(f.id) }
+                                                else FolderTile(repo, f, iconSize(cellW, cellH), LP.labels) { openFolder(f.id) }
                                             }
                                             ItemType.WIDGET -> HostedWidget(widgets, item) {
                                                 widgets.release(item.ref); WorkspaceStore.update(WorkspaceStore.layout.remove(item.id))
@@ -526,7 +539,12 @@ fun HomeRoot(vm: HomeViewModel, widgets: WidgetController, onAddWidget: (AppWidg
             }
 
             BoxWithConstraints(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().onGloballyPositioned { geo.area = it.boundsInRoot() }) {
-                if (clockShown && LP.clockPosition == 3) FreeClock(geo, maxWidth, maxHeight, clockEdit, onTv)
+                if (clockShown && LP.clockPosition == 3) {
+                    val visible by remember { derivedStateOf { clockAlpha() > 0f } }
+                    if (visible || LP.clockAllPages) Box(Modifier.fillMaxSize().graphicsLayer { alpha = clockAlpha() }) {
+                        FreeClock(geo, maxWidth, maxHeight, clockEdit, onTv)
+                    }
+                }
             }
             } // end of the blurrable home layer
 
@@ -571,7 +589,6 @@ fun HomeRoot(vm: HomeViewModel, widgets: WidgetController, onAddWidget: (AppWidg
                     onMenu = { overlay = Overlay.AppMenu(it.pkg) },
                     onSettings = { overlay = Overlay.Settings },
                     onHidden = { overlay = Overlay.Hidden },
-                    onFolderLock = { overlay = Overlay.FolderLock },
                 )
             }
             AnimatedVisibility(overlay == Overlay.Panel, enter = slideInVertically { -it } + fadeIn(), exit = slideOutVertically { -it } + fadeOut()) {
@@ -619,6 +636,13 @@ fun HomeRoot(vm: HomeViewModel, widgets: WidgetController, onAddWidget: (AppWidg
                         onFolder = { overlay = Overlay.ManageFolders(null) }, onAppLock = { overlay = Overlay.AppLock })
                 }
                 is Overlay.WidgetMenu -> WidgetMenuSheet(widgets, o.itemId, onClose = ::close, onResize = { close(); resizing = o.itemId })
+                is Overlay.FolderMenu -> layout.item(o.itemId)?.let { item ->
+                    FolderMenuSheet(
+                        item, folders.firstOrNull { it.id == item.ref }?.name ?: "Folder", onClose = ::close,
+                        onResize = { close(); resizing = item.id },
+                        onEdit = { if (FolderLockStore.isLocked(ctx, item.ref)) { close(); toast(ctx, "Open the folder with your PIN to edit it") } else overlay = Overlay.ManageFolders(item.ref) },
+                    )
+                }
                 is Overlay.Folder -> folders.firstOrNull { it.id == o.folderId }?.let { f ->
                     FolderPopup(repo, f, byPkg, onClose = ::close, onLaunch = ::launch,
                         onManage = { overlay = Overlay.ManageFolders(f.id) }, onChanged = ::reloadFolders)
@@ -725,7 +749,7 @@ private fun TileLabel(text: String) {
     Text(
         text, color = Vx.Ivory, fontFamily = Vx.font, fontSize = (10 * LP.labelScale / 100f).sp,
         maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
-        modifier = Modifier.padding(top = 3.dp),
+        modifier = Modifier.fillMaxWidth().padding(top = 3.dp, start = 1.dp, end = 1.dp),
     )
 }
 
@@ -738,7 +762,7 @@ private fun Badge(count: Int, modifier: Modifier) {
 private fun AppTile(repo: AppRepo, app: AppInfo, size: Dp, label: Boolean, onClick: () -> Unit) {
     val count = NotifCounts.counts.collectAsState().value[app.pkg] ?: 0
     Column(
-        Modifier.clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick),
+        Modifier.fillMaxWidth().clickable(onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box {
@@ -754,19 +778,17 @@ private fun FolderTile(repo: AppRepo, folder: VyomFolder, size: Dp, label: Boole
     val counts by NotifCounts.counts.collectAsState()
     val locked = FolderLockStore.isLocked(LocalContext.current, folder.id)
     val members = folder.packages.filter { it !in LP.hidden }
-    Column(Modifier.clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxWidth().clickable(onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
         Box {
             val shape = when (LP.folderShape) { 1 -> CircleShape; 2 -> RoundedCornerShape(8); else -> RoundedCornerShape(30) }
             val columns = LP.folderGrid
-            val mini = size * (if (columns == 3) .22f else if (LP.folderShape == 1) .34f else .38f)
-            Box(
-                Modifier.size(size).clip(shape).background((if (folder.color != 0) Color(folder.color) else Vx.Ghost).copy(alpha = LP.folderAlpha / 100f))
-                    .border(1.dp, Vx.Edge.copy(alpha = LP.folderAlpha / 100f), shape),
-                contentAlignment = Alignment.Center,
-            ) {
-                // A locked folder does not reveal what is inside.
-                if (locked || members.isEmpty()) VIcon(if (locked) "security" else folder.icon, folderTint(folder), size * .55f)
-                else Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            val mini = size * (if (columns == 3) .22f else if (LP.folderShape == 1) .3f else .36f)
+            val tint = folderTint(folder)
+            // A locked folder does not reveal what is inside.
+            if (locked || members.isEmpty() || LP.folderLook == 0)
+                VyomFolderArt(if (locked) "security" else folder.icon, tint, size, shape, LP.folderAlpha / 100f)
+            else VyomFolderSurface(tint, Modifier.size(size), shape, LP.folderAlpha / 100f) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     members.take(columns * columns).chunked(columns).forEach { row ->
                         Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) { row.forEach { AppIcon(repo, it, mini) } }
                     }
@@ -775,6 +797,46 @@ private fun FolderTile(repo: AppRepo, folder: VyomFolder, size: Dp, label: Boole
             Badge(members.sumOf { counts[it] ?: 0 }, Modifier.align(Alignment.TopEnd))
         }
         if (label) TileLabel(folder.name)
+    }
+}
+
+/** A folder stretched over several cells: its apps open straight from the home screen. */
+@Composable
+private fun BigFolderTile(
+    repo: AppRepo, folder: VyomFolder, byPkg: Map<String, AppInfo>, w: Int, h: Int,
+    onLaunch: (AppInfo) -> Unit, onOpen: () -> Unit,
+) {
+    val locked = FolderLockStore.isLocked(LocalContext.current, folder.id)
+    val apps = folder.packages.filter { it !in LP.hidden }.mapNotNull { byPkg[it] }
+    val tint = folderTint(folder)
+    VyomFolderSurface(tint, Modifier.fillMaxSize().clickable(onClick = onOpen), RoundedCornerShape(26.dp), LP.folderAlpha / 100f) {
+        BoxWithConstraints(Modifier.fillMaxSize().padding(10.dp)) {
+            val header = 22.dp
+            val columns = (maxWidth / 52.dp).toInt().coerceIn(2, 5)
+            val rows = ((maxHeight - header) / 52.dp).toInt().coerceAtLeast(1)
+            val icon = minOf(maxWidth / columns - 8.dp, (maxHeight - header) / rows - 6.dp, 52.dp).coerceAtLeast(20.dp)
+            Column(Modifier.fillMaxSize()) {
+                Row(Modifier.height(header), verticalAlignment = Alignment.CenterVertically) {
+                    VIcon(folder.icon, tint, 15.dp)
+                    Spacer(Modifier.width(6.dp))
+                    Mono(folder.name, Vx.Ivory, 11, maxLines = 1)
+                }
+                if (locked || apps.isEmpty()) Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    VIcon(if (locked) "security" else folder.icon, tint, icon)
+                } else Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.SpaceEvenly) {
+                    apps.take(columns * rows).chunked(columns).forEach { row ->
+                        Row(Modifier.fillMaxWidth()) {
+                            row.forEach { app ->
+                                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                                    Box(Modifier.clickable { onLaunch(app) }) { AppIcon(repo, app.pkg, icon) }
+                                }
+                            }
+                            repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -857,7 +919,10 @@ private fun DragPreview(repo: AppRepo, d: Drag, byPkg: Map<String, AppInfo>, fol
         val pkg = d.appPkg
         when {
             pkg != null -> byPkg[pkg]?.let { AppIcon(repo, it.pkg, iconSize(w, h)) }
-            item?.type == ItemType.FOLDER -> folders.firstOrNull { it.id == item.ref }?.let { FolderTile(repo, it, iconSize(w, h), false) {} }
+            item?.type == ItemType.FOLDER -> folders.firstOrNull { it.id == item.ref }?.let {
+                if (item.w > 1 || item.h > 1) BigFolderTile(repo, it, byPkg, item.w, item.h, onLaunch = {}) {}
+                else FolderTile(repo, it, iconSize(w, h), false) {}
+            }
             item != null -> Box(
                 Modifier.fillMaxSize().padding(4.dp).clip(RoundedCornerShape(18.dp)).background(Vx.Ghost.copy(alpha = .85f)),
                 contentAlignment = Alignment.Center,

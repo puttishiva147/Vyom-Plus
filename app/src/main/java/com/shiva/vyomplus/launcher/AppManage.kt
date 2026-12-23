@@ -94,16 +94,13 @@ fun InstalledAppsPage(repo: AppRepo, apps: List<AppInfo>) {
     val ctx = LocalContext.current
     var query by remember { mutableStateOf("") }
     Search(query) { query = it }
-    Mono("${apps.size} apps", Vx.Dim, 10)
-    repo.matching(apps, query).forEach { app ->
-        val hidden = app.pkg in LP.hidden
-        AppRow(repo, app, realPackage(app.pkg) + if (hidden) " · hidden" else "") {
+    // Hidden apps are left out entirely, so this page does not reveal them.
+    val shown = apps.filter { it.pkg !in LP.hidden }
+    Mono("${shown.size} apps", Vx.Dim, 10)
+    repo.matching(shown, query).forEach { app ->
+        AppRow(repo, app, realPackage(app.pkg)) {
             VxButton("Info", Modifier.weight(1f)) { appInfo(ctx, app.pkg) }
-            VxButton(if (hidden) "Unhide" else "Hide", Modifier.weight(1f)) {
-                // Unhiding goes through the PIN screen, so a hidden app cannot be revealed from here.
-                if (hidden) toast(ctx, "Unhide it from Hidden applications")
-                else { LP.setHidden(app.pkg, true); WorkspaceStore.removeApp(app.pkg) }
-            }
+            VxButton("Hide", Modifier.weight(1f)) { LP.setHidden(app.pkg, true); WorkspaceStore.removeApp(app.pkg) }
             VxButton("Uninstall", Modifier.weight(1f)) { uninstall(ctx, app.pkg) }
         }
     }

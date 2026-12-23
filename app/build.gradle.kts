@@ -15,6 +15,15 @@ android {
         versionName = "0.7.0"
     }
 
+    // A permanent key lets a new build install over the old one. The key file itself is never in the
+    // repository: CI recreates it from the VYOM_KEYSTORE_BASE64 secret. Without it, the usual debug key is used.
+    val vyomKeystore = System.getenv("VYOM_KEYSTORE")
+    if (!vyomKeystore.isNullOrBlank()) signingConfigs.getByName("debug") {
+        storeFile = file(vyomKeystore)
+        storePassword = "vyomplus"
+        keyAlias = "vyomplus"
+        keyPassword = "vyomplus"
+    }
     buildTypes {
         release {
             isMinifyEnabled = false

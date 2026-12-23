@@ -6,6 +6,12 @@ It does not modify, include or replace VYOM (the Google TV launcher). **No Fireb
 1. **Vyom+ Home**: a complete replacement for your phone's home screen (launcher), described next.
 2. **TV Connect**: the companion that pairs with VYOM on your TV (remote, keys, voice, activity), described after.
 
+## Signing key
+
+Add a repository secret named `VYOM_KEYSTORE_BASE64` (Settings, Secrets and variables, Actions) holding the
+base64 of a PKCS12 keystore with alias and passwords `vyomplus`. Builds then share one signature and install over
+each other. Keep a private copy; never commit it.
+
 ## Vyom+ Home (phone launcher)
 
 Make it your home: Settings > Permissions > Default home app (or Android Settings > Apps > Default apps).

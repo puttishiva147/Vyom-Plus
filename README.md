@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="vyom-logo.svg" alt="Vyom+ logo" width="112" />
+<img src="vyom-plus-logo.svg" alt="Vyom+ app logo" width="112" />
 
 # Vyom+
 

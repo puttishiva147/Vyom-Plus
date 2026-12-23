@@ -539,10 +539,12 @@ fun HomeRoot(vm: HomeViewModel, widgets: WidgetController, onAddWidget: (AppWidg
             }
 
             BoxWithConstraints(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().onGloballyPositioned { geo.area = it.boundsInRoot() }) {
+                val areaW = maxWidth
+                val areaH = maxHeight
                 if (clockShown && LP.clockPosition == 3) {
                     val visible by remember { derivedStateOf { clockAlpha() > 0f } }
                     if (visible || LP.clockAllPages) Box(Modifier.fillMaxSize().graphicsLayer { alpha = clockAlpha() }) {
-                        FreeClock(geo, maxWidth, maxHeight, clockEdit, onTv)
+                        FreeClock(geo, areaW, areaH, clockEdit, onTv)
                     }
                 }
             }

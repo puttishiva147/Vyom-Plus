@@ -119,13 +119,13 @@ fun HiddenAppsScreen(repo: AppRepo, apps: List<AppInfo>, unlocked: Boolean, onUn
         }
         Spacer(Modifier.height(22.dp))
         if (!unlocked) {
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Vx.Panel).border(1.dp, Vx.Edge, RoundedCornerShape(26.dp)).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.fillMaxWidth().weight(1f, fill = false).clip(RoundedCornerShape(26.dp)).background(Vx.Panel).border(1.dp, Vx.Edge, RoundedCornerShape(26.dp)).verticalScroll(rememberScrollState()).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Mono("PRIVATE ACCESS", Vx.Ivory, 14, 1.5f)
                 Spacer(Modifier.height(8.dp))
                 Mono(if (configured) "Enter your security PIN to continue." else "Choose a 4, 5 or 6 digit PIN for Hidden Apps.", Vx.Dim, 11)
                 Spacer(Modifier.height(14.dp))
                 if (!configured) PinLengthSelector(selectedPinLength) { selectedPinLength = it; pin = ""; error = "" }
-                PinKeypad(value = pin, onValueChange = { pin = it; error = "" }, title = if (configured) "ENTER YOUR PIN" else "CREATE YOUR PIN", subtitle = if (configured) "Enter your saved security PIN" else "Select 4, 5 or 6 digits above", error = error, maxDigits = if (configured) 8 else selectedPinLength)
+                PinKeypad(value = pin, onValueChange = { pin = it; error = "" }, title = if (configured) "ENTER YOUR PIN" else "CREATE YOUR PIN", subtitle = if (configured) "Enter your saved security PIN" else "Select 4, 5 or 6 digits above", error = error, compact = true, maxDigits = if (configured) VyomPinVault.length(ctx) else selectedPinLength)
                 Spacer(Modifier.height(10.dp))
                 VxButton(if (configured) "UNLOCK PRIVATE LIBRARY" else "CREATE SECURITY PIN", Modifier.fillMaxWidth(), accent = true) {
                     if (configured) { if (VyomPinVault.verify(ctx, pin)) onUnlock() else error = "Incorrect PIN." }
@@ -226,13 +226,13 @@ fun AppLockHub(repo: AppRepo, apps: List<AppInfo>, onClose: () -> Unit) {
         }
         Spacer(Modifier.height(18.dp))
         if (!authenticated) {
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Vx.Panel).border(1.dp, Vx.Edge, RoundedCornerShape(24.dp)).padding(18.dp)) {
+            Column(Modifier.fillMaxWidth().weight(1f, fill = false).clip(RoundedCornerShape(24.dp)).background(Vx.Panel).border(1.dp, Vx.Edge, RoundedCornerShape(24.dp)).verticalScroll(rememberScrollState()).padding(18.dp)) {
                 Mono("AUTHENTICATION REQUIRED", Vx.Ivory, 13, 1.2f)
                 Spacer(Modifier.height(8.dp))
                 Mono(if (configured) "Enter your existing VYOM security PIN to open App Lock settings." else "Set up your VYOM security PIN in Private Library before using App Lock.", Vx.Dim, 11)
                 if (configured) {
                     Spacer(Modifier.height(14.dp))
-                    PinKeypad(value = pin, onValueChange = { pin = it; error = "" }, title = "VERIFY SECURITY PIN", subtitle = "App Lock settings access", error = error, maxDigits = VyomPinVault.length(ctx),
+                    PinKeypad(value = pin, onValueChange = { pin = it; error = "" }, title = "VERIFY SECURITY PIN", subtitle = "App Lock settings access", error = error, compact = true, maxDigits = VyomPinVault.length(ctx),
                         onBiometric = { authenticated = true; pin = ""; error = "" })
                     Spacer(Modifier.height(10.dp))
                     VxButton("VERIFY & CONTINUE", Modifier.fillMaxWidth(), accent = true) {

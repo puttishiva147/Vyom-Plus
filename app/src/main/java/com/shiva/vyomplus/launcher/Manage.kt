@@ -55,6 +55,12 @@ fun <T> DragGrid(
     var grab by remember { mutableStateOf(Offset.Zero) }
     var travelled by remember { mutableFloatStateOf(0f) }
     var size by remember { mutableStateOf(IntSize.Zero) }
+    // The gesture handlers outlive recompositions, so they read the newest values through these.
+    val latestItems by rememberUpdatedState(items)
+    val latestZones by rememberUpdatedState(zones)
+    val tap by rememberUpdatedState(onTap)
+    val hold by rememberUpdatedState(onHold)
+    val move by rememberUpdatedState(onMove)
     val barPx = with(LocalDensity.current) { 64.dp.toPx() }
     val edgePx = with(LocalDensity.current) { 56.dp.toPx() }
     fun infoAt(p: Offset) = grid.layoutInfo.visibleItemsInfo.firstOrNull {
@@ -80,25 +86,26 @@ fun <T> DragGrid(
         LazyVerticalGrid(
             GridCells.Fixed(columns),
             Modifier.fillMaxSize()
-                .pointerInput(items, onTap) { detectTapGestures { p -> infoAt(p)?.let { items.getOrNull(it.index) }?.let(onTap) } }
-                .pointerInput(items, zones) {
+                .pointerInput(Unit) { detectTapGestures { p -> infoAt(p)?.let { latestItems.getOrNull(it.index) }?.let { tap(it) } } }
+                .pointerInput(Unit) {
                     detectDragGesturesAfterLongPress(
                         onDragStart = start@{ p ->
                             val info = infoAt(p) ?: return@start
-                            val item = items.getOrNull(info.index) ?: return@start
+                            val item = latestItems.getOrNull(info.index) ?: return@start
                             buzz()
                             dragged = key(item); finger = p; travelled = 0f
                             grab = p - Offset(info.offset.x.toFloat(), info.offset.y.toFloat())
                         },
                         onDrag = { change, amount -> change.consume(); finger += amount; travelled += amount.getDistance() },
                         onDragEnd = {
-                            val from = items.indexOfFirst { key(it) == dragged }
-                            val item = items.getOrNull(from)
+                            val from = latestItems.indexOfFirst { key(it) == dragged }
+                            val item = latestItems.getOrNull(from)
+                            val zones = latestZones
                             if (item != null) {
-                                if (travelled < viewConfiguration.touchSlop * 1.5f) onHold(item)
+                                if (travelled < viewConfiguration.touchSlop * 1.5f) hold(item)
                                 else if (zones.isNotEmpty() && finger.y > size.height - barPx) {
                                     zones[(finger.x / size.width * zones.size).toInt().coerceIn(0, zones.lastIndex)].accept(item)
-                                } else infoAt(finger)?.let { onMove(from, it.index) }
+                                } else infoAt(finger)?.let { move(from, it.index) }
                             }
                             dragged = null
                         },
@@ -159,6 +166,7 @@ fun AppChecklist(repo: AppRepo, title: String, apps: List<AppInfo>, initial: Set
     var query by remember { mutableStateOf("") }
     var chosen by remember { mutableStateOf(initial) }
     val shown = apps.filter { query.isBlank() || repo.label(it).contains(query.trim(), ignoreCase = true) }
+    androidx.activity.compose.BackHandler { onClose() }
     FullScreen(title, onClose) {
         OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = { Text("Search apps") }, singleLine = true)
         LazyColumn(Modifier.weight(1f).padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

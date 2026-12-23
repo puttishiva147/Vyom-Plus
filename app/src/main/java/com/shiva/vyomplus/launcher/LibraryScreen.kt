@@ -62,6 +62,11 @@ fun LeftAppLibrary(
     val open = openId?.let { state.group(it) }
     BackHandler(enabled = open != null || query.isNotEmpty()) { if (query.isNotEmpty()) query = "" else openId = null }
 
+    // Registered last, so Back closes whatever is on top first.
+    BackHandler(enabled = actions != null || moving != null || editing != null || showRemoved) {
+        actions = null; moving = null; editing = null; showRemoved = false
+    }
+
     Column(
         Modifier.fillMaxSize().background((if (LP.cLibrary != 0) Color(LP.cLibrary) else Vx.Graphite).copy(alpha = LP.libraryAlpha / 100f))
             .clickable(enabled = false) {}.statusBarsPadding().navigationBarsPadding().imePadding().padding(horizontal = 14.dp, vertical = 10.dp),

@@ -68,11 +68,18 @@ fun open(ctx: Context, i: Intent) {
     try { ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) { toast(ctx, "Not available on this phone") }
 }
 
-fun appInfo(ctx: Context, pkg: String) =
-    open(ctx, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg")))
+fun appInfo(ctx: Context, pkg: String) {
+    if (!isCloneKey(pkg)) return open(ctx, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg")))
+    val app = activityOfKey(ctx, pkg) ?: return toast(ctx, "That clone is no longer there")
+    try { ctx.getSystemService(android.content.pm.LauncherApps::class.java).startAppDetailsActivity(app.componentName, app.user, null, null) }
+    catch (e: Exception) { toast(ctx, "Not available on this phone") }
+}
 
-fun uninstall(ctx: Context, pkg: String) =
-    open(ctx, Intent(Intent.ACTION_DELETE, Uri.parse("package:$pkg")))
+/** For a clone only the clone is removed; the original app stays. */
+fun uninstall(ctx: Context, pkg: String) {
+    if (isCloneKey(pkg)) Cloning.remove(ctx, pkg)
+    else open(ctx, Intent(Intent.ACTION_DELETE, Uri.parse("package:$pkg")))
+}
 
 fun webSearch(ctx: Context, q: String) {
     val looksUrl = !q.contains(" ") && q.contains(".")

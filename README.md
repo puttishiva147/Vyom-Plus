@@ -15,7 +15,10 @@ Make it your home: Settings > Permissions > Default home app (or Android Setting
 | Home grid | 3-8 columns x 3-9 rows; long-press to drag apps, folders and widgets, across pages; new pages are created at the right edge |
 | Pages | Add, delete, reorder, choose the home page (long-press empty space > Manage pages) |
 | Widgets | Real Android widgets; place, move, resize, reconfigure, remove |
-| Folders | Drop one app on another; rename; PIN lock |
+| Home folders | Drop one app on another, or create them in Settings; rename, icon, colour, shape; PIN lock |
+| App Library | Its own folders and categories, completely separate from home folders: drag to arrange, move apps, remove and restore (never uninstalls) |
+| App cloning | A real second copy of an app with separate data, using an Android work profile that Vyom+ manages |
+| PIN keypad | Circle, rounded, glass and minimal styles with colour and animation options |
 | Dock | Drag to add, remove and reorder; 4 styles, height, transparency, radius, icon size, names |
 | Icons | ADW/Nova icon packs, 6 shapes, dot-matrix/original/monochrome, per-app icon and name |
 | Themes | 10 presets, any colour for background, gradient, panels, text, icons, clock, App Library and control centre; saved looks with undo |
@@ -33,8 +36,10 @@ Make it your home: Settings > Permissions > Default home app (or Android Setting
 - Android does not let apps switch Wi-Fi, Bluetooth, mobile data, airplane mode, location or battery saver directly
   (the tiles open the system switch), record the screen, or change the system dark mode.
 - Not available yet: overlapping items, per-page grids or wallpapers, folders in the dock,
-  custom folder sizes, imported font files, work-profile apps, landscape.
+  custom folder sizes, imported font files, landscape.
 - App lock and hidden apps only cover launches from Vyom+.
+- Cloning gives one clone per app. It is not available where the phone already has a work profile or the maker
+  blocks it; some apps refuse to run in one; clones are not included in backups.
 
 ## TV Connect (companion for VYOM on your TV)
 

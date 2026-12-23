@@ -623,16 +623,7 @@ fun HomeRoot(vm: HomeViewModel, widgets: WidgetController, onAddWidget: (AppWidg
                     FolderPopup(repo, f, byPkg, onClose = ::close, onLaunch = ::launch,
                         onManage = { overlay = Overlay.ManageFolders(f.id) }, onChanged = ::reloadFolders)
                 }
-                is Overlay.ManageFolders -> FolderManagerDialog(
-                    repo, apps.filter { it.pkg !in LP.hidden }, onClose = {
-                        close()
-                        // New folders appear on the current home page.
-                        FolderStore.all(ctx).filter { !WorkspaceStore.layout.contains(ItemType.FOLDER, it.id) }.forEach {
-                            if (o.folderId == null) WorkspaceStore.update(WorkspaceStore.layout.add(ItemType.FOLDER, it.id, from = pager.currentPage.coerceAtMost(layout.pages - 1)))
-                        }
-                    },
-                    initialFolderId = o.folderId, onFoldersChanged = { folders = it },
-                )
+                is Overlay.ManageFolders -> HomeFolderManager(repo, apps, o.folderId, pager.currentPage.coerceAtMost(layout.pages - 1), onClose = ::close)
                 else -> {}
             }
 
@@ -769,12 +760,12 @@ private fun FolderTile(repo: AppRepo, folder: VyomFolder, size: Dp, label: Boole
             val columns = LP.folderGrid
             val mini = size * (if (columns == 3) .22f else if (LP.folderShape == 1) .34f else .38f)
             Box(
-                Modifier.size(size).clip(shape).background(Vx.Ghost.copy(alpha = LP.folderAlpha / 100f))
+                Modifier.size(size).clip(shape).background((if (folder.color != 0) Color(folder.color) else Vx.Ghost).copy(alpha = LP.folderAlpha / 100f))
                     .border(1.dp, Vx.Edge.copy(alpha = LP.folderAlpha / 100f), shape),
                 contentAlignment = Alignment.Center,
             ) {
                 // A locked folder does not reveal what is inside.
-                if (locked || members.isEmpty()) Text(if (locked) "🔒" else folder.icon, color = LocalAccent.current, fontSize = (size.value * .42f).sp)
+                if (locked || members.isEmpty()) VIcon(if (locked) "security" else folder.icon, folderTint(folder), size * .55f)
                 else Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     members.take(columns * columns).chunked(columns).forEach { row ->
                         Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) { row.forEach { AppIcon(repo, it, mini) } }

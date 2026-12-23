@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
 package com.shiva.vyomplus.launcher
 
 import android.appwidget.AppWidgetProviderInfo
@@ -73,20 +75,6 @@ fun FullScreen(title: String, onClose: () -> Unit, content: @Composable ColumnSc
 }
 
 @Composable
-fun PinPrompt(title: String, onDismiss: () -> Unit, onVerified: () -> Unit) {
-    val ctx = LocalContext.current
-    var pin by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss, containerColor = Vx.Panel,
-        title = { Text(title, color = Vx.Ivory) },
-        text = { PinKeypad(value = pin, onValueChange = { pin = it; error = "" }, title = "PROTECTED", subtitle = "Enter your security PIN", error = error, compact = true, maxDigits = VyomPinVault.length(ctx), onBiometric = onVerified) },
-        confirmButton = { TextButton(onClick = { if (VyomPinVault.verify(ctx, pin)) onVerified() else error = "Incorrect PIN" }) { Text("UNLOCK", color = LocalAccent.current) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("CANCEL", color = Vx.Dim) } },
-    )
-}
-
-@Composable
 fun EditSheet(onClose: () -> Unit, onApps: () -> Unit, onWidgets: () -> Unit, onWallpaper: () -> Unit, onPages: () -> Unit, onSettings: () -> Unit) {
     Sheet("Home screen", onClose) {
         SheetRow("Add apps", onApps)
@@ -152,8 +140,9 @@ fun AppMenuSheet(repo: AppRepo, app: AppInfo, itemId: Long?, onClose: () -> Unit
             toast(ctx, "Hidden. Long-press the dock library button to see hidden apps.")
             onClose()
         }
+        if (!isCloneKey(app.pkg)) SheetRow("Clone app") { Cloning.clone(ctx, app.pkg); onClose() }
         SheetRow("App info") { appInfo(ctx, app.pkg); onClose() }
-        SheetRow("Uninstall") { uninstall(ctx, app.pkg); onClose() }
+        SheetRow(if (isCloneKey(app.pkg)) "Remove clone" else "Uninstall") { uninstall(ctx, app.pkg); onClose() }
     }
     if (renaming) {
         var name by remember { mutableStateOf(repo.label(app)) }
@@ -191,19 +180,17 @@ fun FolderPopup(
     onClose: () -> Unit, onLaunch: (AppInfo) -> Unit, onManage: () -> Unit, onChanged: () -> Unit,
 ) {
     val ctx = LocalContext.current
-    var name by remember(folder.id) { mutableStateOf(folder.name) }
+    var removing by remember(folder.id) { mutableStateOf<String?>(null) }
     val members = folder.packages.mapNotNull { byPkg[it] }.filter { it.pkg !in LP.hidden }
-    Sheet("Folder", onClose) {
-        OutlinedTextField(
-            name, { name = it.take(30); FolderStore.rename(ctx, folder.id, name); onChanged() },
-            singleLine = true, modifier = Modifier.fillMaxWidth(),
-        )
-        Spacer(Modifier.height(8.dp))
+    Sheet(folder.name, onClose) {
         if (members.isEmpty()) Mono("This folder is empty.", Vx.Dim, 11)
         members.chunked(4).forEach { row ->
             Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
                 row.forEach { app ->
-                    Column(Modifier.weight(1f).clickable { onClose(); onLaunch(app) }, horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(
+                        Modifier.weight(1f).combinedClickable(onClick = { onClose(); onLaunch(app) }, onLongClick = { removing = app.pkg }),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
                         AppIcon(repo, app.pkg, 52.dp)
                         Text(repo.label(app), color = Vx.Ivory, fontSize = 10.sp, fontFamily = Vx.font, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
                     }
@@ -211,7 +198,12 @@ fun FolderPopup(
                 repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
-        SheetRow("Add, remove or reorder apps", onManage)
+        removing?.let { pkg ->
+            SheetRow("Take ${byPkg[pkg]?.let { repo.label(it) } ?: "app"} out of this folder") {
+                FolderStore.toggleApp(ctx, folder.id, pkg); removing = null; onChanged()
+            }
+        }
+        SheetRow("Edit folder", onManage)
     }
 }
 

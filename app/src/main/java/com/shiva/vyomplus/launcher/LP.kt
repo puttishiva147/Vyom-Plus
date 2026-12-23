@@ -17,7 +17,7 @@ private val LOOK_KEYS = setOf(
     "dockStyle", "dockAlpha", "dockRadius", "dockHeight", "dockIconScale", "dockLabels",
     "clockStyle", "clockPosition", "clockAlign", "clockScale", "clockColor", "clockDate", "clockBattery", "clockX", "clockY",
     "clockWidth", "clockFont", "clockWeight", "clockSpacing", "clockEffect", "clockBackdrop", "dateFormat", "datePlace",
-    "tileColumns", "tileShape", "folderShape", "folderAlpha", "folderGrid", "libraryIconScale", "searchBar",
+    "tileColumns", "tileShape", "libraryGroupColumns", "keypadStyle", "keypadColor", "keypadAlpha", "keypadBorder", "keypadLetters", "folderShape", "folderAlpha", "folderGrid", "libraryIconScale", "searchBar",
 )
 private val PRESET_KEYS = setOf(
     "themeMode", "accent", "fontStyle", "wallpaper", "cAccent", "cBg", "cBg2", "cPanel", "cText", "cIcon", "cClock",
@@ -168,6 +168,17 @@ object LP {
     val folderAlpha by int("folderAlpha", 92, 0..100)
     val folderGrid by int("folderGrid", 2, 2..3)
     val libraryIconScale by int("libraryIconScale", 100, 70..130)
+
+    // app library, clones
+    val libraryGroupColumns by int("libraryGroupColumns", 2, 2..3)
+    val clonesInLibrary by bool("clonesInLibrary", true)
+    // PIN keypad
+    val keypadStyle by int("keypadStyle", 0, 0..3)
+    val keypadColor by color("keypadColor")
+    val keypadAlpha by int("keypadAlpha", 100, 20..100)
+    val keypadBorder by bool("keypadBorder", true)
+    val keypadLetters by bool("keypadLetters", true)
+    val keypadAnim by bool("keypadAnim", true)
 
     /** Action gestures that open an app remember which one, per slot. */
     fun gestureApp(slot: String): String = apps[slot].orEmpty()

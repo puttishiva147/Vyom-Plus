@@ -39,22 +39,29 @@ private class Actions(
     val appLock: () -> Unit, val folderLock: () -> Unit, val wallpaper: () -> Unit, val editClock: () -> Unit,
 )
 
-private enum class Page(val title: String, val summary: String, val keywords: String) {
-    THEME("Themes and colours", "Presets, any colour, fonts, wallpaper, saved looks", "theme preset dark light black accent colour color gradient custom palette font wallpaper dim background save"),
-    HOME("Home screen", "Grid, pages, spacing", "grid rows columns pages spacing lock layout indicator new apps folders"),
-    CLOCK("Clock studio", "Style, font, effects, drag anywhere", "clock time date battery analog words futuristic ring stacked colour color alignment position move resize free 24 hour"),
-    LOCK("Lock screen studio", "Design your lock screen picture", "lock screen wallpaper blur text preview"),
-    GESTURES("Navigation and gestures", "Swipes, taps, two fingers, edges", "gesture swipe up down left right double tap long press pinch edge dock sensitivity"),
-    PANEL("Quick settings", "Control centre tiles and look", "control centre center panel tiles quick settings media brightness volume transparency"),
-    ICONS("Icons and folders", "Packs, shapes, sizes, folder look", "icon pack shape size label dot monochrome themed tint folder"),
-    DOCK("Dock", "Style, size, transparency, apps", "dock style height radius transparency opacity slots library button labels"),
-    WIDGETS("Widgets", "Add and resize widgets", "widget add resize"),
-    EFFECTS("Animations and effects", "Transitions, blur, corners, haptics", "animation transition effect blur corner radius haptics vibration"),
-    LIBRARY("Search and App Library", "Search bar, library look", "search bar library columns sort transparency colour"),
-    PRIVACY("Privacy and security", "App lock, folder lock, hidden apps", "privacy security pin lock hidden apps folder"),
-    PROFILES("Profiles", "Three independent home screens", "profile branch work personal rename switch"),
-    ACCESS("Permissions", "Default home, badges, navigation", "default home permission notification badges accessibility brightness do not disturb"),
-    BACKUP("Backup and restore", "Save or restore your setup", "backup restore export import file"),
+private enum class Page(val section: String, val title: String, val summary: String, val keywords: String) {
+    CLONE("App management", "App cloning", "Run a second, separate copy of an app", "clone dual second account parallel"),
+    CLONES("App management", "Cloned applications", "Open, manage and remove clones", "clone manage remove dual"),
+    INSTALLED("App management", "Installed applications", "Info, hide and uninstall", "installed apps uninstall info"),
+    APPPREFS("App management", "App preferences", "New apps and clones", "preferences new apps auto add clones"),
+    LIBRARY("App Library", "Appearance and layout", "Columns, icon size, colour, search", "app library search bar columns sort transparency colour icon style layout"),
+    LIBFOLDERS("App Library", "Categories and folders", "Organise, rename, recolour, restore", "app library folders categories organisation arrange removed restore"),
+    HOME("Home screen", "Home layout", "Grid, pages, spacing", "grid rows columns pages spacing lock layout indicator organisation"),
+    HOMEFOLDERS("Home screen", "Home folders and appearance", "Separate from App Library folders", "home folder create rename shape colour preview"),
+    DOCK("Home screen", "Dock", "Style, size, transparency, apps", "dock style height radius transparency opacity slots library button labels"),
+    WIDGETS("Home screen", "Widgets", "Add and resize widgets", "widget add resize"),
+    THEME("Look", "Themes and colours", "Presets, any colour, fonts, wallpaper, saved looks", "theme preset dark light black accent colour color gradient custom palette font wallpaper dim background save"),
+    CLOCK("Look", "Clock studio", "Style, font, effects, drag anywhere", "clock time date battery analog words futuristic ring stacked colour alignment position move resize free 24 hour"),
+    LOCK("Look", "Lock screen studio", "Design your lock screen picture", "lock screen wallpaper blur text preview"),
+    KEYPAD("Look", "PIN keypad", "Keypad style, colour and feel", "pin keypad password circle glass minimal buttons"),
+    ICONS("Look", "Icons", "Packs, shapes, sizes, labels", "icon pack shape size label dot monochrome themed tint"),
+    EFFECTS("Look", "Animations and effects", "Transitions, blur, corners, haptics", "animation transition effect blur corner radius haptics vibration"),
+    GESTURES("Controls", "Navigation and gestures", "Swipes, taps, two fingers, edges", "gesture swipe up down left right double tap long press pinch edge dock sensitivity"),
+    PANEL("Controls", "Quick settings", "Control centre tiles and look", "control centre center panel tiles quick settings media brightness volume transparency"),
+    PRIVACY("System", "Privacy and security", "App lock, folder lock, hidden apps", "privacy security pin lock hidden apps folder"),
+    PROFILES("System", "Profiles", "Three independent home screens", "profile branch work personal rename switch"),
+    ACCESS("System", "Permissions", "Default home, badges, navigation", "default home permission notification badges accessibility brightness do not disturb"),
+    BACKUP("System", "Backup and restore", "Save or restore your setup", "backup restore export import file"),
 }
 
 @Composable
@@ -87,10 +94,24 @@ fun SettingsScreen(
                         val q = query.trim()
                         val found = Page.values().filter { q.isEmpty() || "${it.title} ${it.summary} ${it.keywords}".contains(q, ignoreCase = true) }
                         if (found.isEmpty()) Mono("No matching settings.", Vx.Dim, 12)
-                        found.forEach { entry -> Link(entry.title, entry.summary) { page = entry } }
+                        found.groupBy { it.section }.forEach { (section, entries) ->
+                            Mono(section, LocalAccent.current, 11, 1.5f, Modifier.padding(top = 8.dp))
+                            entries.forEach { entry -> Link(entry.title, entry.summary) { page = entry } }
+                        }
+                        if (q.isEmpty() || "hidden applications".contains(q, ignoreCase = true)) Link("Hidden applications", "${LP.hidden.size} hidden, behind your PIN", actions.hidden)
                         Link("TV Connect", "Remote, keyboard and voice for your TV") { open(ctx, Intent(ctx, ConnectActivity::class.java)) }
                     }
+                    Page.CLONE -> ClonePage(repo, apps)
+                    Page.CLONES -> ClonedAppsPage(repo, apps)
+                    Page.INSTALLED -> InstalledAppsPage(repo, apps)
+                    Page.APPPREFS -> Card("Preferences") {
+                        Toggle("Add new apps to home", "autoAddApps", LP.autoAddApps)
+                        Toggle("Show clones in App Library", "clonesInLibrary", LP.clonesInLibrary)
+                    }
+                    Page.LIBFOLDERS -> LibraryOrganiser()
                     Page.HOME -> HomePage(actions)
+                    Page.HOMEFOLDERS -> HomeFoldersPage(actions)
+                    Page.KEYPAD -> KeypadPage()
                     Page.ICONS -> IconsPage(repo, apps)
                     Page.DOCK -> DockPage(repo)
                     Page.THEME -> ThemePage(actions)
@@ -197,13 +218,11 @@ private fun HomePage(actions: Actions) {
         Note("Icons shrink to fit a dense grid, so they are never cut off. Widgets keep their place when they still fit.")
     }
     Card("Behaviour") {
-        Toggle("Add new apps to home", "autoAddApps", LP.autoAddApps)
         Toggle("Lock layout", "lockLayout", LP.lockLayout)
         Choice("Page indicator", listOf("Dots", "Numbers", "Hidden"), LP.pageIndicator) { LP.putInt("pageIndicator", it) }
     }
     Link("Pages", "Add, reorder, delete, choose the home page", actions.pages)
     Link("Widgets", "Add a widget to the home screen", actions.widgets)
-    Link("Folders", "Create and organise folders", actions.folders)
     Reset("Reset home layout options", "gridSpacing", "autoAddApps", "lockLayout", "pageIndicator")
 }
 
@@ -231,12 +250,7 @@ private fun IconsPage(repo: AppRepo, apps: List<AppInfo>) {
         ColorRow("Dot and monochrome icons", LP.cIcon, LocalAccent.current) { LP.putInt("cIcon", it) }
         Note("Original artwork keeps its own colours.")
     }
-    Card("Folders") {
-        Choice("Shape", listOf("Rounded", "Circle", "Square"), LP.folderShape) { LP.putInt("folderShape", it) }
-        Choice("Preview", listOf("2 × 2", "3 × 3"), LP.folderGrid - 2) { LP.putInt("folderGrid", it + 2) }
-        Range("Background", "folderAlpha", LP.folderAlpha, 0..100, "% solid")
-    }
-    Reset("Reset icons and folders", "iconThemeMode", "dotDensity", "shape", "iconScale", "iconPack", "labels", "labelScale", "cIcon", "folderShape", "folderGrid", "folderAlpha")
+    Reset("Reset icons", "iconThemeMode", "dotDensity", "shape", "iconScale", "iconPack", "labels", "labelScale", "cIcon")
 }
 
 @Composable
@@ -488,12 +502,69 @@ private fun EffectsPage() {
 }
 
 @Composable
+private fun HomeFoldersPage(actions: Actions) {
+    Link("Manage home screen folders", "Create, fill, rename, recolour, delete", actions.folders)
+    Card("Appearance") {
+        Choice("Shape", listOf("Rounded", "Circle", "Square"), LP.folderShape) { LP.putInt("folderShape", it) }
+        Choice("Preview", listOf("2 × 2", "3 × 3"), LP.folderGrid - 2) { LP.putInt("folderGrid", it + 2) }
+        Range("Background", "folderAlpha", LP.folderAlpha, 0..100, "% solid")
+        Note("Move a folder by holding it on the home screen; hold it at a screen edge to change page. These folders are not shared with the App Library.")
+    }
+    Reset("Reset folder appearance", "folderShape", "folderGrid", "folderAlpha")
+}
+
+/** Order, names and visibility of the App Library's own categories and folders. */
+@Composable
+private fun LibraryOrganiser() {
+    val ctx = LocalContext.current
+    val state = remember(LibraryStore.revision) { LibraryStore.load(ctx) }
+    var name by remember { mutableStateOf("") }
+    Card("New App Library folder") {
+        OutlinedTextField(name, { name = it.take(30) }, Modifier.fillMaxWidth(), placeholder = { Text("Folder name") }, singleLine = true)
+        VxButton("Create", Modifier.fillMaxWidth(), accent = true) {
+            if (name.isBlank()) toast(ctx, "Type a name first")
+            else { LibraryStore.update(ctx) { it.create(LibraryStore.newId(), name) }; name = "" }
+        }
+    }
+    Card("Order") {
+        state.groups.forEachIndexed { i, group ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                VIcon(group.icon, if (group.color != 0) Color(group.color) else LocalAccent.current, 22.dp)
+                Mono(group.name, Vx.Ivory, 12, 0f, Modifier.weight(1f), maxLines = 1)
+                VxButton("↑") { if (i > 0) LibraryStore.update(ctx) { it.moveGroup(group.id, state.groups[i - 1].id) } }
+                VxButton("↓") { if (i < state.groups.lastIndex) LibraryStore.update(ctx) { it.moveGroup(group.id, state.groups[i + 1].id) } }
+            }
+        }
+    }
+    Note("In the App Library itself: hold a folder to rename, recolour, lock or delete it, drag it to move it, and hold an app to move it between folders. Home screen folders are separate and are not affected.")
+}
+
+@Composable
+private fun KeypadPage() {
+    var sample by remember { mutableStateOf("") }
+    Card("Live preview") {
+        PinKeypad(value = sample, onValueChange = { sample = it }, title = "Preview", subtitle = "Nothing typed here is saved", compact = true, maxDigits = 4)
+    }
+    Card("Style") {
+        Choice("Keys", KEYPAD_STYLES, LP.keypadStyle) { LP.putInt("keypadStyle", it) }
+        ColorRow("Key colour", LP.keypadColor, Vx.Ivory) { LP.putInt("keypadColor", it) }
+        Range("Key strength", "keypadAlpha", LP.keypadAlpha, 20..100, "%")
+        Toggle("Borders", "keypadBorder", LP.keypadBorder)
+        Toggle("Letters under numbers", "keypadLetters", LP.keypadLetters)
+        Toggle("Press animation", "keypadAnim", LP.keypadAnim)
+        Toggle("Haptics", "haptics", LP.haptics)
+    }
+    Reset("Reset keypad", "keypadStyle", "keypadColor", "keypadAlpha", "keypadBorder", "keypadLetters", "keypadAnim")
+}
+
+@Composable
 private fun LibraryPage() {
     Card("Search") {
         Choice("Search bar on home", listOf("Off", "Top", "Above dock"), LP.searchBar) { LP.putInt("searchBar", it) }
         Note("You can also give Search to any gesture.")
     }
     Card("App Library") {
+        Choice("Folder tiles per row", listOf("2", "3"), LP.libraryGroupColumns - 2) { LP.putInt("libraryGroupColumns", it + 2) }
         Range("Columns", "drawerCols", LP.drawerCols, 2..5)
         Choice("Sort apps", listOf("A to Z", "Z to A", "Package"), LP.drawerSort) { LP.putInt("drawerSort", it) }
         Range("Icon size", "libraryIconScale", LP.libraryIconScale, 70..130, "%")
@@ -579,7 +650,7 @@ object LauncherBackup {
     private val files = listOf(
         "vyomplus_launcher", "vyomplus_branches", "vyom_preferences", "vyomplus_workspace", "vyomplus_folder_lock",
         "vyomplus_looks", "vyomplus_lockstudio",
-    ) + (0..2).flatMap { listOf("vyomplus_folders_$it", "vyomplus_icons_$it") }
+    ) + (0..2).flatMap { listOf("vyomplus_folders_$it", "vyomplus_icons_$it", "vyomplus_library_$it") }
 
     fun create(ctx: Context): String {
         val root = org.json.JSONObject().put("format", "vyomplus-backup-v1")

@@ -8,6 +8,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.Bundle
+import android.os.Process
+import android.os.UserHandle
+import android.content.pm.LauncherApps
 import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.SideEffect
@@ -64,10 +67,23 @@ class HomeActivity : FragmentActivity() {
         }
     }
 
+    /** Changes inside the clone space only arrive through LauncherApps. */
+    private val profileApps = object : LauncherApps.Callback() {
+        private fun other(user: UserHandle) = user != Process.myUserHandle()
+        override fun onPackageAdded(pkg: String, user: UserHandle) { if (other(user)) vm.onPackageChanged(null, false, false) }
+        override fun onPackageChanged(pkg: String, user: UserHandle) { if (other(user)) vm.onPackageChanged(null, false, false) }
+        override fun onPackageRemoved(pkg: String, user: UserHandle) {
+            if (other(user)) vm.onPackageChanged(cloneKey(this@HomeActivity, pkg, user), true, false)
+        }
+        override fun onPackagesAvailable(pkgs: Array<out String>, user: UserHandle, replacing: Boolean) { vm.onPackageChanged(null, false, false) }
+        override fun onPackagesUnavailable(pkgs: Array<out String>, user: UserHandle, replacing: Boolean) { vm.onPackageChanged(null, false, false) }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        getSystemService(LauncherApps::class.java)?.registerCallback(profileApps)
         // The system may recreate us while a bind or configure screen is on top.
         savedInstanceState?.getIntArray(STATE_PENDING)?.let { pendingId = it[0]; pendingPage = it[1]; pendingW = it[2]; pendingH = it[3] }
         widgets = WidgetController(this)
@@ -100,7 +116,8 @@ class HomeActivity : FragmentActivity() {
     override fun onStart() { super.onStart(); widgets.host.startListening() }
     override fun onStop() { widgets.host.stopListening(); super.onStop() }
     override fun onResume() { super.onResume(); HomeSignal.resume++ }
-    override fun onDestroy() { unregisterReceiver(pkgReceiver); super.onDestroy() }
+    override fun onDestroy() {
+        getSystemService(LauncherApps::class.java)?.unregisterCallback(profileApps); unregisterReceiver(pkgReceiver); super.onDestroy() }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); HomeSignal.tick++ }
 
     // ---- widget bind / configure flow (system dialogs return here)

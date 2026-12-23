@@ -2,6 +2,8 @@ package com.shiva.vyomplus.launcher
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.LauncherApps
+import android.graphics.drawable.BitmapDrawable
 import android.content.pm.PackageManager
 import android.content.res.Resources
 import android.graphics.Bitmap
@@ -50,6 +52,7 @@ class AppRepo(private val ctx: Context) {
             .map { AppInfo(it.activityInfo.packageName, it.loadLabel(pm).toString()) }
             .filter { it.pkg != ctx.packageName }
             .distinctBy { it.pkg }
+            .plus(Cloning.otherProfileApps(ctx))
             .sortedBy { it.label.lowercase() }
     }
 
@@ -77,15 +80,18 @@ class AppRepo(private val ctx: Context) {
         val key = key(pkg, original)
         icons.get(key)?.let { return it }
         val mode = if (original) 1 else LP.iconThemeMode
-        val bitmap = custom(pkg) ?: run {
-            val fromPack = packDrawable(LP.iconPack, pkg)
-            val d = fromPack ?: try { pm.getApplicationIcon(pkg) } catch (e: Exception) { return null }
+        val clone = if (isCloneKey(pkg)) activityOfKey(ctx, pkg) ?: return null else null
+        val plain = custom(pkg) ?: run {
+            val fromPack = packDrawable(LP.iconPack, realPackage(pkg))
+            val d = fromPack ?: try { clone?.getIcon(0) ?: pm.getApplicationIcon(pkg) } catch (e: Exception) { return null }
             // Pack artwork is already shaped by its designer; only app icons get the chosen mask.
             var b = if (fromPack != null && d !is AdaptiveIconDrawable) draw(d) else shaped(d, mode)
             if (mode == 0) b = dotted(b, LP.dotDensity)
             if (mode == 2 && !(Build.VERSION.SDK_INT >= 33 && (d as? AdaptiveIconDrawable)?.monochrome != null)) b = tinted(b)
             b
         }
+        // Android's own badge marks the clone; the original app's icon is left as it is.
+        val bitmap = if (clone == null) plain else draw(pm.getUserBadgedIcon(BitmapDrawable(ctx.resources, plain), clone.user))
         return bitmap.asImageBitmap().also { icons.put(key, it) }
     }
 
@@ -228,6 +234,11 @@ class AppRepo(private val ctx: Context) {
     ).distinct().filter { p -> apps.value.any { it.pkg == p } }
 
     fun launch(pkg: String): Boolean {
+        if (isCloneKey(pkg)) {
+            val app = activityOfKey(ctx, pkg) ?: return false
+            return try { ctx.getSystemService(LauncherApps::class.java).startMainActivity(app.componentName, app.user, null, null); true }
+            catch (e: Exception) { false }
+        }
         val i = pm.getLaunchIntentForPackage(pkg) ?: return false
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         return try { ctx.startActivity(i); true } catch (e: Exception) { false }

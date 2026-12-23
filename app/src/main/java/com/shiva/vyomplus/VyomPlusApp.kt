@@ -7,5 +7,6 @@ class VyomPlusApp : Application() {
         super.onCreate()
         Notifier.ensureChannel(this)
         com.shiva.vyomplus.launcher.LP.init(this)
+        com.shiva.vyomplus.launcher.Cloning.onAppStart(this)
     }
 }

@@ -138,6 +138,17 @@ fun LockStudio() {
         }
     }
     VxCard {
+        Mono("Ready designs", LocalAccent.current, 11)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(
+                "Obsidian" to (0xFF1C1C22 to 0xFF050506), "Dusk" to (0xFF3B2A4F to 0xFF0C0812),
+                "Ocean" to (0xFF123A4A to 0xFF040C12), "Sand" to (0xFF6B5A48 to 0xFF1A140F),
+            ).forEach { (name, colors) ->
+                VxButton(name, Modifier.weight(1f)) { change(design.copy(image = "", top = colors.first.toInt(), bottom = colors.second.toInt(), dim = 0)) }
+            }
+        }
+    }
+    VxCard {
         Mono("Background", LocalAccent.current, 11)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             VxButton("Choose photo", Modifier.weight(1f)) { picker.launch(arrayOf("image/*")) }

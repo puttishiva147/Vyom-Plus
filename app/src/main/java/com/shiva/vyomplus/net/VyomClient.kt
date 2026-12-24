@@ -1,5 +1,6 @@
 package com.shiva.vyomplus.net
 
+import android.net.Network
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -11,8 +12,12 @@ import java.net.URL
 object VyomClient {
     data class Result(val ok: Boolean, val code: Int, val body: String?)
 
+    /** Wi-Fi network to use when the phone's default network is something else (Wi-Fi without internet). */
+    @Volatile var wifi: (() -> Network?)? = null
+
     private fun open(p: Pairing, path: String, method: String, readTimeout: Int): HttpURLConnection {
-        val c = URL(p.base + path).openConnection() as HttpURLConnection
+        val url = URL(p.base + path)
+        val c = (wifi?.invoke()?.openConnection(url) ?: url.openConnection()) as HttpURLConnection
         c.requestMethod = method
         c.connectTimeout = 3000
         c.readTimeout = readTimeout

@@ -55,7 +55,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.zIndex
-import com.shiva.vyomplus.ConnectActivity
 import com.shiva.vyomplus.ui.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -461,7 +460,6 @@ fun HomeRoot(vm: HomeViewModel, widgets: WidgetController, onAddWidget: (AppWidg
             Box(Modifier.fillMaxSize().then(if (blurred && LP.blur > 0) Modifier.blur(LP.blur.dp) else Modifier)) {
             Wallpaper(wallpaperVersion)
 
-            val onTv = { open(ctx, Intent(ctx, ConnectActivity::class.java)) }
             val clockShown = LP.clockStyle != 3
             SideEffect { if (!clockShown) geo.clock = Rect.Zero }
             Column(Modifier.fillMaxSize().statusBarsPadding()) {
@@ -469,7 +467,7 @@ fun HomeRoot(vm: HomeViewModel, widgets: WidgetController, onAddWidget: (AppWidg
                     if (clockShown) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                         // The space stays on other pages so icons do not jump while swiping.
                         Box(Modifier.fillMaxWidth(LP.clockWidth / 100f).graphicsLayer { alpha = clockAlpha() }.onGloballyPositioned { geo.clock = it.boundsInRoot() }) {
-                            ClockHeader(onTv = onTv)
+                            ClockHeader()
                             if (!clockOnScreen()) Box(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures { } })
                         }
                     }
@@ -547,7 +545,7 @@ fun HomeRoot(vm: HomeViewModel, widgets: WidgetController, onAddWidget: (AppWidg
                 if (clockShown && LP.clockPosition == 3) {
                     val visible by remember { derivedStateOf { clockAlpha() > 0f } }
                     if (visible || LP.clockAllPages) Box(Modifier.fillMaxSize().graphicsLayer { alpha = clockAlpha() }) {
-                        FreeClock(geo, areaW, areaH, clockEdit, onTv)
+                        FreeClock(geo, areaW, areaH, clockEdit)
                     }
                 }
             }
@@ -685,7 +683,7 @@ private fun Modifier.pageTransition(offset: () -> Float) = graphicsLayer {
 
 /** The clock placed anywhere on the screen; position is stored as a share of the free space, so it survives any screen size. */
 @Composable
-private fun FreeClock(geo: Geometry, areaW: Dp, areaH: Dp, editing: Boolean, onTv: () -> Unit) {
+private fun FreeClock(geo: Geometry, areaW: Dp, areaH: Dp, editing: Boolean) {
     val density = LocalDensity.current
     val accent = LocalAccent.current
     val fullW = with(density) { areaW.toPx() }
@@ -700,7 +698,7 @@ private fun FreeClock(geo: Geometry, areaW: Dp, areaH: Dp, editing: Boolean, onT
             .then(if (LP.clockWidth < 100) Modifier.widthIn(min = areaW * (LP.clockWidth / 100f)) else Modifier)
             .onGloballyPositioned { box = it.size; geo.clock = it.boundsInRoot() }
     ) {
-        ClockHeader(fill = false, onTv = onTv)
+        ClockHeader(fill = false)
         if (editing) {
             Box(
                 Modifier.matchParentSize().border(2.dp, accent, RoundedCornerShape(Vx.corner.dp)).pointerInput(Unit) {

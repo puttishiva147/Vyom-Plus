@@ -325,7 +325,7 @@ private fun ThemePreview() {
         Modifier.fillMaxWidth().clip(shape).background(Brush.verticalGradient(listOf(Vx.Graphite, bottom))).border(1.dp, Vx.Edge, shape).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        ClockHeader {}
+        ClockHeader()
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             repeat(4) { Box(Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(if (it == 0) LocalAccent.current else Vx.Panel).border(1.dp, Vx.Edge, RoundedCornerShape(12.dp))) }
         }
@@ -406,7 +406,7 @@ private fun Swatch(color: Color, selected: Boolean, onClick: () -> Unit) {
 
 @Composable
 private fun ClockPage(actions: Actions) {
-    Card("Preview") { ClockHeader {} }
+    Card("Preview") { ClockHeader() }
     Card("Design") {
         Choice("Style", CLOCK_STYLES, LP.clockStyle) { LP.putInt("clockStyle", it) }
         Choice("Font", CLOCK_FONTS, LP.clockFont) { LP.putInt("clockFont", it) }

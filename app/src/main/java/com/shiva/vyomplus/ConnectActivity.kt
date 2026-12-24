@@ -51,6 +51,15 @@ private fun Root(vm: VyomViewModel) {
             Spacer(Modifier.width(6.dp))
             Mono(connLabel(ui.conn), if (on) Vx.Ivory else Vx.Ember, 11, 1.5f)
         }
+        val problem = when {
+            tab == Tab.Pair || tab == Tab.Activity -> null
+            ui.pairing == null -> "TV juda nahi hai. PAIR tab mein jaake TV ka QR scan karo."
+            ui.conn == Conn.Rejected -> "TV ne code mana kar diya. PAIR tab mein QR dobara scan karo."
+            ui.conn != Conn.Connected -> "TV nahi mil raha. TV on ho, Vyom khula ho, aur dono same Wi-Fi par hon. (${ui.pairing?.host})"
+            !ui.tvInput -> "TV par 'Vyom Input' band hai. TV ki Settings > Accessibility mein ise on karo."
+            else -> ui.error
+        }
+        problem?.let { Box(Modifier.fillMaxWidth().background(Vx.Panel).padding(horizontal = 14.dp, vertical = 10.dp)) { Mono(it, Vx.Ember, 12) } }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (tab) {
                 Tab.Remote -> RemoteScreen(vm)

@@ -302,6 +302,7 @@ fun PairScreen(vm: VyomViewModel) {
             val opts = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
             GmsBarcodeScanning.getClient(ctx, opts).startScan()
                 .addOnSuccessListener { b -> b.rawValue?.let { vm.pairFromUrl(it) } }
+                .addOnFailureListener { vm.showError("QR scanner abhi nahi khula (Google Play services download kar raha ho sakta hai). Thodi der baad try karo, ya neeche IP aur code likho.") }
         }
         Mono("OR ENTER MANUALLY", Vx.Dim, 10, 2f)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

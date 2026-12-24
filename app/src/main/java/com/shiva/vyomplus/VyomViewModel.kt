@@ -3,6 +3,9 @@ package com.shiva.vyomplus
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import com.shiva.vyomplus.net.Pairing
 import com.shiva.vyomplus.net.PairingStore
 import com.shiva.vyomplus.net.VyomClient
@@ -52,6 +55,14 @@ class VyomViewModel(private val app: Application) : AndroidViewModel(app) {
     private var sy = 0f
 
     init {
+        val net = app.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        VyomClient.wifi = wifi@{
+            val active = net.activeNetwork?.let { net.getNetworkCapabilities(it) }
+            // A VPN or Wi-Fi default is left alone.
+            if (active?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) != true || active.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return@wifi null
+            @Suppress("DEPRECATION")
+            net.allNetworks.firstOrNull { net.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true }
+        }
         startLoop()
         viewModelScope.launch(Dispatchers.IO) {
             var tick = 0
@@ -91,9 +102,9 @@ class VyomViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun pairManual(host: String, port: String, token: String): Boolean {
-        val p = Pairing.build(host, port.toIntOrNull() ?: 8765, token)
+        val p = Pairing.build(host.replace(" ", ""), port.trim().toIntOrNull() ?: 8765, token.replace(" ", "").lowercase())
         if (p == null) {
-            _ui.update { it.copy(error = "Check the IP (home network only), port and code") }
+            _ui.update { it.copy(error = "IP, port ya code galat hai. TV wala IP daalo (jaise 192.168.1.5).") }
             return false
         }
         pair(p)
@@ -156,7 +167,7 @@ class VyomViewModel(private val app: Application) : AndroidViewModel(app) {
                     }
                     r.code == 404 -> {
                         // VYOM answers 404 for a missing/old key
-                        _ui.update { it.copy(conn = Conn.Rejected, error = "Pairing code is no longer valid. Scan the QR on the TV again.") }
+                        _ui.update { it.copy(conn = Conn.Rejected, error = "Code galat ya purana hai. TV ka QR dobara scan karo.") }
                         delay(5000)
                     }
                     else -> {
@@ -265,6 +276,8 @@ class VyomViewModel(private val app: Application) : AndroidViewModel(app) {
             repeat(times) { post(p, JSONObject().put("t", "key").put("k", "backspace"), null) }
         }
     }
+
+    fun showError(text: String) = _ui.update { it.copy(error = text) }
 
     fun clearError() = _ui.update { it.copy(error = null) }
 }

@@ -101,7 +101,7 @@ private fun clockFamily(): FontFamily = when (LP.clockFont) {
 
 /** The home clock. Also used as the live preview in Settings. */
 @Composable
-fun ClockHeader(fill: Boolean = true, onTv: () -> Unit) {
+fun ClockHeader(fill: Boolean = true) {
     val ctx = LocalContext.current
     val accent = LocalAccent.current
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -144,8 +144,6 @@ fun ClockHeader(fill: Boolean = true, onTv: () -> Unit) {
             if (LP.clockDate) Mono(format(DATE_FORMATS[LP.dateFormat]).uppercase(), Vx.Dim, 11, 1.5f, maxLines = 1)
             if (LP.clockDate && LP.clockBattery && battery >= 0) Mono("  ·  ", Vx.Dim, 11)
             if (LP.clockBattery && battery >= 0) Mono("$battery%", if (battery <= 15) accent else Vx.Dim, 11, 1f)
-            Spacer(Modifier.width(12.dp))
-            Box(Modifier.clickable(onClick = onTv).padding(2.dp)) { Mono("TV", accent, 11, 2f) }
         }
     }
 

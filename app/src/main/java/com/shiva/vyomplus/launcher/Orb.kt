@@ -40,6 +40,8 @@ class Orb(private val service: AccessibilityService) {
         WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT,
     ).apply { gravity = Gravity.TOP or Gravity.START }
 
+    val shown get() = button != null
+
     fun show() {
         hide()
         torch.start()

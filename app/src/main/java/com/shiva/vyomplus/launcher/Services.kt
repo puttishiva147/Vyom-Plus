@@ -39,7 +39,14 @@ class VyomPlusA11y : AccessibilityService() {
     private var orb: Orb? = null
     private var lock: LockOverlay? = null
 
-    private fun hideLock() { lock?.hide(); lock = null }
+    private fun hideLock() { lock?.hide(); lock = null; restoreOrb() }
+
+    /** Brings the orb back after a lock, even where the phone skips the unlock broadcast. */
+    private fun restoreOrb() {
+        if (!LP.orb || lock != null || getSystemService(KeyguardManager::class.java).isKeyguardLocked) return
+        val current = orb ?: Orb(this).also { orb = it }
+        if (!current.shown) current.show()
+    }
 
     /** Shows, hides or redraws the floating orb to match the settings. */
     fun syncOrb() {
@@ -58,24 +65,26 @@ class VyomPlusA11y : AccessibilityService() {
                         lock = LockOverlay(this@VyomPlusA11y) { hideLock() }.takeIf { it.show() }
                     }
                 }
-                Intent.ACTION_SCREEN_ON -> if (!getSystemService(KeyguardManager::class.java).isKeyguardLocked) orb?.show()
+                Intent.ACTION_SCREEN_ON -> restoreOrb()
                 Intent.ACTION_USER_PRESENT -> {
                     // A phone with no lock of its own also reports this; it must not skip the Vyom+ passcode.
                     if (!LockStore.askPin(context) || getSystemService(KeyguardManager::class.java).isDeviceSecure) hideLock()
-                    orb?.show()
+                    restoreOrb()
                 }
             }
         }
     }
 
     private fun release() {
-        hideLock()
+        lock?.hide()
+        lock = null
         orb?.hide()
         orb = null
         if (listening) { unregisterReceiver(screenEvents); listening = false }
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        restoreOrb()
         // A call or alarm screen must never be left underneath the lock screen.
         val from = event?.packageName?.toString() ?: return
         if (lock != null && from != packageName && URGENT.containsMatchIn(from)) hideLock()

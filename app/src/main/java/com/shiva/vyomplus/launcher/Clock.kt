@@ -36,7 +36,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private val FONT = mapOf(
+internal val DOT_FONT = mapOf(
     '0' to listOf("01110", "10001", "10011", "10101", "11001", "10001", "01110"),
     '1' to listOf("00100", "01100", "00100", "00100", "00100", "00100", "01110"),
     '2' to listOf("01110", "10001", "00001", "00010", "00100", "01000", "11111"),
@@ -53,12 +53,12 @@ private val FONT = mapOf(
 /** Dot-matrix text in the VYOM style. Supports digits and ':'. */
 @Composable
 fun DotText(text: String, pitch: Dp, on: Color, accent: Color, colonOn: Boolean) {
-    val cols = text.map { (FONT[it]?.get(0)?.length ?: 0) + 1 }.sum() - 1
+    val cols = text.map { (DOT_FONT[it]?.get(0)?.length ?: 0) + 1 }.sum() - 1
     Canvas(Modifier.width(pitch * cols).height(pitch * 7)) {
         val p = pitch.toPx()
         var x = 0
         for (ch in text) {
-            val g = FONT[ch] ?: continue
+            val g = DOT_FONT[ch] ?: continue
             val w = g[0].length
             for (r in 0 until 7) for (c in 0 until w) {
                 val lit = g[r][c] == '1'

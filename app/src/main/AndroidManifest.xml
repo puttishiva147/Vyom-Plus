@@ -67,15 +67,15 @@
             </intent-filter>
         </activity>
 
-        <!-- The Vyom+ lock screen, above Android's own lock -->
+        <!-- Opens the system PIN from the Vyom+ lock screen, then any chosen app -->
         <activity
-            android:name=".launcher.LockActivity"
+            android:name=".launcher.UnlockActivity"
             android:exported="false"
             android:launchMode="singleInstance"
             android:taskAffinity=""
             android:excludeFromRecents="true"
             android:screenOrientation="portrait"
-            android:theme="@style/Theme.VyomPlus" />
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
         <!-- Subject cut-out for the lock screen depth effect -->
         <meta-data android:name="com.google.mlkit.vision.DEPENDENCIES" android:value="subject_segment" />

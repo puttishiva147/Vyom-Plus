@@ -1,19 +1,25 @@
 package com.shiva.vyomplus.launcher
 
-import android.app.WallpaperManager
+/* The Settings page for the Vyom+ lock screen and its full-screen editor. */
+
 import android.content.Intent
-import android.graphics.Rect
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Slider
@@ -24,123 +30,247 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.shiva.vyomplus.ui.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
+private fun rememberLayers(config: LockConfig) = LocalContext.current.let { ctx ->
+    remember(config.wall, config.photo, config.depth, LockStore.hasCutout(ctx), config.photo && LockStore.photoFile(ctx).lastModified() > 0) {
+        val screen = ctx.resources.displayMetrics
+        val (back, front) = LockStore.layers(ctx, config, 720, 720 * screen.heightPixels / screen.widthPixels)
+        back.asImageBitmap() to front?.asImageBitmap()
+    }
+}
+
+@Composable
 fun LockStudio(repo: AppRepo, apps: List<AppInfo>) {
     val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
     val config = LockStore.load(ctx)
-    fun change(next: LockConfig) = LockStore.save(ctx, next)
     val screen = ctx.resources.displayMetrics
-    val previewW = 360
-    val previewH = previewW * screen.heightPixels / screen.widthPixels
-    val layers = remember(config.wall, config.photo, config.depth, LockStore.revision) { LockStore.layers(ctx, config, previewW, previewH) }
     val navigation by VyomPlusA11y.enabled.collectAsState()
-    var message by remember { mutableStateOf("") }
-    var choosing by remember { mutableStateOf<String?>(null) } // "left" or "right"
+    val layers = rememberLayers(config)
+    var editing by remember { mutableStateOf(false) }
+    fun openNavigation() = open(ctx, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
 
-    fun cut() { message = "Finding the subject…"; LockStore.cutOut(ctx) { message = it } }
+    VxCard {
+        val live = config.enabled && navigation
+        Mono(if (live) "Vyom+ lock screen is ON" else "Vyom+ lock screen is OFF", if (live) LocalAccent.current else Vx.Ivory, 14)
+        Mono("1. Lock screen switched on: ${if (config.enabled) "yes" else "no"}", Vx.Ivory, 11)
+        Mono("2. Vyom+ Navigation permission: ${if (navigation) "yes" else "no"}", Vx.Ivory, 11)
+        if (!config.enabled) VxButton("Switch it on", Modifier.fillMaxWidth(), accent = true) { LockStore.save(ctx, config.copy(enabled = true)) }
+        else VxButton("Switch it off", Modifier.fillMaxWidth()) { LockStore.save(ctx, config.copy(enabled = false)) }
+        if (!navigation) {
+            VxButton("Give Vyom+ Navigation permission", Modifier.fillMaxWidth(), accent = config.enabled) { openNavigation() }
+            Mono("If it is greyed out: App info, three dots, Allow restricted settings.", Vx.Dim, 10)
+        }
+        Mono("It covers the phone's clock with yours. Swipe up and your phone's own PIN or fingerprint unlocks as usual; nothing on the phone is changed.", Vx.Dim, 10)
+    }
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.width(230.dp).aspectRatio(screen.widthPixels / screen.heightPixels.toFloat())
+                .clip(RoundedCornerShape(30.dp)).border(2.dp, Vx.Edge, RoundedCornerShape(30.dp))
+        ) {
+            LockFace(config, layers.first, layers.second, preview = true)
+            Box(Modifier.matchParentSize().clickable { editing = true })
+        }
+    }
+    VxButton("Edit my lock screen", Modifier.fillMaxWidth(), accent = true) { editing = true }
+    VxCard {
+        Mono("Ready designs", LocalAccent.current, 11)
+        LOCK_THEMES.chunked(2).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { (name, apply) -> VxButton(name, Modifier.weight(1f)) { LockStore.save(ctx, apply(config)) } }
+            }
+        }
+    }
+    if (editing) LockEditor(repo, apps) { editing = false }
+}
+
+/** Drag anything to move it, pinch to resize it. Dragging empty space moves the wallpaper. */
+@Composable
+private fun LockEditor(repo: AppRepo, apps: List<AppInfo>, onClose: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var config by remember { mutableStateOf(LockStore.load(ctx)) }
+    var selected by remember { mutableStateOf<Int?>(null) }
+    var tab by remember { mutableStateOf("add") }
+    var collapsed by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("") }
+    var version by remember { mutableIntStateOf(0) } // a new photo or cut-out was written
+    val bounds = remember { HashMap<Int, Rect>() }
+    val screen = ctx.resources.displayMetrics
+    val layers = remember(config.wall, config.photo, config.depth, version) {
+        val (back, front) = LockStore.layers(ctx, config, 720, 720 * screen.heightPixels / screen.widthPixels)
+        back.asImageBitmap() to front?.asImageBitmap()
+    }
+    fun update(next: LockConfig) { config = next; LockStore.save(ctx, next) }
+    fun cut() { message = "Finding the subject…"; LockStore.cutOut(ctx) { message = it; version++ } }
+    fun add(type: String, value: String = "", behind: Boolean = false) {
+        val item = LockItem(config.nextId(), type, .5f, .5f, value = value, behind = behind)
+        update(config.copy(items = config.items + item)); selected = item.id; tab = "item"
+    }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch {
             val ok = withContext(Dispatchers.IO) { LockStore.importPhoto(ctx, uri) }
-            if (ok) { change(LockStore.load(ctx).copy(photo = true)); if (config.depth) cut() } else message = "Could not read that picture"
+            if (ok) { update(config.copy(photo = true, zoom = 1f, panX = 0f, panY = 0f)); version++; if (config.depth) cut() }
+            else message = "Could not read that picture"
         }
     }
 
-    VxCard {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Mono("Vyom+ lock screen", Vx.Ivory, 13, 0f, Modifier.weight(1f))
-            Switch(config.enabled, { change(config.copy(enabled = it)) })
-        }
-        if (config.enabled && !navigation) {
-            Mono("One step left: turn on Vyom+ Navigation so the lock screen can appear when the screen goes off. If Android greys it out, open App info, the three dots, Allow restricted settings.", LocalAccent.current, 11)
-            VxButton("Turn on Vyom+ Navigation", Modifier.fillMaxWidth(), accent = true) { open(ctx, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
-        }
-        Mono("Your phone's PIN and fingerprint still protect the phone. Xiaomi, Oppo, Vivo and Realme may also need permission to show on the lock screen.", Vx.Dim, 10)
-    }
-    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        Box(Modifier.width(230.dp).aspectRatio(previewW / previewH.toFloat()).clip(RoundedCornerShape(30.dp)).border(2.dp, Vx.Edge, RoundedCornerShape(30.dp))) {
-            LockFace(config, layers.first.asImageBitmap(), layers.second?.asImageBitmap(), preview = true)
-        }
-    }
-    VxButton("Try it full screen", Modifier.fillMaxWidth()) { ctx.startActivity(Intent(ctx, LockActivity::class.java)) }
-    VxCard {
-        Mono("Wallpaper", LocalAccent.current, 11)
-        WallStrip(if (config.photo) -1 else config.wall) { change(config.copy(wall = it, photo = false)) }
-        VxButton("Use my own photo", Modifier.fillMaxWidth(), accent = config.photo) { picker.launch(arrayOf("image/*")) }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Mono("Depth effect (clock behind the subject)", Vx.Ivory, 12, 0f, Modifier.weight(1f))
-            Switch(config.depth, { change(config.copy(depth = it)); if (it && config.photo && !LockStore.hasCutout(ctx)) cut() })
-        }
-        if (config.photo && config.depth && !LockStore.hasCutout(ctx)) VxButton("Create depth from my photo", Modifier.fillMaxWidth()) { cut() }
-        if (message.isNotEmpty()) Mono(message, Vx.Ivory, 11)
-        Mono("Dim ${config.dim}%", Vx.Ivory, 12)
-        Slider(config.dim.toFloat(), { change(config.copy(dim = it.toInt())) }, valueRange = 0f..60f)
-    }
-    VxCard {
-        Mono("Clock", LocalAccent.current, 11)
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            LOCK_CLOCKS.forEachIndexed { i, name -> VxButton(name, accent = config.clock == i) { change(config.copy(clock = i)) } }
-        }
-        ColorRow("Clock colour", config.color, Color.White) { change(config.copy(color = it)) }
-        Mono("Size ${config.size}%", Vx.Ivory, 12)
-        Slider(config.size.toFloat(), { change(config.copy(size = it.toInt())) }, valueRange = 60f..140f)
-        Mono("Height on screen", Vx.Ivory, 12)
-        Slider(config.top.toFloat(), { change(config.copy(top = it.toInt())) }, valueRange = 5f..40f)
-    }
-    VxCard {
-        Mono("Shortcuts and text", LocalAccent.current, 11)
-        fun name(key: String) = when (key) {
-            "" -> "None"; "torch" -> "Flashlight"; "camera" -> "Camera"
-            else -> apps.firstOrNull { it.pkg == key }?.let { repo.label(it) } ?: "App"
-        }
-        VxButton("Left: ${name(config.left)}", Modifier.fillMaxWidth()) { choosing = "left" }
-        VxButton("Right: ${name(config.right)}", Modifier.fillMaxWidth()) { choosing = "right" }
-        SearchBar(config.text, { change(config.copy(text = it.take(80))) }, "Name or quote on the lock screen", search = false)
-    }
-    VxButton("Also set this picture as Android's lock wallpaper", Modifier.fillMaxWidth()) {
-        scope.launch {
-            val ok = withContext(Dispatchers.Default) {
-                try {
-                    val now = LockStore.load(ctx).copy(depth = false)
-                    val source = LockStore.layers(ctx, now, screen.widthPixels, screen.heightPixels).first
-                    // Cropped to the shape of the screen, as the preview shows it.
-                    val scale = maxOf(screen.widthPixels / source.width.toFloat(), screen.heightPixels / source.height.toFloat())
-                    val w = (screen.widthPixels / scale).toInt().coerceIn(1, source.width)
-                    val h = (screen.heightPixels / scale).toInt().coerceIn(1, source.height)
-                    val crop = Rect((source.width - w) / 2, (source.height - h) / 2, (source.width + w) / 2, (source.height + h) / 2)
-                    WallpaperManager.getInstance(ctx).setBitmap(source, crop, true, WallpaperManager.FLAG_LOCK)
-                    true
-                } catch (e: Exception) { false }
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(Modifier.fillMaxSize().background(Color.Black)) {
+            Box(Modifier.align(Alignment.Center).fillMaxSize()) {
+                LockFace(config, layers.first, layers.second, preview = true, selected = selected, onBounds = { id, r -> bounds[id] = r })
+                Box(
+                    Modifier.matchParentSize().pointerInput(Unit) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown()
+                            // The smallest thing under the finger wins, so a clock does not swallow a date on top of it.
+                            val hit = config.items.filter { bounds[it.id]?.contains(down.position) == true }
+                                .minByOrNull { bounds[it.id]!!.width * bounds[it.id]!!.height }?.id
+                            selected = hit
+                            if (hit != null) tab = "item"
+                            var moved = false
+                            do {
+                                val event = awaitPointerEvent()
+                                val pan = event.calculatePan()
+                                val zoom = event.calculateZoom()
+                                if (pan != Offset.Zero || zoom != 1f) {
+                                    moved = true
+                                    val dx = pan.x / size.width
+                                    val dy = pan.y / size.height
+                                    config = if (hit != null) config.change(hit) {
+                                        it.copy(x = (it.x + dx).coerceIn(.02f, .98f), y = (it.y + dy).coerceIn(.02f, .98f), scale = (it.scale * zoom).coerceIn(.4f, 2.6f))
+                                    } else {
+                                        val z = (config.zoom * zoom).coerceIn(1f, 3f)
+                                        val room = (z - 1f) / 2f
+                                        config.copy(zoom = z, panX = (config.panX + dx).coerceIn(-room, room), panY = (config.panY + dy).coerceIn(-room, room))
+                                    }
+                                }
+                                event.changes.forEach { it.consume() }
+                            } while (event.changes.any { it.pressed })
+                            if (moved) LockStore.save(ctx, config)
+                        }
+                    }
+                )
             }
-            toast(ctx, if (ok) "Lock wallpaper set" else "This phone did not allow the change")
+            // The panel stays on the half of the screen away from what is being edited.
+            val item = config.items.firstOrNull { it.id == selected }
+            val atTop = item != null && item.y > .55f
+            Column(
+                Modifier.align(if (atTop) Alignment.TopCenter else Alignment.BottomCenter).statusBarsPadding().navigationBarsPadding()
+                    .padding(10.dp).clip(RoundedCornerShape(24.dp)).background(Vx.Panel.copy(alpha = .96f)).border(1.dp, Vx.Edge, RoundedCornerShape(24.dp)).padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Chips {
+                    VxButton("Add", accent = tab == "add") { tab = "add"; collapsed = false }
+                    VxButton("Wallpaper", accent = tab == "wall") { tab = "wall"; selected = null; collapsed = false }
+                    if (item != null) VxButton("Selected", accent = tab == "item") { tab = "item"; collapsed = false }
+                    VxButton(if (collapsed) "Show" else "Hide") { collapsed = !collapsed }
+                    VxButton("Done") { LockStore.save(ctx, config); onClose() }
+                }
+                if (!collapsed) Column(Modifier.heightIn(max = 270.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    when {
+                        tab == "wall" -> {
+                            WallStrip(if (config.photo) -1 else config.wall) { update(config.copy(wall = it, photo = false, zoom = 1f, panX = 0f, panY = 0f)) }
+                            VxButton("Use my own photo", Modifier.fillMaxWidth(), accent = config.photo) { picker.launch(arrayOf("image/*")) }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Mono("Depth effect", Vx.Ivory, 12, 0f, Modifier.weight(1f))
+                                Switch(config.depth, { update(config.copy(depth = it)); if (it && config.photo && !LockStore.hasCutout(ctx)) cut() })
+                            }
+                            if (config.photo && config.depth && !LockStore.hasCutout(ctx)) VxButton("Create depth from my photo", Modifier.fillMaxWidth()) { cut() }
+                            Mono("Zoom (or pinch empty space)", Vx.Dim, 10)
+                            Slider(config.zoom, { z -> val room = (z - 1f) / 2f; update(config.copy(zoom = z, panX = config.panX.coerceIn(-room, room), panY = config.panY.coerceIn(-room, room))) }, valueRange = 1f..3f)
+                            Mono("Dim ${config.dim}%", Vx.Dim, 10)
+                            Slider(config.dim.toFloat(), { update(config.copy(dim = it.toInt())) }, valueRange = 0f..60f)
+                        }
+                        tab == "item" && item != null -> {
+                            fun edit(change: (LockItem) -> LockItem) = update(config.change(item.id, change))
+                            val styles = when (item.type) {
+                                "clock" -> LOCK_CLOCKS
+                                "date" -> listOf("Long", "Short", "Full", "Day", "Numbers")
+                                "text" -> listOf("Sans", "Serif", "Script", "Mono")
+                                else -> emptyList()
+                            }
+                            if (styles.isNotEmpty()) Chips { styles.forEachIndexed { i, name -> VxButton(name, accent = item.style == i) { edit { it.copy(style = i) } } } }
+                            if (item.type == "text") SearchBar(item.value, { text -> edit { it.copy(value = text.take(80)) } }, "Your text", search = false)
+                            if (item.type == "shortcut") ShortcutChoice(repo, apps, item.value) { key -> edit { it.copy(value = key) } }
+                            Chips {
+                                (listOf(0, -1) + listOf(0xFFD27661, 0xFFFFB020, 0xFFFFE9A8, 0xFF9BE564, 0xFF7CF5D0, 0xFF4DD4FF, 0xFFB388FF, 0xFFFF7BAC, 0xFF111113).map { it.toInt() }).filter { it != -1 }.forEach { c ->
+                                    Box(
+                                        Modifier.size(34.dp).clip(CircleShape).background(if (c == 0) Color.White else Color(c))
+                                            .border(if (item.color == c) 3.dp else 1.dp, if (item.color == c) LocalAccent.current else Vx.Edge, CircleShape)
+                                            .clickable { edit { it.copy(color = c) } }
+                                    )
+                                }
+                            }
+                            Mono("Size (or pinch it)", Vx.Dim, 10)
+                            Slider(item.scale, { s -> edit { it.copy(scale = s) } }, valueRange = .4f..2.6f)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Mono("Behind the subject (depth)", Vx.Ivory, 12, 0f, Modifier.weight(1f))
+                                Switch(item.behind, { on -> edit { it.copy(behind = on) } })
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                VxButton("Centre it", Modifier.weight(1f)) { edit { it.copy(x = .5f) } }
+                                VxButton("Delete", Modifier.weight(1f)) { update(config.copy(items = config.items.filterNot { it.id == item.id })); selected = null; tab = "add" }
+                            }
+                        }
+                        else -> {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                VxButton("Clock", Modifier.weight(1f)) { add("clock", behind = true) }
+                                VxButton("Date", Modifier.weight(1f)) { add("date") }
+                                VxButton("Text", Modifier.weight(1f)) { add("text") }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                VxButton("Battery", Modifier.weight(1f)) { add("battery") }
+                                VxButton("Shortcut", Modifier.weight(1f)) { add("shortcut", "torch") }
+                            }
+                            Chips { LOCK_THEMES.forEach { (name, apply) -> VxButton(name) { update(apply(config)); selected = null } } }
+                            Mono("Drag to move, pinch to resize. Drag empty space to move the wallpaper.", Vx.Dim, 10)
+                        }
+                    }
+                    if (message.isNotEmpty()) Mono(message, Vx.Ivory, 11)
+                }
+            }
         }
     }
+}
 
-    choosing?.let { side ->
-        fun pick(key: String) {
-            change(if (side == "left") config.copy(left = key) else config.copy(right = key))
-            choosing = null
-        }
-        val options = listOf("" to "None", "torch" to "Flashlight", "camera" to "Camera") +
+@Composable
+private fun Chips(content: @Composable RowScope.() -> Unit) =
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically, content = content)
+
+@Composable
+private fun ShortcutChoice(repo: AppRepo, apps: List<AppInfo>, current: String, onPick: (String) -> Unit) {
+    var choosing by remember { mutableStateOf(false) }
+    val name = when (current) {
+        "torch" -> "Flashlight"; "camera" -> "Camera"
+        else -> apps.firstOrNull { it.pkg == current }?.let { repo.label(it) } ?: "App"
+    }
+    VxButton("Opens: $name", Modifier.fillMaxWidth()) { choosing = true }
+    if (choosing) {
+        val options = listOf("torch" to "Flashlight", "camera" to "Camera") +
             apps.filter { it.pkg !in LP.hidden && it.pkg !in LP.lockedApps && !isCloneKey(it.pkg) }.map { it.pkg to repo.label(it) }
         AlertDialog(
-            onDismissRequest = { choosing = null }, containerColor = Vx.Panel,
+            onDismissRequest = { choosing = false }, containerColor = Vx.Panel,
             title = { Text("Shortcut", color = Vx.Ivory) },
             text = {
                 LazyColumn(Modifier.heightIn(max = 420.dp)) {
-                    items(options) { (key, label) -> Box(Modifier.fillMaxWidth().clickable { pick(key) }.padding(vertical = 13.dp)) { Mono(label, Vx.Ivory, 13) } }
+                    items(options) { (key, label) -> Box(Modifier.fillMaxWidth().clickable { onPick(key); choosing = false }.padding(vertical = 13.dp)) { Mono(label, Vx.Ivory, 13) } }
                 }
             },
-            confirmButton = { TextButton(onClick = { choosing = null }) { Text("CANCEL") } },
+            confirmButton = { TextButton(onClick = { choosing = false }) { Text("CANCEL") } },
         )
     }
 }

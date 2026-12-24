@@ -13,37 +13,86 @@ import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.segmentation.subject.SubjectSegmentation
 import com.google.mlkit.vision.segmentation.subject.SubjectSegmenterOptions
 import java.io.File
+import org.json.JSONArray
+import org.json.JSONObject
 
-val LOCK_CLOCKS = listOf("Thin", "Tall", "Stacked", "Serif", "Dot matrix", "Bold", "Outline")
+val LOCK_CLOCKS = listOf(
+    "Thin", "Tall", "Stacked", "Serif", "Dot matrix", "Bold", "Outline",
+    "Dots stacked", "Square dots", "Ring dots", "Neon", "Gradient", "Two tone", "Vertical", "Words",
+    "Analog", "Analog dots", "Flip cards", "Digital", "Pill",
+)
+
+/** One thing on the lock screen. [x] and [y] are its centre as fractions of the screen. */
+data class LockItem(
+    val id: Int, val type: String, val x: Float, val y: Float, val scale: Float = 1f,
+    val style: Int = 0, val color: Int = 0, val value: String = "", val behind: Boolean = false,
+)
 
 data class LockConfig(
-    val enabled: Boolean, val wall: Int, val photo: Boolean, val clock: Int, val color: Int,
-    val size: Int, val top: Int, val depth: Boolean, val dim: Int, val text: String,
-    val left: String, val right: String,
+    val enabled: Boolean, val wall: Int, val photo: Boolean, val depth: Boolean, val dim: Int,
+    val zoom: Float, val panX: Float, val panY: Float, val items: List<LockItem>,
+) {
+    fun nextId() = (items.maxOfOrNull { it.id } ?: 0) + 1
+    fun change(id: Int, edit: (LockItem) -> LockItem) = copy(items = items.map { if (it.id == id) edit(it) else it })
+}
+
+private fun clockItem(style: Int, color: Int = 0, y: Float = .23f, scale: Float = 1f) = LockItem(1, "clock", .5f, y, scale, style, color, behind = true)
+private fun extras(date: Int = 0) = listOf(
+    LockItem(2, "date", .5f, .12f, color = date, behind = true),
+    LockItem(3, "shortcut", .15f, .91f, value = "torch"),
+    LockItem(4, "shortcut", .85f, .91f, value = "camera"),
 )
+
+/** Ready designs: wallpaper, clock and colours that belong together. */
+val LOCK_THEMES: List<Pair<String, (LockConfig) -> LockConfig>> = listOf(
+    "Depth peaks" to { c -> c.copy(wall = 1, items = listOf(clockItem(1)) + extras()) },
+    "Dot night" to { c -> c.copy(wall = 5, items = listOf(clockItem(4, y = .2f)) + extras()) },
+    "Neon orbit" to { c -> c.copy(wall = 0, items = listOf(clockItem(10, 0xFFFF9E80.toInt())) + extras()) },
+    "Stone arch" to { c -> c.copy(wall = 4, items = listOf(clockItem(3, y = .26f)) + extras()) },
+    "Sunset" to { c -> c.copy(wall = 2, items = listOf(clockItem(2, 0xFFFFF1DC.toInt(), .24f)) + extras()) },
+    "Aurora glass" to { c -> c.copy(wall = 3, items = listOf(clockItem(11, 0xFF7CF5D0.toInt())) + extras()) },
+).map { (name, make) -> name to { c: LockConfig -> make(c).copy(photo = false, depth = true, zoom = 1f, panX = 0f, panY = 0f, dim = 0) } }
 
 object LockStore {
     var revision by mutableIntStateOf(0); private set
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("vyomplus_lockstudio", Context.MODE_PRIVATE)
 
+    fun enabled(ctx: Context) = prefs(ctx).getBoolean("enabled", false)
+
     fun load(ctx: Context): LockConfig {
         revision
         val p = prefs(ctx)
+        val items = p.getString("items", null)?.let { raw ->
+            try {
+                val array = JSONArray(raw)
+                (0 until array.length()).map { array.getJSONObject(it) }.map {
+                    LockItem(
+                        it.getInt("id"), it.getString("type"), it.getDouble("x").toFloat(), it.getDouble("y").toFloat(),
+                        it.optDouble("scale", 1.0).toFloat(), it.optInt("style"), it.optInt("color"), it.optString("value"), it.optBoolean("behind"),
+                    )
+                }
+            } catch (e: Exception) { null }
+        } ?: listOf(clockItem(1)) + extras()
         return LockConfig(
             p.getBoolean("enabled", false), p.getInt("wall", 1), p.getBoolean("photo", false) && photoFile(ctx).exists(),
-            p.getInt("clock", 1), p.getInt("clockColor", 0), p.getInt("clockSize", 100), p.getInt("clockTop", 12),
-            p.getBoolean("depth", true), p.getInt("lockDim", 0), p.getString("lockText", "").orEmpty(),
-            p.getString("left", "torch").orEmpty(), p.getString("right", "camera").orEmpty(),
+            p.getBoolean("depth", true), p.getInt("lockDim", 0),
+            p.getFloat("zoom", 1f), p.getFloat("panX", 0f), p.getFloat("panY", 0f), items,
         )
     }
 
     fun save(ctx: Context, c: LockConfig) {
+        val array = JSONArray()
+        c.items.forEach {
+            array.put(
+                JSONObject().put("id", it.id).put("type", it.type).put("x", it.x.toDouble()).put("y", it.y.toDouble())
+                    .put("scale", it.scale.toDouble()).put("style", it.style).put("color", it.color).put("value", it.value).put("behind", it.behind)
+            )
+        }
         prefs(ctx).edit()
-            .putBoolean("enabled", c.enabled).putInt("wall", c.wall).putBoolean("photo", c.photo).putInt("clock", c.clock)
-            .putInt("clockColor", c.color).putInt("clockSize", c.size).putInt("clockTop", c.top).putBoolean("depth", c.depth)
-            .putInt("lockDim", c.dim).putString("lockText", c.text).putString("left", c.left).putString("right", c.right)
-            .apply()
+            .putBoolean("enabled", c.enabled).putInt("wall", c.wall).putBoolean("photo", c.photo).putBoolean("depth", c.depth)
+            .putInt("lockDim", c.dim).putFloat("zoom", c.zoom).putFloat("panX", c.panX).putFloat("panY", c.panY)
+            .putString("items", array.toString()).apply()
         revision++
     }
 

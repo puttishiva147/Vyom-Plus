@@ -106,3 +106,8 @@ QR scanning uses Google Play services' code scanner (`play-services-code-scanner
 - Voice commands understand Hindi/Hinglish, report the TV's answer and fall back to the system voice window.
 - Rounded search bars, keyboard no longer pushes screens off, restore refreshes folders and library, smoother page swipes, home folders can be renamed.
 - The depth effect for photos uses Google Play services on-device subject segmentation (model downloaded once).
+
+## 0.10.0
+
+- The Vyom+ lock screen is now drawn by the accessibility service over the system lock, so it covers the system clock. Swiping up opens the phone's own PIN or fingerprint.
+- Full-screen lock editor: add clocks, date, text, battery and shortcuts; drag to move, pinch to resize; move and zoom the wallpaper; 20 clock designs and 6 ready themes.

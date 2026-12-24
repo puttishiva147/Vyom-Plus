@@ -33,6 +33,9 @@ class VyomPlusA11y : AccessibilityService() {
 
     private var listening = false
     private var orb: Orb? = null
+    private var lock: LockOverlay? = null
+
+    private fun hideLock() { lock?.hide(); lock = null }
 
     /** Shows, hides or redraws the floating orb to match the settings. */
     fun syncOrb() {
@@ -47,23 +50,28 @@ class VyomPlusA11y : AccessibilityService() {
                     orb?.hide()
                     val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
                     // Never over a phone or video call.
-                    if (LockStore.load(context).enabled && audio.mode == AudioManager.MODE_NORMAL) try {
-                        startActivity(Intent(context, LockActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION))
-                    } catch (e: Exception) { /* the system lock screen is still there */ }
+                    if (lock == null && LockStore.enabled(context) && audio.mode == AudioManager.MODE_NORMAL) {
+                        lock = LockOverlay(this@VyomPlusA11y) { hideLock() }.takeIf { it.show() }
+                    }
                 }
                 Intent.ACTION_SCREEN_ON -> if (!getSystemService(KeyguardManager::class.java).isKeyguardLocked) orb?.show()
-                Intent.ACTION_USER_PRESENT -> orb?.show()
+                Intent.ACTION_USER_PRESENT -> { hideLock(); orb?.show() }
             }
         }
     }
 
     private fun release() {
+        hideLock()
         orb?.hide()
         orb = null
         if (listening) { unregisterReceiver(screenEvents); listening = false }
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        // A call or alarm screen must never be left underneath the lock screen.
+        val from = event?.packageName?.toString() ?: return
+        if (lock != null && from != packageName && URGENT.containsMatchIn(from)) hideLock()
+    }
     override fun onInterrupt() {}
 
     override fun onUnbind(intent: Intent?): Boolean {
@@ -74,6 +82,7 @@ class VyomPlusA11y : AccessibilityService() {
     }
 
     companion object {
+        private val URGENT = Regex("dialer|incallui|telecom|deskclock|alarm|\\.clock")
         @Volatile var instance: VyomPlusA11y? = null
         val enabled = MutableStateFlow(false)
         fun act(action: Int): Boolean = instance?.performGlobalAction(action) ?: false

@@ -41,6 +41,14 @@ class VyomPlusA11y : AccessibilityService() {
 
     private fun hideLock() { lock?.hide(); lock = null; restoreOrb() }
 
+    private fun showLock() {
+        val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        // Never over a phone or video call.
+        if (lock == null && LockStore.enabled(this) && audio.mode == AudioManager.MODE_NORMAL) {
+            lock = LockOverlay(this) { hideLock() }.takeIf { it.show() }
+        }
+    }
+
     /** Brings the orb back after a lock, even where the phone skips the unlock broadcast. */
     private fun restoreOrb() {
         if (!LP.orb || lock != null || getSystemService(KeyguardManager::class.java).isKeyguardLocked) return
@@ -59,13 +67,15 @@ class VyomPlusA11y : AccessibilityService() {
             when (intent.action) {
                 Intent.ACTION_SCREEN_OFF -> {
                     orb?.hide()
-                    val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
-                    // Never over a phone or video call.
-                    if (lock == null && LockStore.enabled(context) && audio.mode == AudioManager.MODE_NORMAL) {
-                        lock = LockOverlay(this@VyomPlusA11y) { hideLock() }.takeIf { it.show() }
-                    }
+                    // Drawn afresh every time, so a screen left over from before can never show an old design.
+                    lock?.hide(); lock = null
+                    showLock()
                 }
-                Intent.ACTION_SCREEN_ON -> restoreOrb()
+                Intent.ACTION_SCREEN_ON -> {
+                    // In case the screen-off signal was missed.
+                    if (lock == null && getSystemService(KeyguardManager::class.java).isKeyguardLocked) showLock()
+                    restoreOrb()
+                }
                 Intent.ACTION_USER_PRESENT -> {
                     // A phone with no lock of its own also reports this; it must not skip the Vyom+ passcode.
                     if (!LockStore.askPin(context) || getSystemService(KeyguardManager::class.java).isDeviceSecure) hideLock()

@@ -11,8 +11,8 @@ android {
         applicationId = "com.shiva.vyomplus"
         minSdk = 26
         targetSdk = 34
-        versionCode = 19
-        versionName = "0.8.0"
+        versionCode = 20
+        versionName = "0.9.0"
     }
 
     // A permanent key lets a new build install over the old one. The key file itself is never in the
@@ -53,6 +53,8 @@ dependencies {
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    // Finds the subject of a lock screen photo for the depth effect (on the phone, via Play services)
+    implementation("com.google.android.gms:play-services-mlkit-subject-segmentation:16.0.0-beta1")
     // QR scanning through Google Play services (no camera permission, no Firebase)
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
 }

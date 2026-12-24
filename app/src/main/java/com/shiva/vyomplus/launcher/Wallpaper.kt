@@ -26,7 +26,8 @@ fun Wallpaper(version: Int) {
     val context = LocalContext.current
     val mode = LP.wallpaper
     val uri = LP.customWallpaperUri
-    val bitmap = remember(mode, uri, version, HomeSignal.resume) {
+    val wall = LP.wallId
+    val bitmap = remember(mode, uri, version, wall, HomeSignal.resume.takeIf { mode == 2 }) {
         try {
             when (mode) {
                 2 -> WallpaperManager.getInstance(context).drawable?.let { d ->
@@ -42,6 +43,7 @@ fun Wallpaper(version: Int) {
                     while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 2600) sample *= 2
                     stream()?.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) }
                 }
+                4 -> renderWall(wall, 720, 1560)
                 else -> null
             }?.asImageBitmap()
         } catch (_: Throwable) { null } // reading the system wallpaper is refused on newer Android versions
@@ -52,7 +54,9 @@ fun Wallpaper(version: Int) {
     Box(Modifier.fillMaxSize().then(base)) {
         if (bitmap != null) {
             Image(bitmap, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = LP.wallpaperDim / 100f)))
+            // The light theme writes in dark ink, so its picture is washed out instead of dimmed.
+            val veil = if (mode == 4 && Vx.mode == 2) Color.White.copy(alpha = .62f) else Color.Black.copy(alpha = LP.wallpaperDim / 100f)
+            Box(Modifier.fillMaxSize().background(veil))
         } else if (mode == 0) Canvas(Modifier.fillMaxSize()) {
             val pitch = 26.dp.toPx()
             var y = pitch / 2

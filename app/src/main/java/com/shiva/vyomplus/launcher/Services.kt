@@ -1,8 +1,14 @@
 package com.shiva.vyomplus.launcher
 
 import android.accessibilityservice.AccessibilityService
+import android.app.KeyguardManager
+import android.content.BroadcastReceiver
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.media.AudioManager
+import androidx.core.content.ContextCompat
 import android.os.Handler
 import android.os.Looper
 import android.service.notification.NotificationListenerService
@@ -19,12 +25,49 @@ class VyomPlusA11y : AccessibilityService() {
         super.onServiceConnected()
         instance = this
         enabled.value = true
+        val screen = IntentFilter().apply { addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_USER_PRESENT) }
+        ContextCompat.registerReceiver(this, screenEvents, screen, ContextCompat.RECEIVER_NOT_EXPORTED)
+        listening = true
+        syncOrb()
+    }
+
+    private var listening = false
+    private var orb: Orb? = null
+
+    /** Shows, hides or redraws the floating orb to match the settings. */
+    fun syncOrb() {
+        orb?.hide()
+        orb = if (LP.orb) Orb(this).also { it.show() } else null
+    }
+
+    private val screenEvents = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            when (intent.action) {
+                Intent.ACTION_SCREEN_OFF -> {
+                    orb?.hide()
+                    val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                    // Never over a phone or video call.
+                    if (LockStore.load(context).enabled && audio.mode == AudioManager.MODE_NORMAL) try {
+                        startActivity(Intent(context, LockActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION))
+                    } catch (e: Exception) { /* the system lock screen is still there */ }
+                }
+                Intent.ACTION_SCREEN_ON -> if (!getSystemService(KeyguardManager::class.java).isKeyguardLocked) orb?.show()
+                Intent.ACTION_USER_PRESENT -> orb?.show()
+            }
+        }
+    }
+
+    private fun release() {
+        orb?.hide()
+        orb = null
+        if (listening) { unregisterReceiver(screenEvents); listening = false }
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
     override fun onInterrupt() {}
 
     override fun onUnbind(intent: Intent?): Boolean {
+        release()
         instance = null
         enabled.value = false
         return super.onUnbind(intent)

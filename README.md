@@ -96,3 +96,13 @@ QR scanning uses Google Play services' code scanner (`play-services-code-scanner
 - App Library folders move live while you hold and drag; Removed, Folder lock and Hidden buttons are gone from the library. Hidden apps open by holding the "App Library" title (or the library button), behind the PIN.
 - Home folders can be resized (hold and release) and use the Vyom+ emblem design, with app previews as an option.
 - The clock shows on the main page only (switch in Clock studio), app names are no longer clipped, and settings search finds individual options.
+
+## 0.9.0
+
+- Vyom+ lock screen (Settings → Lock screen studio): seven clock styles, depth effect, six drawn wallpapers or your photo, two shortcuts. It sits above Android's lock; the system PIN/fingerprint still protects the phone. Needs Vyom+ Navigation. Some makers also require a "show on lock screen" permission.
+- Vyom Orb (Settings → Navigation and gestures): floating assistive button. Needs Vyom+ Navigation.
+- Built-in Vyom+ wallpapers for the home screen.
+- Protected items open with fingerprint first; the keypad appears only on "Use passcode".
+- Voice commands understand Hindi/Hinglish, report the TV's answer and fall back to the system voice window.
+- Rounded search bars, keyboard no longer pushes screens off, restore refreshes folders and library, smoother page swipes, home folders can be renamed.
+- The depth effect for photos uses Google Play services on-device subject segmentation (model downloaded once).

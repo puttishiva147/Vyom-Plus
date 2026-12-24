@@ -45,11 +45,11 @@ private val SETTING_OPTIONS: List<Pair<String, Page>> by lazy {
     on(Page.WIDGETS, "Add a widget", "Resize widget") +
     on(Page.THEME, "Theme presets", "Save current look", "Dark, black or light mode", "Accent colour", "Font", "Background colour", "Background gradient", "Card and panel colour", "Text colour", "Icon colour", "Clock colour", "Control centre colour", "Home wallpaper", "Choose wallpaper image", "Dim wallpaper") +
     on(Page.CLOCK, "Clock style", "Clock font", "Clock thickness", "Clock letter spacing", "Clock effect", "Clock background", "Move and resize clock", "Clock size", "Clock width", "Clock alignment", "Clock position", "Date", "Date style", "Battery on clock", "24-hour time", "Clock on every page") +
-    on(Page.LOCK, "Lock screen wallpaper", "Lock screen text", "Lock screen blur") +
+    on(Page.LOCK, "Vyom+ lock screen", "Lock screen clock style", "Depth effect", "Lock screen wallpaper", "Lock screen shortcuts", "Lock screen text") +
     on(Page.KEYPAD, "Keypad style", "Key colour", "Keypad borders", "Letters under numbers", "Key press animation", "Keypad vibration") +
     on(Page.ICONS, "Icon artwork", "Dot density", "Icon shape", "Icon size", "Icon pack", "Show app names", "Label size", "Monochrome icon colour") +
     on(Page.EFFECTS, "Animations", "Page transition", "Haptics vibration", "Corner radius", "Blur behind panels") +
-    on(Page.GESTURES, "Swipe up", "Swipe down", "Double tap", "Long press", "Two finger swipe", "Pinch", "Edge swipe", "Dock swipe", "Swipe sensitivity") +
+    on(Page.GESTURES, "Assistive orb", "Floating ball", "Swipe up", "Swipe down", "Double tap", "Long press", "Two finger swipe", "Pinch", "Edge swipe", "Dock swipe", "Swipe sensitivity") +
     on(Page.PANEL, "Control centre tiles", "Tile columns", "Tile shape", "Media controls", "Brightness and volume sliders", "Battery details", "Control centre background", "Control centre transparency") +
     on(Page.PRIVACY, "App lock", "Folder lock", "Security PIN") +
     on(Page.PROFILES, "Rename profile", "Switch profile") +
@@ -76,11 +76,11 @@ private enum class Page(val section: String, val title: String, val summary: Str
     WIDGETS("Home screen", "Widgets", "Add and resize widgets", "widget add resize"),
     THEME("Look", "Themes and colours", "Presets, any colour, fonts, wallpaper, saved looks", "theme preset dark light black accent colour color gradient custom palette font wallpaper dim background save"),
     CLOCK("Look", "Clock studio", "Style, font, effects, drag anywhere", "clock time date battery analog words futuristic ring stacked colour alignment position move resize free 24 hour"),
-    LOCK("Look", "Lock screen studio", "Design your lock screen picture", "lock screen wallpaper blur text preview"),
+    LOCK("Look", "Lock screen studio", "Clocks, depth effect, wallpapers, shortcuts", "lock screen wallpaper clock depth iphone shortcut camera torch"),
     KEYPAD("Look", "PIN keypad", "Keypad style, colour and feel", "pin keypad password circle glass minimal buttons"),
     ICONS("Look", "Icons", "Packs, shapes, sizes, labels", "icon pack shape size label dot monochrome themed tint"),
     EFFECTS("Look", "Animations and effects", "Transitions, blur, corners, haptics", "animation transition effect blur corner radius haptics vibration"),
-    GESTURES("Controls", "Navigation and gestures", "Swipes, taps, two fingers, edges", "gesture swipe up down left right double tap long press pinch edge dock sensitivity"),
+    GESTURES("Controls", "Navigation and gestures", "Assistive orb, swipes, taps, edges", "orb assistive ball floating button gesture swipe up down left right double tap long press pinch edge dock sensitivity"),
     PANEL("Controls", "Quick settings", "Control centre tiles and look", "control centre center panel tiles quick settings media brightness volume transparency"),
     PRIVACY("System", "Privacy and security", "App lock, folder lock, PIN", "privacy security pin lock folder"),
     PROFILES("System", "Profiles", "Three independent home screens", "profile branch work personal rename switch"),
@@ -144,8 +144,8 @@ fun SettingsScreen(
                     Page.DOCK -> DockPage(repo)
                     Page.THEME -> ThemePage(actions)
                     Page.CLOCK -> ClockPage(actions)
-                    Page.GESTURES -> GesturePage(repo, apps)
-                    Page.LOCK -> LockStudio()
+                    Page.GESTURES -> { OrbCard(); GesturePage(repo, apps) }
+                    Page.LOCK -> LockStudio(repo, apps)
                     Page.PANEL -> PanelPage()
                     Page.WIDGETS -> Card("Widgets") {
                         VxButton("Add a widget", Modifier.fillMaxWidth(), accent = true) { actions.widgets() }
@@ -389,7 +389,8 @@ private fun ThemePage(actions: Actions) {
         Note("Background colours show when the wallpaper is Dots or Solid.")
     }
     Card("Home wallpaper") {
-        Choice("Source", listOf("Dots", "Solid", "System", "My image"), LP.wallpaper) {
+        WallStrip(if (LP.wallpaper == 4) LP.wallId else -1) { LP.putInt("wallId", it); LP.putInt("wallpaper", 4) }
+        Choice("Or use", listOf("Dots", "Solid", "System", "My image"), LP.wallpaper) {
             if (it == 3 && LP.customWallpaperUri.isBlank()) actions.wallpaper() else LP.putInt("wallpaper", it)
         }
         VxButton("Choose image", Modifier.fillMaxWidth()) { actions.wallpaper() }
@@ -458,6 +459,25 @@ private fun <T> Picker(title: String, options: List<T>, label: (T) -> String, on
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("CANCEL") } },
     )
+}
+
+@Composable
+private fun OrbCard() {
+    val ctx = LocalContext.current
+    val navigation by VyomPlusA11y.enabled.collectAsState()
+    fun redraw() { VyomPlusA11y.instance?.syncOrb() }
+    LaunchedEffect(LP.orb, LP.orbSize, LP.orbAlpha) { redraw() }
+    Card("Vyom Orb") {
+        Toggle("Floating assistive orb", "orb", LP.orb)
+        Note("A small button over every app. Tap it for Back, Home, Recents, Alerts, Controls, Capture, Lock and Torch. Drag it to either side.")
+        if (LP.orb) {
+            Range("Size", "orbSize", LP.orbSize, 40..72, " dp")
+            Range("Strength", "orbAlpha", LP.orbAlpha, 30..100, "%")
+            if (!navigation) VxButton("Turn on Vyom+ Navigation to show it", Modifier.fillMaxWidth(), accent = true) {
+                open(ctx, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            }
+        }
+    }
 }
 
 @Composable

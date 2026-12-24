@@ -11,7 +11,7 @@ val ACCENTS = listOf(
     Color(0xFF4DD4FF), Color(0xFFB388FF), Color(0xFFEDEDEA),
 )
 private val LOOK_KEYS = setOf(
-    "themeMode", "accent", "fontStyle", "wallpaper", "wallpaperDim", "shape", "iconThemeMode", "dotDensity", "iconScale",
+    "themeMode", "accent", "fontStyle", "wallpaper", "wallId", "wallpaperDim", "shape", "iconThemeMode", "dotDensity", "iconScale",
     "labels", "labelScale", "cAccent", "cBg", "cBg2", "cPanel", "cText", "cIcon", "cClock", "cLibrary", "cQuick",
     "libraryAlpha", "quickAlpha", "corner", "blur", "gridSpacing", "pageIndicator", "transitionStyle",
     "dockStyle", "dockAlpha", "dockRadius", "dockHeight", "dockIconScale", "dockLabels",
@@ -20,7 +20,7 @@ private val LOOK_KEYS = setOf(
     "tileColumns", "tileShape", "libraryGroupColumns", "keypadStyle", "keypadColor", "keypadAlpha", "keypadBorder", "keypadLetters", "folderShape", "folderAlpha", "folderGrid", "folderLook", "clockAllPages", "libraryIconScale", "searchBar",
 )
 private val PRESET_KEYS = setOf(
-    "themeMode", "accent", "fontStyle", "wallpaper", "cAccent", "cBg", "cBg2", "cPanel", "cText", "cIcon", "cClock",
+    "themeMode", "accent", "fontStyle", "wallpaper", "wallId", "cAccent", "cBg", "cBg2", "cPanel", "cText", "cIcon", "cClock",
     "cLibrary", "cQuick", "corner", "shape", "iconThemeMode", "clockStyle", "clockEffect",
 )
 val ACCENT_NAMES = listOf("Ember", "Amber", "Lime", "Cyan", "Violet", "Ivory")
@@ -65,7 +65,11 @@ object LP {
     val themeMode by int("themeMode", 0, 0..2)          // graphite, black, light
     val accent by int("accent", 0, ACCENTS.indices)
     val fontStyle by int("fontStyle", 0, 0..2)          // mono, sans, serif
-    val wallpaper by int("wallpaper", 0, 0..3)          // dots, solid, system, custom
+    val wallpaper by int("wallpaper", 4, 0..4)          // dots, solid, system, custom, Vyom+
+    val wallId by int("wallId", 0, 0..5)                // which Vyom+ wallpaper
+    val orb by bool("orb", false)                       // floating assistive button
+    val orbSize by int("orbSize", 56, 40..72)
+    val orbAlpha by int("orbAlpha", 90, 30..100)
     val wallpaperDim by int("wallpaperDim", 25, 0..80)
     val customWallpaperUri by str("customWallpaperUri")
     // icons

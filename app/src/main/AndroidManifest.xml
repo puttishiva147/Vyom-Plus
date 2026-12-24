@@ -67,6 +67,19 @@
             </intent-filter>
         </activity>
 
+        <!-- The Vyom+ lock screen, above Android's own lock -->
+        <activity
+            android:name=".launcher.LockActivity"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:screenOrientation="portrait"
+            android:theme="@style/Theme.VyomPlus" />
+
+        <!-- Subject cut-out for the lock screen depth effect -->
+        <meta-data android:name="com.google.mlkit.vision.DEPENDENCIES" android:value="subject_segment" />
+
         <!-- TV Connect companion screens (remote, keys, voice, activity, pairing) -->
         <activity
             android:name=".ConnectActivity"

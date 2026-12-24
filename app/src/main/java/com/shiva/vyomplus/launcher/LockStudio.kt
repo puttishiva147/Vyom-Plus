@@ -75,8 +75,26 @@ fun LockStudio(repo: AppRepo, apps: List<AppInfo>) {
             VxButton("Give Vyom+ Navigation permission", Modifier.fillMaxWidth(), accent = config.enabled) { openNavigation() }
             Mono("If it is greyed out: App info, three dots, Allow restricted settings.", Vx.Dim, 10)
         }
-        Mono("It covers the phone's clock with yours. Swipe up and your phone's own PIN or fingerprint unlocks as usual; nothing on the phone is changed.", Vx.Dim, 10)
+        Mono("It covers the phone's clock with yours. Only one password is asked: the phone's own when the phone is locked.", Vx.Dim, 10)
     }
+    val askPin = LockStore.askPin(ctx)
+    val phoneLocked = ctx.getSystemService(android.app.KeyguardManager::class.java).isDeviceSecure
+    var creatingPin by remember { mutableStateOf(false) }
+    VxCard {
+        Mono("Password on the lock screen", LocalAccent.current, 11)
+        if (askPin) VxButton("Vyom+ passcode: ON (tap to switch off)", Modifier.fillMaxWidth()) { LockStore.setAskPin(ctx, false) }
+        else VxButton("Use Vyom+ passcode", Modifier.fillMaxWidth(), accent = true) {
+            if (VyomPinVault.configured(ctx)) LockStore.setAskPin(ctx, true) else creatingPin = true
+        }
+        Mono(
+            if (phoneLocked) "The phone also has its own lock, so that one is asked. For only the Vyom+ passcode, set the phone's Screen lock to None."
+            else "The phone has no lock of its own." + if (askPin) " Vyom+ asks its passcode." else " Anyone can open it until you switch the passcode on.",
+            Vx.Ivory, 11,
+        )
+        Mono("Vyom+ passcode alone is weaker than the phone's lock: no fingerprint, and someone who knows phones can get past it.", Vx.Dim, 10)
+        VxButton("Open phone security settings", Modifier.fillMaxWidth()) { open(ctx, Intent(Settings.ACTION_SECURITY_SETTINGS)) }
+    }
+    if (creatingPin) PinPrompt("Create passcode", { creatingPin = false }) { LockStore.setAskPin(ctx, true); creatingPin = false }
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Box(
             Modifier.width(230.dp).aspectRatio(screen.widthPixels / screen.heightPixels.toFloat())

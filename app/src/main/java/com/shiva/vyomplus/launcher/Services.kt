@@ -25,6 +25,10 @@ class VyomPlusA11y : AccessibilityService() {
         super.onServiceConnected()
         instance = this
         enabled.value = true
+        // After a restart nothing else would lock a phone that relies on the Vyom+ passcode.
+        if (android.os.SystemClock.elapsedRealtime() < 180_000 && LockStore.enabled(this) && LockStore.askPin(this) && lock == null) {
+            lock = LockOverlay(this) { hideLock() }.takeIf { it.show() }
+        }
         val screen = IntentFilter().apply { addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_USER_PRESENT) }
         ContextCompat.registerReceiver(this, screenEvents, screen, ContextCompat.RECEIVER_NOT_EXPORTED)
         listening = true
@@ -55,7 +59,11 @@ class VyomPlusA11y : AccessibilityService() {
                     }
                 }
                 Intent.ACTION_SCREEN_ON -> if (!getSystemService(KeyguardManager::class.java).isKeyguardLocked) orb?.show()
-                Intent.ACTION_USER_PRESENT -> { hideLock(); orb?.show() }
+                Intent.ACTION_USER_PRESENT -> {
+                    // A phone with no lock of its own also reports this; it must not skip the Vyom+ passcode.
+                    if (!LockStore.askPin(context) || getSystemService(KeyguardManager::class.java).isDeviceSecure) hideLock()
+                    orb?.show()
+                }
             }
         }
     }

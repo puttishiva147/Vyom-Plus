@@ -138,6 +138,43 @@ private object PinGuard {
     fun miss() { if (++wrong >= 5) { wrong = 0; waitUntil = android.os.SystemClock.elapsedRealtime() + 30_000 } }
 }
 
+/** The passcode pad shown on the Vyom+ lock screen itself. It lives in a service window, so no dialog. */
+@Composable
+fun LockPinPad(onCancel: () -> Unit, onVerified: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val length = remember { VyomPinVault.length(ctx) }
+    val legacy = remember { !VyomPinVault.lengthKnown(ctx) }
+    var pin by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    fun submit(typed: String) {
+        if (busy) return
+        val wait = PinGuard.secondsLeft()
+        if (wait > 0) { error = "Try again in $wait seconds"; pin = ""; return }
+        busy = true
+        scope.launch {
+            val ok = withContext(Dispatchers.Default) { VyomPinVault.verify(ctx, typed) }
+            busy = false
+            if (ok) { PinGuard.wrong = 0; onVerified() } else { PinGuard.miss(); pin = ""; error = "Incorrect PIN" }
+        }
+    }
+    Box(Modifier.fillMaxSize().background(Vx.Graphite), contentAlignment = Alignment.Center) {
+        Column(Modifier.padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            PinKeypad(
+                value = pin,
+                onValueChange = { if (!busy) { pin = it; error = ""; if (it.length == length && !legacy) submit(it) } },
+                title = "Unlock",
+                subtitle = if (busy) "Checking…" else "Enter your Vyom+ passcode",
+                error = error, maxDigits = length,
+            )
+            if (legacy) SmallButton("Unlock") { submit(pin) }
+            Spacer(Modifier.height(14.dp))
+            Text("Back", color = Vx.Dim, fontSize = 13.sp, fontFamily = Vx.font, modifier = Modifier.clickable(onClick = onCancel).padding(12.dp))
+        }
+    }
+}
+
 /**
  * The Vyom+ lock. It opens with the thing being unlocked and the fingerprint; the number pad only appears
  * when asked for. With no PIN yet, it creates one.

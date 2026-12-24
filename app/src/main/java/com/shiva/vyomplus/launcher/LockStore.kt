@@ -60,6 +60,17 @@ object LockStore {
 
     fun enabled(ctx: Context) = prefs(ctx).getBoolean("enabled", false)
 
+    /** Whether the Vyom+ lock screen asks the Vyom+ passcode when the phone itself has nothing locked. */
+    fun askPin(ctx: Context): Boolean {
+        revision
+        return prefs(ctx).getBoolean("askPin", false) && VyomPinVault.configured(ctx)
+    }
+
+    fun setAskPin(ctx: Context, on: Boolean) {
+        prefs(ctx).edit().putBoolean("askPin", on).apply()
+        revision++
+    }
+
     fun load(ctx: Context): LockConfig {
         revision
         val p = prefs(ctx)

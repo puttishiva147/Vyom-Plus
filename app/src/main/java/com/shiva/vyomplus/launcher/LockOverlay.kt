@@ -90,11 +90,21 @@ class LockOverlay(private val service: AccessibilityService, private val onGone:
             while (true) { if (audio.mode != AudioManager.MODE_NORMAL) onGone(); delay(400) }
         }
         var pulled by remember { mutableFloatStateOf(0f) }
+        var asking by remember { mutableStateOf<(() -> Unit)?>(null) }
+        // Exactly one password: the phone's when it is locked, otherwise the Vyom+ one if that is switched on.
+        fun gate(then: () -> Unit) {
+            if (LockStore.askPin(service) && !service.getSystemService(KeyguardManager::class.java).isDeviceLocked) asking = then
+            else then()
+        }
+        asking?.let { then ->
+            LockPinPad(onCancel = { asking = null }, onVerified = then)
+            return
+        }
         Box(
             Modifier.fillMaxSize().pointerInput(Unit) {
                 detectVerticalDragGestures(
                     onDragStart = { pulled = 0f },
-                    onDragEnd = { if (pulled < -90.dp.toPx()) leave(null); pulled = 0f },
+                    onDragEnd = { if (pulled < -90.dp.toPx()) gate { leave(null) }; pulled = 0f },
                     onDragCancel = { pulled = 0f },
                 ) { change, amount -> change.consume(); pulled += amount }
             }.graphicsLayer { translationY = (pulled * .35f).coerceAtMost(0f) }
@@ -102,8 +112,8 @@ class LockOverlay(private val service: AccessibilityService, private val onGone:
             LockFace(config, layers.first.asImageBitmap(), layers.second?.asImageBitmap(), torchOn = torch.on, onShortcut = { key ->
                 when (key) {
                     "torch" -> if (torch.available) torch.toggle()
-                    "camera" -> { onGone(); start(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA_SECURE)) }
-                    else -> leave(key)
+                    "camera" -> gate { onGone(); start(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA_SECURE)) }
+                    else -> gate { leave(key) }
                 }
             })
         }

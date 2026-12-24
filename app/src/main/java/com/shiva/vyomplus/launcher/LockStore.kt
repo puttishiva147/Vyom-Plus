@@ -2,6 +2,9 @@ package com.shiva.vyomplus.launcher
 
 /* Settings and pictures of the Vyom+ lock screen. */
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import androidx.compose.runtime.mutableStateOf
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -55,6 +58,18 @@ val LOCK_THEMES: List<Pair<String, (LockConfig) -> LockConfig>> = listOf<Pair<St
 
 object LockStore {
     var revision by mutableIntStateOf(0); private set
+    /** What happened to the last picture chosen, shown in the editor. */
+    var message by mutableStateOf("")
+
+    /** Makes the chosen picture the lock wallpaper, then looks for its subject if depth is on. */
+    suspend fun usePhoto(ctx: Context, uri: Uri) {
+        message = "Adding your photo…"
+        if (!withContext(Dispatchers.IO) { importPhoto(ctx, uri) }) { message = "Could not read that picture. Try another one."; return }
+        val next = load(ctx).copy(photo = true, zoom = 1f, panX = 0f, panY = 0f)
+        save(ctx, next)
+        message = "Photo added"
+        if (next.depth) cutOut(ctx) { message = it }
+    }
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("vyomplus_lockstudio", Context.MODE_PRIVATE)
 
@@ -123,7 +138,7 @@ object LockStore {
             frontFile(ctx).delete()
             photoFile(ctx).outputStream().use { picture.compress(Bitmap.CompressFormat.JPEG, 92, it) }
         }
-    } catch (e: Exception) { false }
+    } catch (e: Throwable) { false } // a very large picture can run out of memory
 
     /** Finds the subject of the photo so the clock can go behind it. Runs on the phone itself. */
     fun cutOut(ctx: Context, done: (String) -> Unit) {

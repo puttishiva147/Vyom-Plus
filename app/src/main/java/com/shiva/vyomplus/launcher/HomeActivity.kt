@@ -1,5 +1,9 @@
 package com.shiva.vyomplus.launcher
 
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import android.app.Application
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
@@ -77,6 +81,15 @@ class HomeActivity : FragmentActivity() {
         }
         override fun onPackagesAvailable(pkgs: Array<out String>, user: UserHandle, replacing: Boolean) { vm.onPackageChanged(null, false, false) }
         override fun onPackagesUnavailable(pkgs: Array<out String>, user: UserHandle, replacing: Boolean) { vm.onPackageChanged(null, false, false) }
+    }
+
+    private val lockPhoto = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) lifecycleScope.launch { LockStore.usePhoto(applicationContext, uri) }
+    }
+
+    fun pickLockPhoto() {
+        try { lockPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+        catch (e: Exception) { LockStore.message = "No gallery app could be opened" }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

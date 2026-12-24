@@ -4,8 +4,6 @@ package com.shiva.vyomplus.launcher
 
 import android.content.Intent
 import android.provider.Settings
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -41,13 +39,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.shiva.vyomplus.ui.*
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 @Composable
 private fun rememberLayers(config: LockConfig) = LocalContext.current.let { ctx ->
-    remember(config.wall, config.photo, config.depth, LockStore.hasCutout(ctx), config.photo && LockStore.photoFile(ctx).lastModified() > 0) {
+    remember(config.wall, config.photo, config.depth, LockStore.revision) {
         val screen = ctx.resources.displayMetrics
         val (back, front) = LockStore.layers(ctx, config, 720, 720 * screen.heightPixels / screen.widthPixels)
         back.asImageBitmap() to front?.asImageBitmap()
@@ -120,10 +115,9 @@ fun LockStudio(repo: AppRepo, apps: List<AppInfo>) {
 @Composable
 private fun LockEditor(repo: AppRepo, apps: List<AppInfo>, onClose: () -> Unit) {
     val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var config by remember { mutableStateOf(LockStore.load(ctx)) }
+        var config by remember { mutableStateOf(LockStore.load(ctx)) }
     var selected by remember { mutableStateOf<Int?>(null) }
-    var tab by remember { mutableStateOf("add") }
+    var tab by remember { mutableStateOf("wall") }
     var collapsed by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     var version by remember { mutableIntStateOf(0) } // a new photo or cut-out was written
@@ -139,13 +133,11 @@ private fun LockEditor(repo: AppRepo, apps: List<AppInfo>, onClose: () -> Unit) 
         val item = LockItem(config.nextId(), type, .5f, .5f, value = value, behind = behind)
         update(config.copy(items = config.items + item)); selected = item.id; tab = "item"
     }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) scope.launch {
-            val ok = withContext(Dispatchers.IO) { LockStore.importPhoto(ctx, uri) }
-            if (ok) { update(config.copy(photo = true, zoom = 1f, panX = 0f, panY = 0f)); version++; if (config.depth) cut() }
-            else message = "Could not read that picture"
-        }
+    val home = remember(ctx) {
+        generateSequence(ctx) { (it as? android.content.ContextWrapper)?.baseContext }.filterIsInstance<HomeActivity>().firstOrNull()
     }
+    // A new photo or cut-out is written outside the editor.
+    LaunchedEffect(LockStore.revision) { config = LockStore.load(ctx); version++ }
 
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.fillMaxSize().background(Color.Black)) {
@@ -203,7 +195,7 @@ private fun LockEditor(repo: AppRepo, apps: List<AppInfo>, onClose: () -> Unit) 
                     when {
                         tab == "wall" -> {
                             WallStrip(if (config.photo) -1 else config.wall) { update(config.copy(wall = it, photo = false, zoom = 1f, panX = 0f, panY = 0f)) }
-                            VxButton("Use my own photo", Modifier.fillMaxWidth(), accent = config.photo) { picker.launch(arrayOf("image/*")) }
+                            VxButton("Use my own photo", Modifier.fillMaxWidth(), accent = config.photo) { home?.pickLockPhoto() }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Mono("Depth effect", Vx.Ivory, 12, 0f, Modifier.weight(1f))
                                 Switch(config.depth, { update(config.copy(depth = it)); if (it && config.photo && !LockStore.hasCutout(ctx)) cut() })
@@ -260,6 +252,7 @@ private fun LockEditor(repo: AppRepo, apps: List<AppInfo>, onClose: () -> Unit) 
                         }
                     }
                     if (message.isNotEmpty()) Mono(message, Vx.Ivory, 11)
+                    if (LockStore.message.isNotEmpty()) Mono(LockStore.message, LocalAccent.current, 11)
                 }
             }
         }

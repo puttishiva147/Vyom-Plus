@@ -9,11 +9,11 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -30,10 +30,10 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.shiva.vyomplus.ui.*
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 val KEYPAD_STYLES = listOf("Circle", "Rounded square", "Glass", "Minimal")
 private val LETTERS = mapOf("2" to "ABC", "3" to "DEF", "4" to "GHI", "5" to "JKL", "6" to "MNO", "7" to "PQRS", "8" to "TUV", "9" to "WXYZ")
@@ -138,39 +138,118 @@ private object PinGuard {
     fun miss() { if (++wrong >= 5) { wrong = 0; waitUntil = android.os.SystemClock.elapsedRealtime() + 30_000 } }
 }
 
-/** The full-screen Vyom+ lock: time, what is being unlocked and the keypad. */
+/**
+ * The Vyom+ lock. It opens with the thing being unlocked and the fingerprint; the number pad only appears
+ * when asked for. With no PIN yet, it creates one.
+ */
 @Composable
-fun PinLockScreen(title: String, onDismiss: () -> Unit, onVerified: () -> Unit, header: @Composable () -> Unit = {}) {
+fun PinLockScreen(title: String, onDismiss: () -> Unit, onVerified: () -> Unit, header: (@Composable () -> Unit)? = null) {
     val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val configured = remember { VyomPinVault.configured(ctx) }
+    var pad by remember { mutableStateOf(!configured) }
     var pin by remember { mutableStateOf("") }
+    var first by remember { mutableStateOf<String?>(null) } // creating: the PIN waiting to be repeated
+    var newLength by remember { mutableIntStateOf(4) }
     var error by remember { mutableStateOf("") }
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(1000) } }
-    val length = remember { VyomPinVault.length(ctx) }
-    fun check() {
+    var busy by remember { mutableStateOf(false) }
+    val length = if (configured) remember { VyomPinVault.length(ctx) } else newLength
+    val legacy = configured && remember { !VyomPinVault.lengthKnown(ctx) }
+    val fingerprint = rememberFingerprint(if (configured) onVerified else null) { pad = true }
+    LaunchedEffect(Unit) { delay(150); fingerprint?.invoke() }
+
+    fun submit(typed: String) {
+        if (busy) return
+        if (!configured) {
+            when (first) {
+                null -> { first = typed; pin = "" }
+                typed -> {
+                    busy = true
+                    scope.launch {
+                        val saved = withContext(Dispatchers.Default) { VyomPinVault.set(ctx, typed) }
+                        busy = false
+                        if (saved) onVerified() else { error = "Could not save the PIN"; first = null; pin = "" }
+                    }
+                }
+                else -> { first = null; pin = ""; error = "PINs did not match. Start again." }
+            }
+            return
+        }
         val wait = PinGuard.secondsLeft()
         if (wait > 0) { error = "Try again in $wait seconds"; pin = ""; return }
-        if (VyomPinVault.verify(ctx, pin)) { PinGuard.wrong = 0; onVerified() }
-        else { PinGuard.miss(); pin = ""; error = "Incorrect PIN" }
+        busy = true
+        // Hashing is deliberately slow, so it runs off the screen's thread and the last dot fills at once.
+        scope.launch {
+            val ok = withContext(Dispatchers.Default) { VyomPinVault.verify(ctx, typed) }
+            busy = false
+            if (ok) { PinGuard.wrong = 0; onVerified() } else { PinGuard.miss(); pin = ""; error = "Incorrect PIN" }
+        }
     }
+
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(
-            Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Vx.Panel, Vx.Graphite))).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 28.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+        val accent = LocalAccent.current
+        val glow = accent.copy(alpha = .18f)
+        val dots = Vx.Ivory.copy(alpha = .05f)
+        Box(
+            Modifier.fillMaxSize().background(Vx.Graphite).drawBehind {
+                drawRect(Brush.radialGradient(listOf(glow, Color.Transparent), Offset(size.width / 2, size.height * .3f), size.width * .95f))
+                val pitch = 26.dp.toPx()
+                var y = pitch / 2
+                while (y < size.height) {
+                    var x = pitch / 2
+                    while (x < size.width) { drawCircle(dots, 2.dp.toPx(), Offset(x, y)); x += pitch }
+                    y += pitch
+                }
+            }
         ) {
-            Text(SimpleDateFormat(if (LP.h24) "HH:mm" else "h:mm", Locale.getDefault()).format(Date(now)), color = Vx.Ivory, fontSize = 56.sp, fontWeight = FontWeight.Thin, fontFamily = FontFamily.SansSerif)
-            Text(SimpleDateFormat("EEEE, d MMMM", Locale.getDefault()).format(Date(now)), color = Vx.Dim, fontSize = 13.sp, fontFamily = FontFamily.SansSerif)
-            Spacer(Modifier.height(20.dp))
-            header()
-            PinKeypad(
-                value = pin, onValueChange = { pin = it; error = ""; if (it.length == length) check() },
-                title = title, subtitle = "Enter your Vyom+ PIN", error = error, compact = true, maxDigits = length, onBiometric = onVerified,
-            )
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                TextButton(onClick = onDismiss) { Text("CANCEL", color = Vx.Dim) }
-                TextButton(onClick = { check() }) { Text("UNLOCK", color = LocalAccent.current) }
+            Column(
+                Modifier.align(Alignment.Center).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                if (header != null) header()
+                else VyomFolderArt("security", accent, if (pad) 64.dp else 112.dp, RoundedCornerShape(30.dp))
+                Spacer(Modifier.height(14.dp))
+                if (!pad) {
+                    Text(title, color = Vx.Ivory, fontSize = 20.sp, fontWeight = FontWeight.Light, fontFamily = Vx.font, textAlign = TextAlign.Center)
+                    Spacer(Modifier.height(4.dp))
+                    Text("Locked", color = Vx.Dim, fontSize = 12.sp, fontFamily = Vx.font)
+                    if (fingerprint != null) {
+                        Spacer(Modifier.height(72.dp))
+                        Box(Modifier.size(84.dp)) { Key("finger", 84.dp) { fingerprint() } }
+                        Spacer(Modifier.height(10.dp))
+                        Text("Touch to use fingerprint", color = Vx.Dim, fontSize = 11.sp, fontFamily = Vx.font)
+                    }
+                    Spacer(Modifier.height(48.dp))
+                    SmallButton("Use passcode") { pad = true }
+                } else {
+                    if (!configured && first == null) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(4, 6).forEach { n -> VxButton("$n digits", accent = newLength == n) { newLength = n; pin = "" } }
+                        }
+                        Spacer(Modifier.height(10.dp))
+                    }
+                    PinKeypad(
+                        value = pin,
+                        onValueChange = { if (!busy) { pin = it; error = ""; if (it.length == length && !legacy) submit(it) } },
+                        title = title,
+                        subtitle = when { busy -> "Checking…"; configured -> "Enter your passcode"; first == null -> "Create a passcode"; else -> "Enter it again" },
+                        error = error, compact = false, maxDigits = length, onBiometric = if (configured) onVerified else null,
+                    )
+                    // A PIN saved by an early version has no recorded length, so it needs a button.
+                    if (legacy) SmallButton("Unlock") { submit(pin) }
+                }
+                Spacer(Modifier.height(14.dp))
+                Text("Cancel", color = Vx.Dim, fontSize = 13.sp, fontFamily = Vx.font, modifier = Modifier.clickable(onClick = onDismiss).padding(12.dp))
             }
         }
+    }
+}
+
+@Composable
+private fun SmallButton(label: String, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(50)
+    Box(Modifier.clip(shape).background(Vx.Panel).border(1.dp, Vx.Edge, shape).clickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 10.dp)) {
+        Text(label, color = Vx.Ivory, fontSize = 12.sp, fontFamily = Vx.font)
     }
 }
 
@@ -183,14 +262,15 @@ fun ProtectedAppLaunchDialog(repo: AppRepo, app: AppInfo, onDismiss: () -> Unit,
     PinLockScreen(
         repo.label(app), onDismiss,
         onVerified = { if (repo.launch(app.pkg)) { onDismiss(); onLaunched() } else toast(ctx, "Cannot open ${app.label}") },
-    ) { AppIcon(repo, app.pkg, 56.dp); Spacer(Modifier.height(8.dp)) }
+    ) { AppIcon(repo, app.pkg, 72.dp) }
 }
 
 /** Returns a function that shows the system fingerprint prompt, or null where there is none to offer. */
 @Composable
-private fun rememberFingerprint(onSuccess: (() -> Unit)?): (() -> Unit)? {
+private fun rememberFingerprint(onSuccess: (() -> Unit)?, onUsePin: () -> Unit = {}): (() -> Unit)? {
     val ctx = LocalContext.current
     val latest by rememberUpdatedState(onSuccess)
+    val usePin by rememberUpdatedState(onUsePin)
     val strong = androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
     val activity = remember(ctx) {
         generateSequence(ctx) { (it as? android.content.ContextWrapper)?.baseContext }
@@ -205,12 +285,15 @@ private fun rememberFingerprint(onSuccess: (() -> Unit)?): (() -> Unit)? {
             activity, { command -> activity.runOnUiThread(command) },
             object : androidx.biometric.BiometricPrompt.AuthenticationCallback() {
                 override fun onAuthenticationSucceeded(result: androidx.biometric.BiometricPrompt.AuthenticationResult) { latest?.invoke() }
+                override fun onAuthenticationError(code: Int, message: CharSequence) {
+                    if (code == androidx.biometric.BiometricPrompt.ERROR_NEGATIVE_BUTTON) usePin()
+                }
             },
         )
         prompt.authenticate(
             androidx.biometric.BiometricPrompt.PromptInfo.Builder()
                 .setTitle("Verify it's you")
-                .setNegativeButtonText("Use PIN")
+                .setNegativeButtonText("Use passcode")
                 .setAllowedAuthenticators(strong)
                 .build()
         )

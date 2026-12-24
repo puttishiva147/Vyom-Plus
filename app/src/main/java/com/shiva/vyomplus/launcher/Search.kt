@@ -10,9 +10,6 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -20,7 +17,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.shiva.vyomplus.ui.*
 
@@ -41,18 +37,13 @@ fun SearchScreen(repo: AppRepo, apps: List<AppInfo>, onClose: () -> Unit, onLaun
     val focus = remember { FocusRequester() }
     val q = query.trim()
     // Names that start with the text come before names that merely contain it.
-    val results = apps.filter { it.pkg !in LP.hidden && (q.isEmpty() || repo.label(it).contains(q, ignoreCase = true)) }
+    val results = apps.filter { it.pkg !in LP.hidden && matchesQuery(repo.label(it), q) }
         .sortedByDescending { q.isNotEmpty() && repo.label(it).startsWith(q, ignoreCase = true) }
     LaunchedEffect(Unit) { focus.requestFocus() }
     FullScreen("Search", onClose) {
-        OutlinedTextField(
-            query, { query = it }, Modifier.fillMaxWidth().focusRequester(focus), singleLine = true,
-            placeholder = { Mono("Apps or web", Vx.Dim, 13) },
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-            keyboardActions = KeyboardActions(onGo = {
-                if (q.isNotEmpty()) { val first = results.firstOrNull(); onClose(); if (first != null) onLaunch(first) else webSearch(ctx, q) }
-            }),
-        )
+        SearchBar(query, { query = it }, "Apps or web", Modifier.focusRequester(focus), onGo = {
+            if (q.isNotEmpty()) { val first = results.firstOrNull(); onClose(); if (first != null) onLaunch(first) else webSearch(ctx, q) }
+        })
         Spacer(Modifier.height(10.dp))
         if (q.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             VxButton("Web", Modifier.weight(1f)) { webSearch(ctx, q) }

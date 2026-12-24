@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -216,7 +217,8 @@ class VyomViewModel(private val app: Application) : AndroidViewModel(app) {
 
     // ------------------------------------------------------------ phone -> TV commands
 
-    private fun post(p: Pairing, body: JSONObject, label: String?) {
+    /** Returns what went wrong, or null when the TV accepted the command. */
+    private fun post(p: Pairing, body: JSONObject, label: String?): String? {
         val r = VyomClient.post(p, "/e", body.toString())
         if (r.ok) {
             val j = runCatching { JSONObject(r.body ?: "{}") }.getOrNull()
@@ -224,13 +226,15 @@ class VyomViewModel(private val app: Application) : AndroidViewModel(app) {
                 val msg = j.optString("msg", "TV refused the command")
                 _ui.update { it.copy(error = msg) }
                 if (label != null) addLog("$label failed: $msg")
+                return msg
             } else if (label != null) {
                 _ui.update { it.copy(error = null) }
                 addLog(label)
             }
-        } else if (label != null) {
-            addLog("$label not sent (no connection)")
+            return null
         }
+        if (label != null) addLog("$label not sent (no connection)")
+        return if (r.code == 404) "Pairing code is no longer valid" else "TV not reachable"
     }
 
     /** Send any command VYOM's /e endpoint understands, e.g. send("key", "k" to "up"). */
@@ -241,11 +245,12 @@ class VyomViewModel(private val app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) { post(p, o, label ?: t) }
     }
 
-    fun send(c: TvCommand) {
-        val p = _ui.value.pairing ?: return
+    /** [done] receives null on success, otherwise the reason, so voice can say what happened. */
+    fun send(c: TvCommand, done: (String?) -> Unit = {}) {
+        val p = _ui.value.pairing ?: return done("No TV is paired. Open the PAIR tab.")
         val o = JSONObject().put("t", c.t)
         c.args.forEach { (k, v) -> o.put(k, v) }
-        viewModelScope.launch(Dispatchers.IO) { post(p, o, c.label) }
+        viewModelScope.launch { done(withContext(Dispatchers.IO) { post(p, o, c.label) }) }
     }
 
     fun move(dx: Float, dy: Float) = synchronized(lock) { ax += dx; ay += dy }

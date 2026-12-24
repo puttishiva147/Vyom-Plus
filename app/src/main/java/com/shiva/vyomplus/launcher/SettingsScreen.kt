@@ -114,10 +114,10 @@ fun SettingsScreen(
             ) {
                 when (page) {
                     null -> {
-                        OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = { Text("Search settings") }, singleLine = true)
+                        SearchBar(query, { query = it }, "Search settings")
                         val q = query.trim()
                         val found = Page.values().filter { q.isEmpty() || "${it.title} ${it.summary} ${it.keywords}".contains(q, ignoreCase = true) }
-                        val options = if (q.length < 2) emptyList() else SETTING_OPTIONS.filter { it.first.contains(q, ignoreCase = true) }
+                        val options = if (q.length < 2) emptyList() else SETTING_OPTIONS.filter { matchesQuery(it.first, q) }
                         if (found.isEmpty() && options.isEmpty()) Mono("No matching settings.", Vx.Dim, 12)
                         if (options.isNotEmpty()) {
                             Mono("Options", LocalAccent.current, 11, 1.5f, Modifier.padding(top = 8.dp))
@@ -659,19 +659,25 @@ private fun BackupPage(repo: AppRepo) {
     val ctx = LocalContext.current
     var message by remember { mutableStateOf("") }
     var pending by remember { mutableStateOf<String?>(null) }
+    var needPin by remember { mutableStateOf(false) }
 
     fun restore(raw: String) {
-        message = if (LauncherBackup.restore(ctx, raw)) { repo.refreshIcons(); HomeSignal.resume++; "Restored." } else "That file is not a Vyom+ backup."
+        message = if (LauncherBackup.restore(ctx, raw)) {
+            repo.reload(); repo.refreshIcons(); LibraryStore.refresh(); HomeSignal.resume++
+            // Locks travel in the backup but the PIN does not, so one has to exist to open them.
+            if (!VyomPinVault.configured(ctx) && (LP.hidden.isNotEmpty() || LP.lockedApps.isNotEmpty() || FolderLockStore.any(ctx))) needPin = true
+            "Restored."
+        } else "That file is not a Vyom+ backup."
     }
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri: Uri? ->
         if (uri != null) message = try {
-            ctx.contentResolver.openOutputStream(uri)!!.bufferedWriter().use { it.write(LauncherBackup.create(ctx)) }
+            ctx.contentResolver.openOutputStream(uri, "wt")!!.bufferedWriter().use { it.write(LauncherBackup.create(ctx)) }
             "Backup saved."
         } catch (e: Exception) { "Could not write the backup." }
     }
     val import = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         if (uri != null) try {
-            val raw = ctx.contentResolver.openInputStream(uri)!!.bufferedReader().use { it.readText() }
+            val raw = ctx.contentResolver.openInputStream(uri)!!.bufferedReader().use { it.readText() }.trimStart('\uFEFF')
             // A backup can change which apps are locked, so it must not be a way past the PIN.
             if (VyomPinVault.configured(ctx)) pending = raw else restore(raw)
         } catch (e: Exception) { message = "Could not read that file." }
@@ -683,6 +689,7 @@ private fun BackupPage(repo: AppRepo) {
         Note("Covers pages, dock, folders, profiles and settings. Your PIN is not included. Widgets need to be added again after moving to another phone.")
     }
     pending?.let { raw -> PinPrompt("Restore backup", onDismiss = { pending = null }) { pending = null; restore(raw) } }
+    if (needPin) PinPrompt("Set a PIN for your locks", onDismiss = { needPin = false }) { needPin = false; message = "Restored. PIN saved." }
 }
 
 // ---------------------------------------------------------------- backup format
@@ -733,6 +740,11 @@ object LauncherBackup {
         if (!root.has("vyomplus_workspace")) ctx.getSharedPreferences("vyomplus_workspace", Context.MODE_PRIVATE).edit().clear().commit()
         LP.init(ctx)
         WorkspaceStore.load(ctx)
+        // Widget ids only mean something on the installation that made them.
+        val widgets = android.appwidget.AppWidgetManager.getInstance(ctx)
+        val layout = WorkspaceStore.layout
+        val dead = layout.items.filter { it.type == ItemType.WIDGET && it.ref.toIntOrNull()?.let(widgets::getAppWidgetInfo) == null }
+        if (dead.isNotEmpty()) WorkspaceStore.update(dead.fold(layout) { l, item -> l.remove(item.id) })
         true
     } catch (_: Exception) { false }
 }

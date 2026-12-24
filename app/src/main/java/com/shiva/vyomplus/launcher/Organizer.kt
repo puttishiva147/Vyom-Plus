@@ -42,6 +42,7 @@ object FolderLockStore {
         return prefs.getStringSet(KEY, emptySet())?.toMutableSet() ?: mutableSetOf()
     }
     fun isLocked(ctx: Context, id: String): Boolean = id in ids(ctx)
+    fun any(ctx: Context) = ids(ctx).isNotEmpty()
     fun setLocked(ctx: Context, id: String, locked: Boolean) {
         val next = ids(ctx)
         if (locked) next.add(id) else next.remove(id)

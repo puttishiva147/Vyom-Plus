@@ -95,22 +95,10 @@ fun WallpaperPreviewDialog(uri: String, onApply: () -> Unit, onCancel: () -> Uni
 @Composable
 fun HiddenAppsScreen(repo: AppRepo, apps: List<AppInfo>, unlocked: Boolean, onUnlock: () -> Unit, onClose: () -> Unit) {
     val ctx = LocalContext.current
-    val activity = ctx as? androidx.fragment.app.FragmentActivity
-    var pin by remember { mutableStateOf("") }
-    var selectedPinLength by remember { mutableIntStateOf(4) }
-    var error by remember { mutableStateOf("") }
-    var configured by remember { mutableStateOf(VyomPinVault.configured(ctx)) }
     var pendingLockedApp by remember { mutableStateOf<AppInfo?>(null) }
-    fun fingerprint() {
-        if (activity == null) { error = "Fingerprint unavailable. Use your PIN."; return }
-        if (androidx.biometric.BiometricManager.from(ctx).canAuthenticate(androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG) != androidx.biometric.BiometricManager.BIOMETRIC_SUCCESS) { error = "Set up fingerprint in Android Settings, or use your PIN."; return }
-        val executor = java.util.concurrent.Executors.newSingleThreadExecutor()
-        val prompt = androidx.biometric.BiometricPrompt(activity, executor, object : androidx.biometric.BiometricPrompt.AuthenticationCallback() {
-            override fun onAuthenticationSucceeded(result: androidx.biometric.BiometricPrompt.AuthenticationResult) { onUnlock() }
-            override fun onAuthenticationError(code: Int, message: CharSequence) { error = message.toString() }
-            override fun onAuthenticationFailed() { error = "Fingerprint not recognised." }
-        })
-        prompt.authenticate(androidx.biometric.BiometricPrompt.PromptInfo.Builder().setTitle("Unlock Hidden Apps").setSubtitle("Authenticate to open your private app library").setNegativeButtonText("Use PIN").setAllowedAuthenticators(androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG).build())
+    if (!unlocked) {
+        PinLockScreen("Private apps", onClose, onUnlock)
+        return
     }
     Column(Modifier.fillMaxSize().background(Vx.Graphite).statusBarsPadding().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 16.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -118,25 +106,7 @@ fun HiddenAppsScreen(repo: AppRepo, apps: List<AppInfo>, unlocked: Boolean, onUn
             VxButton("CLOSE") { onClose() }
         }
         Spacer(Modifier.height(22.dp))
-        if (!unlocked) {
-            Column(Modifier.fillMaxWidth().weight(1f, fill = false).clip(RoundedCornerShape(26.dp)).background(Vx.Panel).border(1.dp, Vx.Edge, RoundedCornerShape(26.dp)).verticalScroll(rememberScrollState()).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Mono("PRIVATE ACCESS", Vx.Ivory, 14, 1.5f)
-                Spacer(Modifier.height(8.dp))
-                Mono(if (configured) "Enter your security PIN to continue." else "Choose a 4, 5 or 6 digit PIN for Hidden Apps.", Vx.Dim, 11)
-                Spacer(Modifier.height(14.dp))
-                if (!configured) PinLengthSelector(selectedPinLength) { selectedPinLength = it; pin = ""; error = "" }
-                PinKeypad(value = pin, onValueChange = { pin = it; error = "" }, title = if (configured) "ENTER YOUR PIN" else "CREATE YOUR PIN", subtitle = if (configured) "Enter your saved security PIN" else "Select 4, 5 or 6 digits above", error = error, compact = true, maxDigits = if (configured) VyomPinVault.length(ctx) else selectedPinLength)
-                Spacer(Modifier.height(10.dp))
-                VxButton(if (configured) "UNLOCK PRIVATE LIBRARY" else "CREATE SECURITY PIN", Modifier.fillMaxWidth(), accent = true) {
-                    if (configured) { if (VyomPinVault.verify(ctx, pin)) onUnlock() else error = "Incorrect PIN." }
-                    else if (pin.length != selectedPinLength) error = "Enter exactly $selectedPinLength digits to continue."
-                    else if (VyomPinVault.set(ctx, pin)) { configured = true; pin = ""; error = "PIN saved. Enter it to unlock." }
-                    else error = "Choose a 4, 5 or 6 digit PIN."
-                }
-                if (configured) { Spacer(Modifier.height(8.dp)); VxButton("USE FINGERPRINT", Modifier.fillMaxWidth()) { fingerprint() } }
-                if (error.isNotBlank()) { Spacer(Modifier.height(8.dp)); Mono(error, Vx.Ivory, 10) }
-            }
-        } else {
+        run {
             val hiddenApps = remember(apps, LP.hidden.toList()) { LP.hidden.mapNotNull { pkg -> apps.firstOrNull { it.pkg == pkg } }.sortedBy { it.label.lowercase() } }
             if (hiddenApps.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Mono("NO PRIVATE APPS YET", Vx.Dim, 11, 1f) }
             else LazyVerticalGrid(columns = GridCells.Fixed(3), modifier = Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(18.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp)) {
@@ -172,6 +142,7 @@ object VyomPinVault {
         return true
     }
     /** Digits in the saved PIN, or 8 for a PIN saved before the length was recorded. */
+    fun lengthKnown(ctx: android.content.Context) = prefs(ctx).contains("pin_length")
     fun length(ctx: android.content.Context) = prefs(ctx).getInt("pin_length", 8).coerceIn(4, 8)
     fun verify(ctx: android.content.Context, pin: String): Boolean {
         return try {
@@ -186,67 +157,34 @@ object VyomPinVault {
 }
 
 @Composable
-private fun PinLengthSelector(selected: Int, onSelect: (Int) -> Unit) {
-    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Mono("CHOOSE PIN LENGTH", Vx.Dim, 9, 1.1f)
-        Spacer(Modifier.height(8.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(4, 5, 6).forEach { digits ->
-                VxButton("$digits DIGITS", Modifier.weight(1f), active = selected == digits) {
-                    onSelect(digits)
-                }
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-    }
-}
-
-@Composable
 fun AppLockHub(repo: AppRepo, apps: List<AppInfo>, onClose: () -> Unit) {
     val ctx = LocalContext.current
     var authenticated by remember { mutableStateOf(false) }
-    var pin by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf("") }
     var query by remember { mutableStateOf("") }
     var lockedOnly by remember { mutableStateOf(false) }
-    val configured = remember { VyomPinVault.configured(ctx) }
     val entryResume = remember { HomeSignal.resume }
     LaunchedEffect(HomeSignal.resume) {
-        if (HomeSignal.resume != entryResume) { authenticated = false; pin = ""; error = "" }
+        if (HomeSignal.resume != entryResume) { authenticated = false }
     }
     val filtered = remember(apps, query, lockedOnly, LP.lockedApps.toList()) {
-        apps.filter { (!lockedOnly || it.pkg in LP.lockedApps) && (query.isBlank() || it.label.contains(query.trim(), true) || it.pkg.contains(query.trim(), true)) }
+        apps.filter { (!lockedOnly || it.pkg in LP.lockedApps) && (matchesQuery(it.label, query) || it.pkg.contains(query.trim(), true)) }
             .sortedBy { it.label.lowercase() }
     }
     BackHandler(enabled = true) { onClose() }
+    if (!authenticated) {
+        PinLockScreen("App lock", onClose, { authenticated = true })
+        return
+    }
     Column(Modifier.fillMaxSize().background(Vx.Graphite).statusBarsPadding().navigationBarsPadding().padding(horizontal = 18.dp, vertical = 14.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) { Mono("APP LOCK", Vx.Ivory, 18, 2f); Mono("INDIVIDUAL APPLICATION PROTECTION", Vx.Dim, 9, 1.2f) }
             VxButton("×") { onClose() }
         }
         Spacer(Modifier.height(18.dp))
-        if (!authenticated) {
-            Column(Modifier.fillMaxWidth().weight(1f, fill = false).clip(RoundedCornerShape(24.dp)).background(Vx.Panel).border(1.dp, Vx.Edge, RoundedCornerShape(24.dp)).verticalScroll(rememberScrollState()).padding(18.dp)) {
-                Mono("AUTHENTICATION REQUIRED", Vx.Ivory, 13, 1.2f)
-                Spacer(Modifier.height(8.dp))
-                Mono(if (configured) "Enter your existing VYOM security PIN to open App Lock settings." else "Create your security PIN first: Settings, Privacy and security.", Vx.Dim, 11)
-                if (configured) {
-                    Spacer(Modifier.height(14.dp))
-                    PinKeypad(value = pin, onValueChange = { pin = it; error = "" }, title = "VERIFY SECURITY PIN", subtitle = "App Lock settings access", error = error, compact = true, maxDigits = VyomPinVault.length(ctx),
-                        onBiometric = { authenticated = true; pin = ""; error = "" })
-                    Spacer(Modifier.height(10.dp))
-                    VxButton("VERIFY & CONTINUE", Modifier.fillMaxWidth(), accent = true) {
-                        if (VyomPinVault.verify(ctx, pin)) { authenticated = true; pin = ""; error = "" } else error = "Incorrect PIN."
-                    }
-                } else {
-                    Spacer(Modifier.height(10.dp))
-                    VxButton("CLOSE", Modifier.fillMaxWidth()) { onClose() }
-                }
-            }
-        } else {
+        run {
             Mono("LOCKED APPS STAY VISIBLE IN APP LIBRARY. APP LOCK DOES NOT CHANGE FOLDER LOCKS.", Vx.Dim, 10)
             Spacer(Modifier.height(12.dp))
-            androidx.compose.material3.OutlinedTextField(value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth(), placeholder = { Text("Search installed applications") }, singleLine = true)
+            SearchBar(query, { query = it }, "Search installed applications")
             Spacer(Modifier.height(8.dp))
             VxButton(if (lockedOnly) "SHOW ALL INSTALLED APPS" else "MANAGE LOCKED APPS (${LP.lockedApps.size})", Modifier.fillMaxWidth()) { lockedOnly = !lockedOnly }
             Spacer(Modifier.height(10.dp))

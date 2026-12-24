@@ -58,3 +58,12 @@ fun timeInWords(hour24: Int, minute: Int): Pair<String, String> {
     }
     return hour to min
 }
+
+/** Search used everywhere: spaces and case do not matter, and initials work ("yt" finds YouTube). */
+fun matchesQuery(label: String, query: String): Boolean {
+    val q = query.lowercase().filterNot { it.isWhitespace() }
+    if (q.isEmpty()) return true
+    if (label.lowercase().filterNot { it.isWhitespace() }.contains(q)) return true
+    val initials = label.split(Regex("[\\s\\-_.]+|(?<=[a-z])(?=[A-Z])")).mapNotNull { it.firstOrNull()?.lowercaseChar() }.joinToString("")
+    return q.length > 1 && initials.startsWith(q)
+}

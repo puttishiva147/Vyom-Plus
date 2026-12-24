@@ -11,14 +11,16 @@ import android.speech.SpeechRecognizer
 class VoiceController(
     private val ctx: Context,
     private val onPartial: (String) -> Unit,
-    private val onFinal: (String) -> Unit,
+    private val onFinal: (List<String>) -> Unit,
     private val onState: (listening: Boolean, error: String?) -> Unit,
+    /** This phone's in-app recogniser failed; the system's own voice window should be used. */
+    private val onBroken: () -> Unit,
 ) {
     private var rec: SpeechRecognizer? = null
 
     fun start(lang: String) {
         if (!SpeechRecognizer.isRecognitionAvailable(ctx)) {
-            onState(false, "No speech recognition service on this phone")
+            onBroken()
             return
         }
         stop()
@@ -31,18 +33,18 @@ class VoiceController(
             override fun onEndOfSpeech() {}
             override fun onEvent(eventType: Int, params: Bundle?) {}
             override fun onError(error: Int) {
-                val msg = when (error) {
-                    SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "Did not catch that"
-                    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Microphone permission needed"
-                    SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "Speech service needs internet"
-                    else -> "Speech error $error"
+                if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
+                    onState(false, "Did not catch that")
+                } else {
+                    // Busy service, missing permission in the speech app, unavailable language and so on.
+                    onState(false, "Opening the system voice window (error $error)")
+                    onBroken()
                 }
-                onState(false, msg)
             }
             override fun onResults(results: Bundle?) {
-                val t = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                val heard = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty()
                 onState(false, null)
-                if (!t.isNullOrBlank()) onFinal(t)
+                if (heard.isNotEmpty()) onFinal(heard)
             }
             override fun onPartialResults(partialResults: Bundle?) {
                 val t = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
@@ -56,6 +58,9 @@ class VoiceController(
         rec = r
         r.startListening(i)
     }
+
+    /** Stops the microphone but keeps the recogniser, so what was already said still arrives. */
+    fun finish() { rec?.stopListening() }
 
     fun stop() {
         rec?.let {

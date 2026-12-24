@@ -85,12 +85,12 @@ fun LeftAppLibrary(
             if (open == null) RoundButton({ VIcon("settings", Vx.Ivory, 24.dp) }) { onSettings() }
             RoundButton({ Mono("×", Vx.Ivory, 20) }) { onClose() }
         }
-        OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = { Text("Search apps") }, singleLine = true)
+        SearchBar(query, { query = it }, "Search apps")
 
         val q = query.trim()
         when {
             q.isNotEmpty() -> {
-                val found = visible.filter { repo.label(it).contains(q, true) || it.pkg.contains(q, true) }
+                val found = visible.filter { matchesQuery(repo.label(it), q) || it.pkg.contains(q, true) }
                 if (found.isEmpty()) Empty("No app matches \"$q\"", Modifier.weight(1f))
                 else DragGrid(found, appColumns(), { it.pkg }, Modifier.weight(1f), ::launch, { actions = it }, { _, _ -> }) { LibraryApp(repo, it) }
             }

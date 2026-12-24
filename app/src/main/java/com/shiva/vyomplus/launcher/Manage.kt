@@ -212,10 +212,10 @@ fun IconChoice(selected: String, tint: Color, onPick: (String) -> Unit) {
 fun AppChecklist(repo: AppRepo, title: String, apps: List<AppInfo>, initial: Set<String>, onDone: (Set<String>) -> Unit, onClose: () -> Unit) {
     var query by remember { mutableStateOf("") }
     var chosen by remember { mutableStateOf(initial) }
-    val shown = apps.filter { query.isBlank() || repo.label(it).contains(query.trim(), ignoreCase = true) }
+    val shown = apps.filter { matchesQuery(repo.label(it), query) }
     androidx.activity.compose.BackHandler { onClose() }
     FullScreen(title, onClose) {
-        OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = { Text("Search apps") }, singleLine = true)
+        SearchBar(query, { query = it }, "Search apps")
         LazyColumn(Modifier.weight(1f).padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             items(shown, key = { it.pkg }) { app ->
                 Row(

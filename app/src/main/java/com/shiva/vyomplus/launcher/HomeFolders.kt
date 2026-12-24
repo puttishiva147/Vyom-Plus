@@ -65,7 +65,7 @@ fun HomeFolderManager(repo: AppRepo, apps: List<AppInfo>, initialFolderId: Strin
         } else {
             var name by remember(open.id) { mutableStateOf(open.name) }
             val members = open.packages.mapNotNull { pkg -> visible.firstOrNull { it.pkg == pkg } }
-            OutlinedTextField(name, { name = it.take(30); if (name.isNotBlank()) changed { FolderStore.rename(ctx, open.id, name) } }, Modifier.fillMaxWidth(), singleLine = true)
+            SearchBar(name, { name = it.take(30); if (name.isNotBlank()) changed { FolderStore.rename(ctx, open.id, name) } }, "Folder name", search = false)
             Spacer(Modifier.height(8.dp))
             IconChoice(open.icon, folderTint(open)) { icon -> changed { FolderStore.style(ctx, open.id, icon, open.color) } }
             ColorRow("Folder colour", open.color, Vx.Ghost) { color -> changed { FolderStore.style(ctx, open.id, open.icon, color) } }

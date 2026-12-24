@@ -1,7 +1,9 @@
 package com.shiva.vyomplus.ui
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.speech.RecognizerIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
@@ -144,31 +146,57 @@ fun VoiceScreen(vm: VyomViewModel) {
     var heard by remember { mutableStateOf("") }
     var note by remember { mutableStateOf<String?>(null) }
 
+    fun handle(alternatives: List<String>) {
+        // Any of the recogniser's guesses may be the one that is a command.
+        val command = if (commandMode) alternatives.firstNotNullOfOrNull { t -> VoiceCommands.parse(t)?.let { t to it } } else null
+        heard = command?.first ?: alternatives.first()
+        when {
+            !commandMode -> {
+                note = "Typing on TV…"
+                vm.send(TvCommand("text", mapOf("s" to heard), "Typed text")) { note = it ?: "Typed on TV" }
+            }
+            command != null -> {
+                note = "Sending: ${command.second.label}"
+                vm.send(command.second) { note = it?.let { why -> "${command.second.label} failed: $why" } ?: "Done: ${command.second.label}" }
+            }
+            else -> note = "Not a command. Switch to TYPE to dictate."
+        }
+    }
+
+    // The system's own voice window works where the in-app microphone does not.
+    val window = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val said = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS).orEmpty()
+        if (said.isNotEmpty()) handle(said) else note = "Nothing heard"
+    }
+    fun openWindow() {
+        try {
+            window.launch(
+                Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang)
+            )
+        } catch (e: Exception) { note = "This phone has no voice typing. Install or enable the Google app." }
+    }
+
+    val latestHandle by rememberUpdatedState(::handle)
+    val latestWindow by rememberUpdatedState(::openWindow)
     val voice = remember {
         VoiceController(
             ctx,
             onPartial = { heard = it },
-            onFinal = { t ->
-                heard = t
-                if (commandMode) {
-                    val c = VoiceCommands.parse(t)
-                    if (c != null) { note = "Command: ${c.label}"; vm.send(c) }
-                    else note = "Not a command. Switch to TYPE to dictate."
-                } else {
-                    vm.typeText(t)
-                    note = "Typed on TV"
-                }
-            },
+            onFinal = { latestHandle(it) },
             onState = { l, e -> listening = l; if (e != null) note = e },
+            onBroken = { listening = false; latestWindow() },
         )
     }
     DisposableEffect(Unit) { onDispose { voice.stop() } }
 
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) voice.start(lang) else note = "Microphone permission denied"
+        if (granted) voice.start(lang) else openWindow()
     }
     fun toggle() {
-        if (listening) { voice.stop(); listening = false; return }
+        if (listening) { voice.finish(); listening = false; return }
+        note = null
         if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) voice.start(lang)
         else launcher.launch(Manifest.permission.RECORD_AUDIO)
     }
@@ -187,12 +215,13 @@ fun VoiceScreen(vm: VyomViewModel) {
                 .clickable { toggle() },
             contentAlignment = Alignment.Center,
         ) { Mono(if (listening) "LISTENING" else "TAP TO SPEAK", if (listening) Vx.Graphite else Vx.Ivory, 12, 2f) }
+        VxButton("USE SYSTEM VOICE WINDOW") { voice.stop(); listening = false; openWindow() }
         VxCard {
             Mono("HEARD", Vx.Dim, 10, 2f)
             Mono(heard.ifBlank { "..." }, Vx.Ivory, 15)
             note?.let { Mono(it, Vx.Ember, 12) }
         }
-        Mono("COMMAND: home, back, volume up, mute, scroll down, search, terminal, up/down/left/right, ok.\nTYPE: whatever you say is typed into the focused field on the TV.", Vx.Dim, 11)
+        Mono("COMMAND: home, back, volume badhao, mute, scroll down, पीछे, search, up/down/left/right, ok.\nTYPE: whatever you say is typed into the focused field on the TV.", Vx.Dim, 11)
     }
 }
 

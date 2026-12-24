@@ -25,7 +25,7 @@ val ICON_KEYS = listOf(
 private val CONTROL_KEYS = setOf(
     "settings", "wifi", "bluetooth", "data", "airplane", "torch", "rotation", "dnd", "ringer", "location", "saver",
     "theme", "display", "sound", "screenshot", "lock", "recents", "power", "shade", "hotspot", "cast", "nfc", "tv",
-    "edit", "close", "prev", "next", "playSolid", "pause", "sun", "bell", "alarm",
+    "edit", "search", "close", "prev", "next", "playSolid", "pause", "sun", "bell", "alarm",
 )
 
 /** Folders saved by older versions used text symbols; anything unknown becomes the folder icon. */
@@ -98,6 +98,7 @@ fun VIcon(key: String, tint: Color, size: Dp, modifier: Modifier = Modifier) {
             "nfc" -> { line(.2f, .76f, .2f, .24f); line(.2f, .24f, .56f, .7f); line(.56f, .7f, .56f, .3f); arc(.42f, .2f, .46f, .6f, 320f, 80f) }
             "tv" -> { rect(.08f, .24f, .92f, .8f); line(.34f, .08f, .5f, .24f); line(.66f, .08f, .5f, .24f); line(.3f, .92f, .7f, .92f) }
             "edit" -> { shape(.16f to .84f, .2f to .64f, .68f to .16f, .84f to .32f, .36f to .8f); line(.58f, .26f, .74f, .42f) }
+            "search" -> { circle(.44f, .44f, .27f); line(.64f, .64f, .84f, .84f) }
             "close" -> { line(.24f, .24f, .76f, .76f); line(.76f, .24f, .24f, .76f) }
             "prev" -> { solid(.8f to .2f, .8f to .8f, .36f to .5f); line(.24f, .22f, .24f, .78f) }
             "next" -> { solid(.2f to .2f, .2f to .8f, .64f to .5f); line(.76f, .22f, .76f, .78f) }

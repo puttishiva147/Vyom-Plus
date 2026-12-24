@@ -32,10 +32,10 @@ private fun AppRow(repo: AppRepo, app: AppInfo, detail: String = "", actions: @C
 
 @Composable
 private fun Search(query: String, onChange: (String) -> Unit) =
-    OutlinedTextField(query, onChange, Modifier.fillMaxWidth(), placeholder = { Text("Search apps") }, singleLine = true)
+    SearchBar(query, onChange, "Search apps")
 
 private fun AppRepo.matching(apps: List<AppInfo>, query: String) =
-    apps.filter { query.isBlank() || label(it).contains(query.trim(), ignoreCase = true) }
+    apps.filter { matchesQuery(label(it), query) }
 
 /** Set up the clone space, and clone apps into it. */
 @Composable

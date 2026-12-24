@@ -187,6 +187,8 @@ fun HomeRoot(vm: HomeViewModel, widgets: WidgetController, onAddWidget: (AppWidg
         clockEdit = true
     }
 
+    // Coming back from another screen (restore, settings, a picker) must show the newest folders.
+    LaunchedEffect(HomeSignal.resume) { reloadFolders() }
     LaunchedEffect(HomeSignal.tick) {
         if (HomeSignal.tick > 0) {
             overlay = Overlay.None; resizing = null; clockEdit = false; reloadFolders()
@@ -484,6 +486,7 @@ fun HomeRoot(vm: HomeViewModel, widgets: WidgetController, onAddWidget: (AppWidg
                 ) {
                     HorizontalPager(
                         state = pager,
+                        beyondBoundsPageCount = 1, // neighbours are ready before the swipe reaches them
                         modifier = Modifier.fillMaxSize(),
                         userScrollEnabled = drag == null && resizing == null,
                     ) { page ->
@@ -530,7 +533,7 @@ fun HomeRoot(vm: HomeViewModel, widgets: WidgetController, onAddWidget: (AppWidg
                 }
 
                 if (LP.clockPosition == 2) clock()
-                PageIndicator(pager.currentPage, pager.pageCount, layout.home)
+                PageIndicator({ pager.currentPage }, { pager.pageCount }, layout.home)
                 if (LP.searchBar == 2) SearchPill { overlay = Overlay.Search }
                 Dock(
                     repo, byPkg, geo, dragged = drag?.takeIf { it.moved }?.dockPkg,
@@ -943,8 +946,11 @@ private fun DropTarget(label: String, over: Boolean, modifier: Modifier) {
 }
 
 @Composable
-private fun PageIndicator(current: Int, count: Int, home: Int) {
+private fun PageIndicator(currentPage: () -> Int, pageCount: () -> Int, home: Int) {
     val accent = LocalAccent.current
+    // Read here, so turning a page redraws only the dots and not the whole home screen.
+    val current = currentPage()
+    val count = pageCount()
     Row(Modifier.fillMaxWidth().height(18.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
         when (LP.pageIndicator) {
             0 -> repeat(count) {

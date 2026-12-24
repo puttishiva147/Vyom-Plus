@@ -44,7 +44,7 @@ fun Sheet(title: String, onClose: () -> Unit, content: @Composable ColumnScope.(
     Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0x99000000)).clickable(onClick = onClose), contentAlignment = Alignment.BottomCenter) {
         Column(
             Modifier.fillMaxWidth().heightIn(max = 560.dp).clip(shape).background(Vx.Panel).border(1.dp, Vx.Edge, shape)
-                .clickable(enabled = false) {}.navigationBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp),
+                .clickable(enabled = false) {}.navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Mono(title, Vx.Ivory, 15, 1.5f, Modifier.padding(bottom = 8.dp))
@@ -178,6 +178,7 @@ fun WidgetMenuSheet(widgets: WidgetController, itemId: Long, onClose: () -> Unit
 @Composable
 fun FolderMenuSheet(item: Item, name: String, onClose: () -> Unit, onResize: () -> Unit, onEdit: () -> Unit) {
     val ctx = LocalContext.current
+    var title by remember(item.ref) { mutableStateOf(name) }
     fun size(w: Int, h: Int) {
         val l = WorkspaceStore.layout
         // Grow where it is; if there is no room, slide to the nearest spot on the same page that fits.
@@ -186,7 +187,8 @@ fun FolderMenuSheet(item: Item, name: String, onClose: () -> Unit, onResize: () 
         val next = spots.firstNotNullOfOrNull { (x, y) -> l.resize(item.id, x, y, w, h) }
         if (next == null) toast(ctx, "No room for that size on this page") else { WorkspaceStore.update(next); onClose() }
     }
-    Sheet(name, onClose) {
+    Sheet("Folder", onClose) {
+        SearchBar(title, { title = it.take(30); if (title.isNotBlank()) FolderStore.rename(ctx, item.ref, title) }, "Folder name", search = false)
         listOf(Triple("Small", 1, 1), Triple("Wide", 2, 1), Triple("Big", 2, 2), Triple("Extra big", 4, 2)).forEach { (label, w, h) ->
             SheetRow("$label  $w × $h" + if (item.w == w && item.h == h) "  ✓" else "") { size(w, h) }
         }
@@ -204,7 +206,9 @@ fun FolderPopup(
     val ctx = LocalContext.current
     var removing by remember(folder.id) { mutableStateOf<String?>(null) }
     val members = folder.packages.mapNotNull { byPkg[it] }.filter { it.pkg !in LP.hidden }
-    Sheet(folder.name, onClose) {
+    var title by remember(folder.id) { mutableStateOf(folder.name) }
+    Sheet("Folder", onClose) {
+        SearchBar(title, { title = it.take(30); if (title.isNotBlank()) { FolderStore.rename(ctx, folder.id, title); onChanged() } }, "Folder name", search = false)
         if (members.isEmpty()) Mono("This folder is empty.", Vx.Dim, 11)
         members.chunked(4).forEach { row ->
             Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
@@ -232,9 +236,9 @@ fun FolderPopup(
 @Composable
 fun AppPicker(repo: AppRepo, apps: List<AppInfo>, page: Int, onClose: () -> Unit) {
     var query by remember { mutableStateOf("") }
-    val visible = apps.filter { it.pkg !in LP.hidden && (query.isBlank() || repo.label(it).contains(query, true)) }
+    val visible = apps.filter { it.pkg !in LP.hidden && matchesQuery(repo.label(it), query) }
     FullScreen("Add apps", onClose) {
-        OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = { Text("Search apps") }, singleLine = true)
+        SearchBar(query, { query = it }, "Search apps")
         Spacer(Modifier.height(8.dp))
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             items(visible, key = { it.pkg }) { app ->

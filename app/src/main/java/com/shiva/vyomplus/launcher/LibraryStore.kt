@@ -45,6 +45,9 @@ object LibraryStore {
         revision++
     }
 
+    /** For changes written to the files directly, such as a restore. */
+    fun refresh() { revision++ }
+
     fun newId() = "lib-" + java.util.UUID.randomUUID()
 }
 

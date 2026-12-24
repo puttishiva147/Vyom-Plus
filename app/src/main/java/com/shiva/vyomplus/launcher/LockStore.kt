@@ -44,7 +44,7 @@ private fun extras(date: Int = 0) = listOf(
 )
 
 /** Ready designs: wallpaper, clock and colours that belong together. */
-val LOCK_THEMES: List<Pair<String, (LockConfig) -> LockConfig>> = listOf(
+val LOCK_THEMES: List<Pair<String, (LockConfig) -> LockConfig>> = listOf<Pair<String, (LockConfig) -> LockConfig>>(
     "Depth peaks" to { c -> c.copy(wall = 1, items = listOf(clockItem(1)) + extras()) },
     "Dot night" to { c -> c.copy(wall = 5, items = listOf(clockItem(4, y = .2f)) + extras()) },
     "Neon orbit" to { c -> c.copy(wall = 0, items = listOf(clockItem(10, 0xFFFF9E80.toInt())) + extras()) },

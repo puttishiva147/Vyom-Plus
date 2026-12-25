@@ -86,14 +86,15 @@ fun LeftAppLibrary(
             RoundButton({ Mono("×", Vx.Ivory, 20) }) { onClose() }
         }
         // The keyboard's search key opens the first match.
-        SearchBar(query, { query = it }, "Search apps", onGo = {
-            visible.firstOrNull { matchesQuery(repo.label(it), query.trim()) }?.let(::launch)
-        })
-
         val q = query.trim()
+        // Inside a folder the search looks in that folder; if nothing is there, in all apps.
+        fun matching(list: List<AppInfo>) = list.filter { matchesQuery(repo.label(it), q) || it.pkg.contains(q, true) }
+            .sortedByDescending { repo.label(it).startsWith(q, ignoreCase = true) }
+        val found = if (q.isEmpty()) emptyList() else open?.let { matching(members(it.id)).ifEmpty { null } } ?: matching(visible)
+        SearchBar(query, { query = it }, if (open != null) "Search ${open.name}" else "Search apps", onGo = { found.firstOrNull()?.let(::launch) })
+
         when {
             q.isNotEmpty() -> {
-                val found = visible.filter { matchesQuery(repo.label(it), q) || it.pkg.contains(q, true) }
                 if (found.isEmpty()) Empty("No app matches \"$q\"", Modifier.weight(1f))
                 else DragGrid(found, appColumns(), { it.pkg }, Modifier.weight(1f), ::launch, { actions = it }, { _, _ -> }) { LibraryApp(repo, it) }
             }

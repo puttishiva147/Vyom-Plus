@@ -5,6 +5,15 @@ package com.shiva.vyomplus.launcher
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.runtime.remember
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,9 +39,17 @@ fun SearchBar(
 ) {
     val shape = RoundedCornerShape(18.dp)
     val focus = LocalFocusManager.current
+    val field0 = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
     BasicTextField(
         query, onChange,
-        modifier.fillMaxWidth(), singleLine = true,
+        // A tap anywhere on the bar takes the cursor and brings the keyboard, even after Back has closed it.
+        modifier.fillMaxWidth().focusRequester(field0).pointerInput(Unit) {
+            awaitEachGesture {
+                awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                if (waitForUpOrCancellation(PointerEventPass.Initial) != null) { field0.requestFocus(); keyboard?.show() }
+            }
+        }, singleLine = true,
         textStyle = TextStyle(color = Vx.Ivory, fontFamily = Vx.font, fontSize = 14.sp),
         cursorBrush = SolidColor(LocalAccent.current),
         keyboardOptions = KeyboardOptions(imeAction = if (search) ImeAction.Search else ImeAction.Done),
@@ -45,8 +62,12 @@ fun SearchBar(
                 Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(shape).background(Vx.Panel).border(1.dp, Vx.Edge, shape).padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                VIcon(if (search) "search" else "edit", Vx.Dim, 20.dp)
-                Spacer(Modifier.width(10.dp))
+                // The magnifier is a button too: it opens the first match, like the keyboard's search key.
+                Box(
+                    Modifier.size(36.dp).clip(CircleShape).clickable { if (query.isNotBlank() && onGo != null) onGo() else { field0.requestFocus(); keyboard?.show() } },
+                    contentAlignment = Alignment.Center,
+                ) { VIcon(if (search) "search" else "edit", if (query.isEmpty()) Vx.Dim else LocalAccent.current, 22.dp) }
+                Spacer(Modifier.width(4.dp))
                 Box(Modifier.weight(1f)) {
                     if (query.isEmpty()) Mono(hint, Vx.Dim, 13, maxLines = 1)
                     field()

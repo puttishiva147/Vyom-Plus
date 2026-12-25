@@ -55,6 +55,7 @@ class LockOverlay(private val service: AccessibilityService, private val onGone:
     private val windows = service.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private var view: ComposeView? = null
     private var owner: OverlayOwner? = null
+    private var layout: WindowManager.LayoutParams? = null
     /** Set once the phone's keypad or another app has been asked for; nothing may close it then. */
     var leaving = false; private set
 
@@ -75,7 +76,7 @@ class LockOverlay(private val service: AccessibilityService, private val onGone:
         if (Build.VERSION.SDK_INT >= 28) params.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         if (Build.VERSION.SDK_INT >= 30) params.fitInsetsTypes = 0
         windows.addView(content, params)
-        view = content; owner = life
+        view = content; owner = life; layout = params
         true
     } catch (e: Exception) { false } // the system lock screen is still there
 
@@ -223,13 +224,26 @@ class LockOverlay(private val service: AccessibilityService, private val onGone:
         }
         // Anything tapped opens once the phone reports that it has been unlocked.
         after = if (wanted) Waiting(app, then, android.os.SystemClock.elapsedRealtime()) else null
-        onGone()
-        Handler(Looper.getMainLooper()).postDelayed({
-            if (keyguard.isKeyguardLocked) {
-                if (!vyom.swipeUp()) throughActivity()
-                vyom.watchKeypad()
-            }
-        }, 250)
+        // Our lock stays on top, letting touches through, until the keypad is ready underneath it.
+        passThrough()
+        fun uncover() { if (view != null) onGone() }
+        val main = Handler(Looper.getMainLooper())
+        main.postDelayed({
+            if (view == null || !keyguard.isKeyguardLocked) return@postDelayed
+            if (vyom.swipeUp()) {
+                vyom.watchKeypad(::uncover)
+                // A keypad that is not recognised must still not stay covered.
+                main.postDelayed({ uncover() }, 900)
+            } else { uncover(); throughActivity() }
+        }, 60)
+    }
+
+    private fun passThrough() {
+        val window = view ?: return
+        val params = layout ?: return
+        params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        try { windows.updateViewLayout(window, params) } catch (e: Exception) {}
+
     }
 }
 

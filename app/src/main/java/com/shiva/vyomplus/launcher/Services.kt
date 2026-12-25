@@ -73,7 +73,7 @@ class VyomPlusA11y : AccessibilityService() {
      * comes back instead of leaving the phone's lock screen showing. A keypad that is never recognised is left
      * alone, so it can never be covered by mistake.
      */
-    fun watchKeypad() {
+    fun watchKeypad(onShown: () -> Unit) {
         stopWatching()
         val keyguard = getSystemService(KeyguardManager::class.java)
         var seen = false
@@ -81,17 +81,17 @@ class VyomPlusA11y : AccessibilityService() {
         var turns = 0
         watch = object : Runnable {
             override fun run() {
-                if (!keyguard.isKeyguardLocked || ++turns > 400) return stopWatching()
+                if (!keyguard.isKeyguardLocked || ++turns > 1500) return stopWatching()
                 val root = try { rootInActiveWindow } catch (e: RuntimeException) { null }
                 val from = root?.packageName?.toString().orEmpty()
                 // Only the phone's lock is looked at; an emergency call or anything else stays in front.
                 if (root != null && (from == "com.android.systemui" || from.contains("keyguard"))) {
-                    if (keypadShowing(root)) { seen = true; gone = 0 }
+                    if (keypadShowing(root)) { if (!seen) onShown(); seen = true; gone = 0 }
                     else if (seen && ++gone >= 2) { stopWatching(); showLock(); return }
                 } else gone = 0
-                handler.postDelayed(this, 300)
+                handler.postDelayed(this, 70)
             }
-        }.also { handler.postDelayed(it, 500) }
+        }.also { handler.postDelayed(it, 60) }
     }
 
     /** A number pad, pattern grid or password box that is visible right now. */

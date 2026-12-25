@@ -68,31 +68,57 @@ class VyomPlusA11y : AccessibilityService() {
 
     private fun stopWatching() { watch?.let { handler.removeCallbacks(it) }; watch = null }
 
-    /**
-     * After an unlock was asked for: if the keypad appears and is then closed without unlocking, the Vyom+ lock
-     * comes back instead of leaving the phone's lock screen showing. A keypad that is never recognised is left
-     * alone, so it can never be covered by mistake.
-     */
     fun watchKeypad(onShown: () -> Unit) {
-        stopWatching()
-        val keyguard = getSystemService(KeyguardManager::class.java)
         var seen = false
         var gone = 0
-        var turns = 0
+        watchSystemLock(every = 70) { keyguard, keypad ->
+            // A correct PIN unlocks the phone before the keypad has finished leaving; that is not coming back.
+            val stillLocked = !keyguard.isDeviceSecure || keyguard.isDeviceLocked
+            if (keypad) { if (!seen) onShown(); seen = true; gone = 0 }
+            else if (seen && stillLocked && keyguard.isKeyguardLocked) gone++
+            else gone = 0
+            gone >= 8 // a little over half a second
+        }
+    }
+
+    /** After the assistant, a call or an alarm has had the screen: the lock returns once the phone's own is showing again. */
+    private fun returnAfterwards() {
+        var clear = 0
+        watchSystemLock(every = 150) { _, keypad ->
+            val quiet = (getSystemService(Context.AUDIO_SERVICE) as AudioManager).mode == AudioManager.MODE_NORMAL
+            clear = if (keypad || !quiet) 0 else clear + 1
+            clear >= 7
+        }
+    }
+
+    /**
+     * Looks at the phone's own lock while it is in front, until it is unlocked or the screen goes off. [back] says
+     * when to put the Vyom+ lock over it again. Other apps in front are never looked at or covered.
+     */
+    private fun watchSystemLock(every: Long, back: (KeyguardManager, Boolean) -> Boolean) {
+        stopWatching()
+        val keyguard = getSystemService(KeyguardManager::class.java)
+        val power = getSystemService(android.os.PowerManager::class.java)
+        val until = android.os.SystemClock.elapsedRealtime() + 180_000
         watch = object : Runnable {
             override fun run() {
-                if (!keyguard.isKeyguardLocked || ++turns > 1500) return stopWatching()
+                if (!keyguard.isKeyguardLocked || !power.isInteractive || android.os.SystemClock.elapsedRealtime() > until) return stopWatching()
                 val root = try { rootInActiveWindow } catch (e: RuntimeException) { null }
                 val from = root?.packageName?.toString().orEmpty()
-                // Only the phone's lock is looked at; an emergency call or anything else stays in front.
                 if (root != null && (from == "com.android.systemui" || from.contains("keyguard"))) {
-                    if (keypadShowing(root)) { if (!seen) onShown(); seen = true; gone = 0 }
-                    else if (seen && ++gone >= 2) { stopWatching(); showLock(); return }
-                } else gone = 0
-                handler.postDelayed(this, 70)
+                    if (back(keyguard, keypadShowing(root))) { stopWatching(); showLock(); return }
+                }
+                handler.postDelayed(this, every)
             }
-        }.also { handler.postDelayed(it, 60) }
+        }.also { handler.postDelayed(it, 100) }
     }
+
+    /** Gemini or whichever assistant the phone uses. */
+    private fun isAssistant(pkg: String): Boolean =
+        pkg == "com.google.android.googlequicksearchbox" || pkg == "com.google.android.apps.bard" ||
+            listOf("assistant", "voice_interaction_service").any { key ->
+                android.provider.Settings.Secure.getString(contentResolver, key)?.substringBefore('/') == pkg
+            }
 
     /** A number pad, pattern grid or password box that is visible right now. */
     private fun keypadShowing(root: android.view.accessibility.AccessibilityNodeInfo): Boolean {
@@ -190,7 +216,10 @@ class VyomPlusA11y : AccessibilityService() {
         val from = event?.packageName?.toString() ?: return
         // Quick settings and notifications stay shut while our lock screen is up.
         if (lock?.leaving == false && from == "com.android.systemui" && android.os.Build.VERSION.SDK_INT >= 31) performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
-        if (lock != null && from != packageName && URGENT.containsMatchIn(from)) hideLock()
+        // The assistant (power button held) and calls or alarms get the screen; the lock comes back after them.
+        if (lock != null && lock?.leaving == false && from != packageName && getSystemService(android.os.PowerManager::class.java).isInteractive &&
+            (URGENT.containsMatchIn(from) || isAssistant(from))
+        ) { hideLock(); returnAfterwards() }
     }
     override fun onInterrupt() {}
 

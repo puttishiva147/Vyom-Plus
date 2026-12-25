@@ -40,7 +40,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.layout.ContentScale
@@ -75,16 +74,27 @@ private fun rememberPower(): Pair<Int, Boolean> {
     return power
 }
 
-private class Status(val carrier: String, val wifi: Boolean, val data: Boolean, val bluetooth: Boolean, val airplane: Boolean, val ringer: Int)
+private class Status(
+    val carrier: String, val bars: Int, val wifi: Int?, val data: Boolean, val bluetooth: Boolean, val airplane: Boolean, val ringer: Int,
+)
 
+/** Real readings: mobile signal and Wi-Fi strength are 0 to 4. */
 private fun status(ctx: Context): Status {
     fun global(key: String) = Settings.Global.getInt(ctx.contentResolver, key, 0) != 0
     val net = ctx.getSystemService(ConnectivityManager::class.java)
     val caps = net.activeNetwork?.let { net.getNetworkCapabilities(it) }
+    val phone = ctx.getSystemService(TelephonyManager::class.java)
+    val carrier = phone?.networkOperatorName.orEmpty()
+    val bars = if (carrier.isBlank()) 0 else try {
+        if (android.os.Build.VERSION.SDK_INT >= 28) phone?.signalStrength?.level ?: 0 else 4
+    } catch (e: SecurityException) { 4 }
+    val wifi = if (caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) != true) null else try {
+        @Suppress("DEPRECATION")
+        android.net.wifi.WifiManager.calculateSignalLevel(
+            (ctx.applicationContext.getSystemService(Context.WIFI_SERVICE) as android.net.wifi.WifiManager).connectionInfo.rssi, 5)
+    } catch (e: SecurityException) { 4 }
     return Status(
-        ctx.getSystemService(TelephonyManager::class.java)?.networkOperatorName.orEmpty(),
-        caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true,
-        caps?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true,
+        carrier, bars, wifi, caps?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true,
         global("bluetooth_on"), global(Settings.Global.AIRPLANE_MODE_ON),
         ctx.getSystemService(AudioManager::class.java).ringerMode,
     )
@@ -96,45 +106,60 @@ fun LockHeader(modifier: Modifier = Modifier, ink: Color = Color.White, showTime
     val ctx = LocalContext.current
     val (level, charging) = rememberPower()
     var now by remember { mutableStateOf(status(ctx)) }
-    LaunchedEffect(Unit) { while (true) { delay(2000); now = status(ctx) } }
+    LaunchedEffect(Unit) { while (true) { delay(1500); now = status(ctx) } }
     Row(modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(
             if (showTime) java.text.SimpleDateFormat(if (LP.h24) "HH:mm" else "h:mm", java.util.Locale.getDefault()).format(java.util.Date())
-            else if (now.airplane) "Airplane mode" else now.carrier, color = ink, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (now.ringer != AudioManager.RINGER_MODE_NORMAL) Text(if (now.ringer == AudioManager.RINGER_MODE_SILENT) "Silent" else "Vibrate", color = ink, fontSize = 11.sp)
-            if (now.airplane) Glyph("airplane", ink)
-            if (now.bluetooth) Glyph("bluetooth", ink)
-            if (now.wifi) Glyph("wifi", ink)
-            if (now.data) Glyph("data", ink)
-            Text((if (charging) "+" else "") + "$level%", color = if (level <= 15 && !charging) Color(0xFFFF6B5E) else ink, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            else if (now.airplane) "Airplane mode" else now.carrier.ifBlank { "No SIM" }, color = ink, fontSize = 12.sp,
+            fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (now.ringer == AudioManager.RINGER_MODE_SILENT) LockIcon("silent", ink, 15.dp)
+            if (now.ringer == AudioManager.RINGER_MODE_VIBRATE) LockIcon("vibrate", ink, 15.dp)
+            if (now.airplane) LockIcon("airplane", ink, 15.dp)
+            if (now.bluetooth) LockIcon("bluetooth", ink, 14.dp)
+            now.wifi?.let { WifiLevel(it, ink) }
+            if (!now.airplane) SignalBars(now.bars, ink)
+            Battery(level, charging, ink)
         }
     }
 }
 
 @Composable
-private fun Glyph(kind: String, ink: Color) = Canvas(Modifier.size(15.dp)) { glyph(kind, ink) }
+private fun SignalBars(level: Int, ink: Color) = Canvas(Modifier.size(15.dp, 12.dp)) {
+    for (i in 0..3) {
+        val h = size.height * (.34f + .22f * i)
+        drawRoundRect(if (i < level) ink else ink.copy(alpha = .3f), Offset(size.width * .265f * i, size.height - h),
+            Size(size.width * .19f, h), androidx.compose.ui.geometry.CornerRadius(size.width * .07f))
+    }
+}
 
-private fun DrawScope.glyph(kind: String, ink: Color) {
-    val s = size.width
-    val line = Stroke(s * .11f, cap = StrokeCap.Round)
-    when (kind) {
-        "wifi" -> {
-            for (i in 1..3) {
-                val r = s * .2f * i
-                drawArc(ink, 225f, 90f, false, Offset(s / 2 - r, s * .82f - r), Size(r * 2, r * 2), style = line)
-            }
-            drawCircle(ink, s * .08f, Offset(s / 2, s * .82f))
+/** A dot and three arcs, lit up to the strength of the network. */
+@Composable
+private fun WifiLevel(level: Int, ink: Color) = Canvas(Modifier.size(16.dp, 12.dp)) {
+    val base = Offset(size.width / 2, size.height * .9f)
+    drawCircle(ink, size.height * .12f, base)
+    for (i in 1..3) {
+        val r = size.height * .28f * i
+        drawArc(if (level > i) ink else ink.copy(alpha = .3f), 225f, 90f, false, base - Offset(r, r), Size(r * 2, r * 2),
+            style = Stroke(size.height * .15f, cap = StrokeCap.Round))
+    }
+}
+
+@Composable
+private fun Battery(level: Int, charging: Boolean, ink: Color) {
+    val fill = if (charging) Color(0xFF5EE27A) else if (level <= 15) Color(0xFFFF6B5E) else ink
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (charging) LockIcon("bolt", fill, 12.dp)
+        Canvas(Modifier.size(23.dp, 12.dp)) {
+            val body = size.width * .89f
+            val radius = androidx.compose.ui.geometry.CornerRadius(size.height * .3f)
+            val edge = size.height * .1f
+            drawRoundRect(ink.copy(alpha = .55f), Offset(edge / 2, edge / 2), Size(body - edge, size.height - edge), radius, style = Stroke(edge))
+            drawRoundRect(fill, Offset(edge * 2, edge * 2), Size((body - edge * 4) * level.coerceIn(0, 100) / 100f, size.height - edge * 4),
+                androidx.compose.ui.geometry.CornerRadius(size.height * .14f))
+            drawRoundRect(ink.copy(alpha = .55f), Offset(size.width * .92f, size.height * .3f), Size(size.width * .08f, size.height * .4f), radius)
         }
-        "data" -> for (i in 0..3) drawRect(ink, Offset(s * (.06f + .24f * i), s * (.72f - .2f * i)), Size(s * .15f, s * (.2f + .2f * i)))
-        "bluetooth" -> drawPath(Path().apply {
-            moveTo(s * .25f, s * .28f); lineTo(s * .75f, s * .72f); lineTo(s * .5f, s * .95f); lineTo(s * .5f, s * .05f); lineTo(s * .75f, s * .28f); lineTo(s * .25f, s * .72f)
-        }, ink, style = line)
-        else -> drawPath(Path().apply {
-            moveTo(s * .5f, 0f); lineTo(s * .58f, s * .38f); lineTo(s, s * .62f); lineTo(s * .58f, s * .55f); lineTo(s * .56f, s * .82f)
-            lineTo(s * .7f, s); lineTo(s * .5f, s * .92f); lineTo(s * .3f, s); lineTo(s * .44f, s * .82f); lineTo(s * .42f, s * .55f)
-            lineTo(0f, s * .62f); lineTo(s * .42f, s * .38f); close()
-        }, ink)
+        Text(" $level%", color = ink, fontSize = 12.sp, fontWeight = FontWeight.Medium)
     }
 }
 

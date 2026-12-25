@@ -329,16 +329,33 @@ private fun Segments(text: String, height: Dp, ink: Color) {
     }
 }
 
+private val TILES = mapOf(
+    "torch" to (Color(0xFFFFD24A) to Color(0xFFFF8A00)), "camera" to (Color(0xFFB06CFF) to Color(0xFF5B3DF5)),
+    "wifi" to (Color(0xFF4FC3FF) to Color(0xFF1971F0)), "bluetooth" to (Color(0xFF7C8CFF) to Color(0xFF3346C8)),
+    "alarm" to (Color(0xFFFF8A65) to Color(0xFFE53965)), "phone" to (Color(0xFF5EE27A) to Color(0xFF0FA958)),
+    "settings" to (Color(0xFF9AA5B1) to Color(0xFF4A5563)),
+)
+
 @Composable
 private fun Shortcut(key: String, size: Dp, tint: Color, torchOn: Boolean, preview: Boolean, onShortcut: (String) -> Unit) {
     val ctx = LocalContext.current
     val on = key == "torch" && torchOn
     val look = LockStore.option(ctx, "shortcutLook", 0)
     val accent = LP.accentColor
-    val shape = if (look == 1) CircleShape else RoundedCornerShape(size * .3f)
+    val shape = if (look == 1) CircleShape else RoundedCornerShape(size * .34f)
+    val colours = TILES[key]
+    // The colourful look: a lit gradient per action, turning white while the torch is on.
+    val glossy = look == 0 && colours != null
+    val fill = when {
+        glossy && on -> Brush.verticalGradient(listOf(Color.White, Color(0xFFFFF3D0)))
+        glossy -> Brush.verticalGradient(listOf(colours!!.first, colours.second))
+        on -> androidx.compose.ui.graphics.SolidColor(accent)
+        look == 3 || (look == 0 && colours == null) -> androidx.compose.ui.graphics.SolidColor(Color.Transparent)
+        else -> androidx.compose.ui.graphics.SolidColor(Color(0xCC0B0B0C))
+    }
     Box(
-        Modifier.size(size).clip(shape).background(if (on) accent else if (look == 3) Color.Transparent else Color(0xCC0B0B0C))
-            .then(if (look == 0) Modifier.border(1.dp, accent.copy(alpha = .7f), shape) else Modifier)
+        Modifier.size(size).clip(shape).background(fill)
+            .then(if (glossy) Modifier.border(1.dp, Color.White.copy(alpha = .3f), shape) else Modifier)
             .drawBehind {
                 val r = this.size.minDimension / 2
                 // Dot ring: the Vyom+ orbit drawn around the glyph.
@@ -346,27 +363,28 @@ private fun Shortcut(key: String, size: Dp, tint: Color, torchOn: Boolean, previ
                     val turn = i / 24f * 2f * Math.PI.toFloat()
                     drawCircle(if (i % 6 == 0) accent else Color.White.copy(alpha = .55f), r * .035f, center + Offset(cos(turn), sin(turn)) * (r * .9f))
                 }
-                if (look == 0) drawCircle(accent, r * .09f, Offset(this.size.width - r * .38f, r * .38f))
             }
             .then(if (preview) Modifier else Modifier.clickable { onShortcut(key) }),
         contentAlignment = Alignment.Center,
     ) {
-        val ink = if (on) Color.Black else tint
-        when (key) {
-            "torch" -> VIcon("torch", ink, size * .48f)
-            "camera" -> VIcon("camera", ink, size * .5f)
-            "wifi", "bluetooth", "alarm", "phone", "settings" ->
-                Text(mapOf("wifi" to "Wi-Fi", "bluetooth" to "BT", "alarm" to "Alarm", "phone" to "Call", "settings" to "Set")[key]!!, color = ink, fontSize = fontOf(size * .24f), maxLines = 1)
-            else -> {
-                val icon = remember(key) {
-                    try {
-                        val drawable = ctx.packageManager.getApplicationIcon(key)
-                        val bitmap = android.graphics.Bitmap.createBitmap(144, 144, android.graphics.Bitmap.Config.ARGB_8888)
-                        drawable.setBounds(0, 0, 144, 144); drawable.draw(android.graphics.Canvas(bitmap)); bitmap.asImageBitmap()
-                    } catch (e: Exception) { null }
-                }
-                if (icon != null) Image(icon, null, Modifier.size(size * .66f).clip(CircleShape)) else VIcon("apps", ink, size * .45f)
+        val ink = when {
+            glossy && on -> Color(0xFFFF8A00)
+            glossy -> Color.White
+            on -> Color.Black
+            else -> tint
+        }
+        if (colours != null) LockIcon(key, ink, size * .5f)
+        else {
+            val icon = remember(key) {
+                try {
+                    val drawable = ctx.packageManager.getApplicationIcon(key)
+                    val bitmap = android.graphics.Bitmap.createBitmap(144, 144, android.graphics.Bitmap.Config.ARGB_8888)
+                    drawable.setBounds(0, 0, 144, 144); drawable.draw(android.graphics.Canvas(bitmap)); bitmap.asImageBitmap()
+                } catch (e: Exception) { null }
             }
+            // An app keeps its own icon, filling the tile.
+            if (icon != null) Image(icon, null, Modifier.size(if (look == 0) size else size * .66f).clip(if (look == 0) shape else CircleShape))
+            else VIcon("apps", ink, size * .45f)
         }
     }
 }

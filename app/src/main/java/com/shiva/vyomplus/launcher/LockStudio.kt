@@ -240,7 +240,7 @@ private fun LockEditor(repo: AppRepo, apps: List<AppInfo>, onClose: () -> Unit) 
                             if (styles.isNotEmpty()) Chips { styles.forEachIndexed { i, name -> VxButton(name, accent = item.style == i) { edit { it.copy(style = i) } } } }
                             if (item.type == "clock") {
                                 Mono("Font (not for dot, analog or digital styles)", Vx.Dim, 10)
-                                Chips { CLOCK_FONTS.forEachIndexed { i, f -> VxButton(f.first, accent = item.font == i) { edit { it.copy(font = i) } } } }
+                                Chips { LOCK_FONTS.forEachIndexed { i, f -> VxButton(f.first, accent = item.font == i) { edit { it.copy(font = i) } } } }
                             }
                             Mono("Any colour", Vx.Dim, 10)
                             val hsv = FloatArray(3).also { android.graphics.Color.colorToHSV(if (item.color == 0) android.graphics.Color.WHITE else item.color, it) }

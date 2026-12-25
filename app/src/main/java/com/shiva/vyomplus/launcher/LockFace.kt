@@ -136,7 +136,7 @@ private fun Piece(item: LockItem, time: Date, unit: Dp, screen: Dp, torchOn: Boo
     }
 }
 
-val CLOCK_FONTS = listOf(
+val LOCK_FONTS = listOf(
     "Style's own" to "sans-serif", "Sans" to "sans-serif", "Light" to "sans-serif-light", "Condensed" to "sans-serif-condensed",
     "Black" to "sans-serif-black", "Serif" to "serif", "Mono" to "monospace", "Script" to "cursive", "Casual" to "casual", "Small caps" to "sans-serif-smallcaps",
 )
@@ -162,7 +162,7 @@ private fun ClockFace(style: Int, time: Date, unit: Dp, ink: Color, chosen: Int)
     val condensed = FontFamily(android.graphics.Typeface.create("sans-serif-condensed", android.graphics.Typeface.BOLD))
 
     // A chosen font replaces the style's own.
-    val own = if (chosen == 0) null else FontFamily(android.graphics.Typeface.create(CLOCK_FONTS[chosen.coerceIn(0, CLOCK_FONTS.lastIndex)].second, android.graphics.Typeface.NORMAL))
+    val own = if (chosen == 0) null else FontFamily(android.graphics.Typeface.create(LOCK_FONTS[chosen.coerceIn(0, LOCK_FONTS.lastIndex)].second, android.graphics.Typeface.NORMAL))
 
     @Composable
     fun digits(text: String, size: Float, weight: FontWeight, family: FontFamily = FontFamily.SansSerif, color: Color = ink, modifier: Modifier = Modifier, look: TextStyle = TextStyle.Default) {

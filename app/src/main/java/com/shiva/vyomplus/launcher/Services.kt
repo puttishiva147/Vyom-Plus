@@ -46,6 +46,19 @@ class VyomPlusA11y : AccessibilityService() {
 
     private var waiting = false
 
+    /** A swipe up on the phone's own lock screen, which opens its keypad. */
+    fun swipeUp() {
+        val screen = android.util.DisplayMetrics()
+        @Suppress("DEPRECATION") (getSystemService(Context.WINDOW_SERVICE) as android.view.WindowManager).defaultDisplay.getRealMetrics(screen)
+        val path = android.graphics.Path().apply {
+            moveTo(screen.widthPixels / 2f, screen.heightPixels * .8f); lineTo(screen.widthPixels / 2f, screen.heightPixels * .2f)
+        }
+        try {
+            dispatchGesture(android.accessibilityservice.GestureDescription.Builder()
+                .addStroke(android.accessibilityservice.GestureDescription.StrokeDescription(path, 0, 250)).build(), null, null)
+        } catch (e: RuntimeException) {} // the permission for gestures has not been renewed yet
+    }
+
     /** Puts the lock screen back when the phone's PIN question was closed without unlocking. */
     fun relock() { if (getSystemService(KeyguardManager::class.java).isKeyguardLocked) showLock() }
 
@@ -115,7 +128,7 @@ class VyomPlusA11y : AccessibilityService() {
         // A call or alarm screen must never be left underneath the lock screen.
         val from = event?.packageName?.toString() ?: return
         // Quick settings and notifications stay shut while our lock screen is up.
-        if (lock != null && from == "com.android.systemui" && android.os.Build.VERSION.SDK_INT >= 31) performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
+        if (lock?.leaving == false && from == "com.android.systemui" && android.os.Build.VERSION.SDK_INT >= 31) performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
         if (lock != null && from != packageName && URGENT.containsMatchIn(from)) hideLock()
     }
     override fun onInterrupt() {}

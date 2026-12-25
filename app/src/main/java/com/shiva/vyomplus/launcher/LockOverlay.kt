@@ -55,6 +55,8 @@ class LockOverlay(private val service: AccessibilityService, private val onGone:
     private val windows = service.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private var view: ComposeView? = null
     private var owner: OverlayOwner? = null
+    /** Set once the phone's keypad or another app has been asked for; nothing may close it then. */
+    var leaving = false; private set
 
     fun show(): Boolean = try {
         val life = OverlayOwner()
@@ -167,16 +169,17 @@ class LockOverlay(private val service: AccessibilityService, private val onGone:
         try { service.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true } catch (e: Exception) { false }
 
     // Android lets an app open screens while it is visible, so the lock screen goes only after the app has started.
-    private fun goSoon() { Handler(Looper.getMainLooper()).postDelayed({ if (view != null) onGone() }, 450) }
+    private fun goSoon() { Handler(Looper.getMainLooper()).postDelayed({ if (view != null) onGone() }, 200) }
 
     private fun camera(gate: (() -> Unit) -> Unit) {
         val keyguard = service.getSystemService(KeyguardManager::class.java)
         fun open(action: String) {
+            leaving = true
             val usual = service.packageManager.resolveActivity(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA), 0)?.activityInfo?.packageName
             // The phone's own camera first, so no "open with" question appears; then any camera.
             val opened = (usual != null && start(Intent(action).setPackage(usual))) || start(Intent(action)) ||
                 (usual != null && service.packageManager.getLaunchIntentForPackage(usual)?.let(::start) == true)
-            if (opened) goSoon() else toast(service, "No camera app could be opened")
+            if (opened) goSoon() else { leaving = false; toast(service, "No camera app could be opened") }
         }
         if (keyguard.isDeviceLocked) open(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA_SECURE)
         else gate { open(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA) }
@@ -185,8 +188,17 @@ class LockOverlay(private val service: AccessibilityService, private val onGone:
     /** Gets out of the way and brings up the phone's own PIN or fingerprint. */
     private fun leave(app: String?, then: PendingIntent? = null) {
         UnlockActivity.pending = then
-        if (service.getSystemService(KeyguardManager::class.java).isKeyguardLocked || app != null) {
-            if (start(Intent(service, UnlockActivity::class.java).putExtra(UnlockActivity.APP, app))) goSoon() else onGone()
+        val keyguard = service.getSystemService(KeyguardManager::class.java)
+        if (keyguard.isKeyguardLocked || app != null) {
+            leaving = true
+            UnlockActivity.reached = false
+            val started = start(Intent(service, UnlockActivity::class.java).putExtra(UnlockActivity.APP, app))
+            val service = service
+            // Some phones silently refuse to open it; then the phone's lock is swiped for the person, which brings up its keypad.
+            Handler(Looper.getMainLooper()).postDelayed({
+                if (!UnlockActivity.reached && keyguard.isKeyguardLocked) (service as? VyomPlusA11y)?.swipeUp()
+            }, 700)
+            if (started) goSoon() else onGone()
         } else onGone()
     }
 }
@@ -195,14 +207,23 @@ class LockOverlay(private val service: AccessibilityService, private val onGone:
 class UnlockActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        reached = true
         if (Build.VERSION.SDK_INT >= 27) setShowWhenLocked(true)
         else @Suppress("DEPRECATION") window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
+    }
+
+    private var asked = false
+
+    override fun onResume() {
+        super.onResume()
+        if (asked) return
+        asked = true
         val keyguard = getSystemService(KeyguardManager::class.java)
         if (!keyguard.isKeyguardLocked) return open()
         keyguard.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
             override fun onDismissSucceeded() = open()
             override fun onDismissCancelled() { pending = null; finish(); VyomPlusA11y.instance?.relock() }
-            override fun onDismissError() = finish()
+            override fun onDismissError() { finish(); VyomPlusA11y.instance?.swipeUp() }
         })
     }
 
@@ -229,6 +250,7 @@ class UnlockActivity : Activity() {
 
     companion object {
         const val APP = "app"
+        @Volatile var reached = false
         var pending: PendingIntent? = null
     }
 }

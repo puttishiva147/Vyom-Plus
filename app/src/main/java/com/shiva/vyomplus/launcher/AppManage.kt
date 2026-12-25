@@ -43,7 +43,14 @@ fun ClonePage(repo: AppRepo, apps: List<AppInfo>) {
     val ctx = LocalContext.current
     var query by remember { mutableStateOf("") }
     val ready = remember(HomeSignal.resume, apps) { Cloning.ready(ctx) }
-    val setUp = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { HomeSignal.resume++; repo.reload() }
+    var outcome by remember { mutableStateOf("") }
+    val setUp = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        outcome = if (it.resultCode == android.app.Activity.RESULT_OK) "Android finished the setup. If it does not show as ready, wait a few seconds and tap Check again."
+        else "Android stopped the setup before it finished. The phone may not allow a work profile."
+        HomeSignal.resume++; repo.reload()
+    }
+    // A clone made a moment ago appears when this page is opened again.
+    LaunchedEffect(HomeSignal.resume) { repo.reload() }
     val cloned = apps.filter { isCloneKey(it.pkg) }.map { realPackage(it.pkg) }.toSet()
 
     VxCard {
@@ -57,6 +64,7 @@ fun ClonePage(repo: AppRepo, apps: List<AppInfo>) {
             if (Cloning.canSetUp(ctx)) VxButton("Set up now", Modifier.fillMaxWidth(), accent = true) {
                 try { setUp.launch(Cloning.setUpIntent(ctx)) } catch (e: Exception) { toast(ctx, "This phone does not support it") }
             } else Mono("Android says this phone cannot create a work profile right now. Another work profile may already exist, or the phone maker has disabled it.", Vx.Ivory, 11)
+            if (outcome.isNotEmpty()) Mono(outcome, LocalAccent.current, 11)
             VxButton("Check again", Modifier.fillMaxWidth()) { HomeSignal.resume++; repo.reload() }
         }
     }

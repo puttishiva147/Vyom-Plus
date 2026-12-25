@@ -117,6 +117,10 @@
             </intent-filter>
         </receiver>
 
+        <receiver android:name=".launcher.CloneRepairReceiver" android:exported="false">
+            <intent-filter><action android:name="android.intent.action.MY_PACKAGE_REPLACED" /></intent-filter>
+        </receiver>
+
         <activity
             android:name=".launcher.CloneSetupActivity"
             android:exported="true"

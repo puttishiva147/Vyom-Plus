@@ -102,6 +102,8 @@ object Cloning {
         )
         dpm.clearUserRestriction(admin, UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES)
         dpm.setProfileEnabled(admin)
+        // The app may have started before it owned the profile, which switches the agent off; turn it on again.
+        setEnabled(ctx, CloneAgentActivity::class.java, true)
         // The clone space needs no second launcher.
         setEnabled(ctx, HomeActivity::class.java, false)
     }
@@ -125,6 +127,11 @@ object Cloning {
                 .map { AppInfo(cloneKey(ctx, it.applicationInfo.packageName, user), "${it.label} (${if (ours) "Clone" else "Work"})") }
         }
     } catch (_: Exception) { emptyList() }
+}
+
+/** An update is delivered to every profile, so it repairs a clone space that was left half set up. */
+class CloneRepairReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) = Cloning.onAppStart(context)
 }
 
 class CloneAdminReceiver : DeviceAdminReceiver() {
@@ -177,8 +184,14 @@ class CloneAgentActivity : Activity() {
     }
 
     private fun done(message: String) {
-        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
-        finish()
+        if (message == "Done" || message == "Cloned" || message == "Clone removed") {
+            Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+            finish()
+        } else if (!isFinishing) AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("Cloning did not work").setMessage(message)
+            .setPositiveButton("OK") { _, _ -> finish() }
+            .setOnCancelListener { finish() }
+            .show()
     }
 
     private fun install(pkg: String) {

@@ -95,9 +95,7 @@ class LockOverlay(private val service: AccessibilityService, private val onGone:
             val waiting = after ?: return
             after = null
             if (android.os.SystemClock.elapsedRealtime() - waiting.at > 60_000) return
-            UnlockActivity.pending = waiting.then
-            try { ctx.startActivity(Intent(ctx, UnlockActivity::class.java).putExtra(UnlockActivity.APP, waiting.app).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-            catch (e: Exception) {}
+            UnlockActivity.deliver(ctx, waiting.app, waiting.then)
         }
 
         @Synchronized private fun apps(ctx: Context): AppRepo = shared ?: AppRepo(ctx.applicationContext).also { it.reload(); shared = it }
@@ -191,7 +189,7 @@ class LockOverlay(private val service: AccessibilityService, private val onGone:
         try { service.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true } catch (e: Exception) { false }
 
     // Android lets an app open screens while it is visible, so the lock screen goes only after the app has started.
-    private fun goSoon() { Handler(Looper.getMainLooper()).postDelayed({ if (view != null) onGone() }, 200) }
+    private fun goSoon(after: Long = 200) { Handler(Looper.getMainLooper()).postDelayed({ if (view != null) onGone() }, after) }
 
     private fun camera(gate: (() -> Unit) -> Unit) {
         val keyguard = service.getSystemService(KeyguardManager::class.java)
@@ -201,7 +199,7 @@ class LockOverlay(private val service: AccessibilityService, private val onGone:
             // The phone's own camera first, so no "open with" question appears; then any camera.
             val opened = (usual != null && start(Intent(action).setPackage(usual))) || start(Intent(action)) ||
                 (usual != null && service.packageManager.getLaunchIntentForPackage(usual)?.let(::start) == true)
-            if (opened) goSoon() else { leaving = false; toast(service, "No camera app could be opened") }
+            if (opened) goSoon(600) else { leaving = false; toast(service, "No camera app could be opened") }
         }
         if (keyguard.isDeviceLocked) open(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA_SECURE)
         else gate { open(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA) }
@@ -280,28 +278,33 @@ class UnlockActivity : Activity() {
     }
 
     private fun open() {
-        // A tapped notification goes to its own screen; otherwise, or if that fails, the app opens.
-        val sent = pending?.let { try { it.send(); true } catch (e: PendingIntent.CanceledException) { false } } == true
+        deliver(this, intent.getStringExtra(APP), pending)
         pending = null
-        if (!sent) intent.getStringExtra(APP)?.let { open(this, it) }
         finish()
-    }
-
-    private fun open(ctx: Context, key: String) {
-        val panel = when (key) {
-            "wifi" -> android.provider.Settings.ACTION_WIFI_SETTINGS
-            "bluetooth" -> android.provider.Settings.ACTION_BLUETOOTH_SETTINGS
-            "alarm" -> android.provider.AlarmClock.ACTION_SHOW_ALARMS
-            "phone" -> Intent.ACTION_DIAL
-            "settings" -> android.provider.Settings.ACTION_SETTINGS
-            else -> null
-        }
-        val intent = if (panel != null) Intent(panel) else ctx.packageManager.getLaunchIntentForPackage(key) ?: return
-        try { ctx.startActivity(intent) } catch (e: Exception) {}
     }
 
     companion object {
         const val APP = "app"
         var pending: PendingIntent? = null
+
+        /** A tapped notification goes to its own screen; otherwise, or if that fails, the app or panel opens. */
+        fun deliver(ctx: Context, key: String?, then: PendingIntent?) {
+            val sent = then?.let { try { it.send(); true } catch (e: PendingIntent.CanceledException) { false } } == true
+            if (sent || key == null) return
+            val panel = when (key) {
+                "wifi" -> android.provider.Settings.ACTION_WIFI_SETTINGS
+                "bluetooth" -> android.provider.Settings.ACTION_BLUETOOTH_SETTINGS
+                "alarm" -> android.provider.AlarmClock.ACTION_SHOW_ALARMS
+                "phone" -> Intent.ACTION_DIAL
+                "settings" -> android.provider.Settings.ACTION_SETTINGS
+                else -> null
+            }
+            val opened = if (panel == null && isCloneKey(key)) AppRepo(ctx).launch(key) else try {
+                val intent = if (panel != null) Intent(panel) else ctx.packageManager.getLaunchIntentForPackage(key)
+                if (intent != null) ctx.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                intent != null
+            } catch (e: Exception) { false }
+            if (!opened) toast(ctx, "This phone could not open that shortcut")
+        }
     }
 }

@@ -102,7 +102,9 @@ class VyomPlusA11y : AccessibilityService() {
         val until = android.os.SystemClock.elapsedRealtime() + 180_000
         watch = object : Runnable {
             override fun run() {
-                if (!keyguard.isKeyguardLocked || !power.isInteractive || android.os.SystemClock.elapsedRealtime() > until) return stopWatching()
+                // Some phones never announce the unlock, so what was tapped is opened from here too.
+                if (!keyguard.isKeyguardLocked) { LockOverlay.unlocked(this@VyomPlusA11y); return stopWatching() }
+                if (!power.isInteractive || android.os.SystemClock.elapsedRealtime() > until) return stopWatching()
                 val root = try { rootInActiveWindow } catch (e: RuntimeException) { null }
                 val from = root?.packageName?.toString().orEmpty()
                 if (root != null && (from == "com.android.systemui" || from.contains("keyguard"))) {

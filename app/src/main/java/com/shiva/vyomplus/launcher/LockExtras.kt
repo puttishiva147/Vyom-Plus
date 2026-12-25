@@ -23,6 +23,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -190,21 +193,44 @@ private fun Notes(repo: AppRepo, mode: Int, onOpen: (String, PendingIntent?) -> 
     val all by NotifCounts.notes.collectAsState()
     val apps by repo.apps.collectAsState()
     val shown = all.filter { it.pkg !in LP.hidden }
-    shown.take(3).forEach { note ->
+    var expanded by remember { mutableStateOf<String?>(null) }
+    shown.take(3).forEach { note -> key(note.key) {
         val name = apps.firstOrNull { it.pkg == note.pkg }?.let { repo.label(it) } ?: note.app
         val private = mode == 1 || note.private || note.pkg in LP.lockedApps
-        Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Glass).clickable { onOpen(note.pkg, note.open) }.padding(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        val open = expanded == note.key
+        var slid by remember { mutableFloatStateOf(0f) }
+        // Swipe sideways to clear it; tap to read it here, so the phone's own lock is not brought up by accident.
+        Column(
+            Modifier.fillMaxWidth()
+                .graphicsLayer { translationX = slid; alpha = 1f - (kotlin.math.abs(slid) / size.width.coerceAtLeast(1f)).coerceIn(0f, .85f) }
+                .clip(RoundedCornerShape(20.dp)).background(Glass)
+                .pointerInput(note.key) {
+                    detectHorizontalDragGestures(
+                        onDragEnd = { if (kotlin.math.abs(slid) > size.width * .3f) NotifListener.dismiss(note.key) else slid = 0f },
+                        onDragCancel = { slid = 0f },
+                    ) { change, amount -> change.consume(); slid += amount }
+                }
+                .clickable { expanded = if (open) null else note.key }.padding(10.dp),
+        ) { Row(verticalAlignment = Alignment.CenterVertically) {
             AppIcon(repo, note.pkg, 34.dp)
             Column(Modifier.weight(1f).padding(start = 10.dp)) {
                 Text(if (private || note.title.isBlank()) name else note.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(if (private) "New notification" else note.text, color = Color.White.copy(alpha = .78f), fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(if (private) "New notification" else note.text, color = Color.White.copy(alpha = .78f), fontSize = 12.sp, maxLines = if (open) 8 else 2, overflow = TextOverflow.Ellipsis)
             }
         }
-    }
+            if (open) Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+                NoteAction("Clear") { NotifListener.dismiss(note.key) }
+                NoteAction("Open (unlock)") { onOpen(note.pkg, note.open) }
+            }
+        }
+    } }
     if (shown.size > 3) Text("+${shown.size - 3} more", color = Color.White.copy(alpha = .8f), fontSize = 11.sp)
+}
+
+@Composable
+private fun NoteAction(label: String, onClick: () -> Unit) {
+    Text(label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium,
+        modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = .16f)).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp))
 }
 
 /** A large liquid ring that fills to the battery level while the phone is on charge. */

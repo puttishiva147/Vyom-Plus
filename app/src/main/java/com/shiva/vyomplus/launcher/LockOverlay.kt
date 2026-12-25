@@ -182,7 +182,7 @@ class UnlockActivity : Activity() {
         if (!keyguard.isKeyguardLocked) return open()
         keyguard.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
             override fun onDismissSucceeded() = open()
-            override fun onDismissCancelled() = finish()
+            override fun onDismissCancelled() { pending = null; finish(); VyomPlusA11y.instance?.relock() }
             override fun onDismissError() = finish()
         })
     }

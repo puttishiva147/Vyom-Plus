@@ -62,6 +62,8 @@ fun LockStudio(repo: AppRepo, apps: List<AppInfo>) {
     VxCard {
         val live = config.enabled && navigation
         Mono(if (live) "Vyom+ lock screen is ON" else "Vyom+ lock screen is OFF", if (live) LocalAccent.current else Vx.Ivory, 14)
+        val context = androidx.compose.ui.platform.LocalContext.current
+        Mono("Vyom+ version " + remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName }, Vx.Dim, 10)
         Mono("1. Lock screen switched on: ${if (config.enabled) "yes" else "no"}", Vx.Ivory, 11)
         Mono("2. Vyom+ Navigation permission: ${if (navigation) "yes" else "no"}", Vx.Ivory, 11)
         if (!config.enabled) VxButton("Switch it on", Modifier.fillMaxWidth(), accent = true) { LockStore.save(ctx, config.copy(enabled = true)) }

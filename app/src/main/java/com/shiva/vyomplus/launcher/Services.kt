@@ -45,6 +45,9 @@ class VyomPlusA11y : AccessibilityService() {
 
     private var waiting = false
 
+    /** Puts the lock screen back when the phone's PIN question was closed without unlocking. */
+    fun relock() { if (getSystemService(KeyguardManager::class.java).isKeyguardLocked) showLock() }
+
     private fun alwaysOn() = try {
         android.provider.Settings.Secure.getInt(contentResolver, "doze_always_on", 0) == 1 ||
             android.provider.Settings.System.getInt(contentResolver, "aod_mode", 0) == 1
@@ -131,7 +134,7 @@ class VyomPlusA11y : AccessibilityService() {
     }
 }
 
-class LockNote(val pkg: String, val app: String, val title: String, val text: String, val open: PendingIntent?, val private: Boolean)
+class LockNote(val key: String, val pkg: String, val app: String, val title: String, val text: String, val open: PendingIntent?, val private: Boolean)
 
 /** Unread counts for icon badges, and the latest notifications for the lock screen. Nothing is stored or sent anywhere. */
 object NotifCounts {
@@ -146,7 +149,7 @@ object NotifCounts {
         }.sortedByDescending { it.postTime }.take(20).map {
             val n = it.notification
             LockNote(
-                it.packageName,
+                it.key, it.packageName,
                 try { ctx.packageManager.getApplicationLabel(ctx.packageManager.getApplicationInfo(it.packageName, 0)).toString() } catch (e: Exception) { it.packageName },
                 n.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty(),
                 n.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty(),
@@ -208,6 +211,7 @@ class NotifListener : NotificationListenerService() {
 
     override fun onListenerConnected() {
         super.onListenerConnected()
+        instance = this
         scheduleRefresh()
     }
 
@@ -228,9 +232,20 @@ class NotifListener : NotificationListenerService() {
 
     override fun onDestroy() {
         destroyed = true
+        if (instance === this) instance = null
         mainHandler.removeCallbacks(refreshTask)
         NotifCounts.counts.value = emptyMap()
         super.onDestroy()
+    }
+
+    companion object {
+        @Volatile private var instance: NotifListener? = null
+
+        /** Swiped away on the lock screen: gone from the phone's list too. */
+        fun dismiss(key: String) {
+            NotifCounts.notes.value = NotifCounts.notes.value.filter { it.key != key }
+            try { instance?.cancelNotification(key) } catch (e: RuntimeException) {}
+        }
     }
 
     private fun scheduleRefresh() {

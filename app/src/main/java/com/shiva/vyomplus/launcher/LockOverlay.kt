@@ -8,6 +8,8 @@ import android.app.Activity
 import android.app.KeyguardManager
 import android.app.PendingIntent
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.ui.platform.LocalDensity
 import android.content.Context
 import android.content.Intent
@@ -58,6 +60,8 @@ class LockOverlay(private val service: AccessibilityService, private val onGone:
     private var layout: WindowManager.LayoutParams? = null
     /** Set once the phone's keypad or another app has been asked for; nothing may close it then. */
     var leaving = false; private set
+    /** The pictures fade to black while the keypad opens underneath, so nothing jumps back. */
+    private var going by mutableStateOf(false)
 
     fun show(): Boolean = try {
         val life = OverlayOwner()
@@ -138,6 +142,7 @@ class LockOverlay(private val service: AccessibilityService, private val onGone:
             }
         }
         var pulled by remember { mutableFloatStateOf(0f) }
+        val shown by animateFloatAsState(if (going) 0f else 1f, tween(110), label = "leaving")
         val repo = remember { apps(service) }
         var asking by remember { mutableStateOf<(() -> Unit)?>(null) }
         // Exactly one password: the phone's when it is locked, otherwise the Vyom+ one if that is switched on.
@@ -154,7 +159,10 @@ class LockOverlay(private val service: AccessibilityService, private val onGone:
                 detectVerticalDragGestures(
                     onDragStart = { pulled = 0f },
                     // A deliberate pull is needed, so a stray touch does not leave the lock screen.
-                    onDragEnd = { if (pulled < -size.height * LockStore.option(service, "swipe", 25) / 100f) gate { leave(null) }; pulled = 0f },
+                    onDragEnd = {
+                        // A completed swipe stays where it was let go; only a short one springs back.
+                        if (pulled < -size.height * LockStore.option(service, "swipe", 25) / 100f) gate { leave(null) } else pulled = 0f
+                    },
                     onDragCancel = { pulled = 0f },
                 ) { change, amount -> change.consume(); pulled += amount }
             }.pointerInput(Unit) {
@@ -162,7 +170,7 @@ class LockOverlay(private val service: AccessibilityService, private val onGone:
                     if (LockStore.option(service, "doubletap", 1) == 1 && Build.VERSION.SDK_INT >= 28)
                         service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN)
                 })
-            }.graphicsLayer { translationY = (pulled * .35f).coerceAtMost(0f) }
+            }.graphicsLayer { translationY = (pulled * .35f).coerceAtMost(0f); alpha = shown }
         ) {
             val screenHeight = with(LocalDensity.current) { height.toDp() }
             LockFace(
@@ -226,6 +234,7 @@ class LockOverlay(private val service: AccessibilityService, private val onGone:
         after = if (wanted) Waiting(app, then, android.os.SystemClock.elapsedRealtime()) else null
         // Our lock stays on top, letting touches through, until the keypad is ready underneath it.
         passThrough()
+        going = true
         fun uncover() { if (view != null) onGone() }
         val main = Handler(Looper.getMainLooper())
         main.postDelayed({
@@ -233,9 +242,9 @@ class LockOverlay(private val service: AccessibilityService, private val onGone:
             if (vyom.swipeUp()) {
                 vyom.watchKeypad(::uncover)
                 // A keypad that is not recognised must still not stay covered.
-                main.postDelayed({ uncover() }, 900)
+                main.postDelayed({ uncover() }, 350)
             } else { uncover(); throughActivity() }
-        }, 60)
+        }, 16)
     }
 
     private fun passThrough() {

@@ -55,11 +55,11 @@ class VyomPlusA11y : AccessibilityService() {
         val screen = android.util.DisplayMetrics()
         @Suppress("DEPRECATION") (getSystemService(Context.WINDOW_SERVICE) as android.view.WindowManager).defaultDisplay.getRealMetrics(screen)
         val path = android.graphics.Path().apply {
-            moveTo(screen.widthPixels / 2f, screen.heightPixels * .8f); lineTo(screen.widthPixels / 2f, screen.heightPixels * .2f)
+            moveTo(screen.widthPixels / 2f, screen.heightPixels * .8f); lineTo(screen.widthPixels / 2f, screen.heightPixels * .15f)
         }
         return try {
             dispatchGesture(android.accessibilityservice.GestureDescription.Builder()
-                .addStroke(android.accessibilityservice.GestureDescription.StrokeDescription(path, 0, 250)).build(), null, null)
+                .addStroke(android.accessibilityservice.GestureDescription.StrokeDescription(path, 0, 110)).build(), null, null)
         } catch (e: RuntimeException) { false }
     }
 
@@ -110,7 +110,7 @@ class VyomPlusA11y : AccessibilityService() {
                 }
                 handler.postDelayed(this, every)
             }
-        }.also { handler.postDelayed(it, 100) }
+        }.also { handler.postDelayed(it, 40) }
     }
 
     /** Gemini or whichever assistant the phone uses. */

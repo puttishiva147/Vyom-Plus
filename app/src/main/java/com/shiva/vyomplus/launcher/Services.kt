@@ -46,17 +46,20 @@ class VyomPlusA11y : AccessibilityService() {
 
     private var waiting = false
 
+    /** False until the permission is switched off and on again after an update that added it. */
+    fun canSwipe() = (serviceInfo?.capabilities ?: 0) and android.accessibilityservice.AccessibilityServiceInfo.CAPABILITY_CAN_PERFORM_GESTURES != 0
+
     /** A swipe up on the phone's own lock screen, which opens its keypad. */
-    fun swipeUp() {
+    fun swipeUp(): Boolean {
         val screen = android.util.DisplayMetrics()
         @Suppress("DEPRECATION") (getSystemService(Context.WINDOW_SERVICE) as android.view.WindowManager).defaultDisplay.getRealMetrics(screen)
         val path = android.graphics.Path().apply {
             moveTo(screen.widthPixels / 2f, screen.heightPixels * .8f); lineTo(screen.widthPixels / 2f, screen.heightPixels * .2f)
         }
-        try {
+        return try {
             dispatchGesture(android.accessibilityservice.GestureDescription.Builder()
                 .addStroke(android.accessibilityservice.GestureDescription.StrokeDescription(path, 0, 250)).build(), null, null)
-        } catch (e: RuntimeException) {} // the permission for gestures has not been renewed yet
+        } catch (e: RuntimeException) { false }
     }
 
     /** Puts the lock screen back when the phone's PIN question was closed without unlocking. */
@@ -107,6 +110,7 @@ class VyomPlusA11y : AccessibilityService() {
                 }
                 Intent.ACTION_USER_PRESENT -> {
                     waiting = false
+                    LockOverlay.unlocked(context)
                     // A phone with no lock of its own also reports this; it must not skip the Vyom+ passcode.
                     if (!LockStore.askPin(context) || getSystemService(KeyguardManager::class.java).isDeviceSecure) hideLock()
                     restoreOrb()

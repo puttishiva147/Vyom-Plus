@@ -79,8 +79,21 @@ class LockOverlay(private val service: AccessibilityService, private val onGone:
         true
     } catch (e: Exception) { false } // the system lock screen is still there
 
+    private class Waiting(val app: String?, val then: PendingIntent?, val at: Long)
+
     companion object {
         private var shared: AppRepo? = null
+        private var after: Waiting? = null
+
+        /** Opens what was tapped before the PIN, unless the person gave up on unlocking a while ago. */
+        fun unlocked(ctx: Context) {
+            val waiting = after ?: return
+            after = null
+            if (android.os.SystemClock.elapsedRealtime() - waiting.at > 60_000) return
+            UnlockActivity.pending = waiting.then
+            try { ctx.startActivity(Intent(ctx, UnlockActivity::class.java).putExtra(UnlockActivity.APP, waiting.app).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            catch (e: Exception) {}
+        }
 
         @Synchronized private fun apps(ctx: Context): AppRepo = shared ?: AppRepo(ctx.applicationContext).also { it.reload(); shared = it }
 
@@ -185,21 +198,35 @@ class LockOverlay(private val service: AccessibilityService, private val onGone:
         else gate { open(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA) }
     }
 
-    /** Gets out of the way and brings up the phone's own PIN or fingerprint. */
+    /**
+     * Gets out of the way and opens the phone's keypad. The lock screen is swiped for the person, which works
+     * even where Android will not let another screen ask for the keypad over the lock screen.
+     */
     private fun leave(app: String?, then: PendingIntent? = null) {
-        UnlockActivity.pending = then
         val keyguard = service.getSystemService(KeyguardManager::class.java)
-        if (keyguard.isKeyguardLocked || app != null) {
-            leaving = true
-            UnlockActivity.reached = false
-            val started = start(Intent(service, UnlockActivity::class.java).putExtra(UnlockActivity.APP, app))
-            val service = service
-            // Some phones silently refuse to open it; then the phone's lock is swiped for the person, which brings up its keypad.
-            Handler(Looper.getMainLooper()).postDelayed({
-                if (!UnlockActivity.reached && keyguard.isKeyguardLocked) (service as? VyomPlusA11y)?.swipeUp()
-            }, 700)
-            if (started) goSoon() else onGone()
-        } else onGone()
+        fun throughActivity() {
+            UnlockActivity.pending = then
+            start(Intent(service, UnlockActivity::class.java).putExtra(UnlockActivity.APP, app))
+        }
+        leaving = true
+        val wanted = app != null || then != null
+        if (!keyguard.isKeyguardLocked) {
+            if (wanted) throughActivity()
+            goSoon()
+            return
+        }
+        val vyom = service as? VyomPlusA11y
+        if (vyom?.canSwipe() != true) {
+            throughActivity()
+            goSoon()
+            return
+        }
+        // Anything tapped opens once the phone reports that it has been unlocked.
+        after = if (wanted) Waiting(app, then, android.os.SystemClock.elapsedRealtime()) else null
+        onGone()
+        Handler(Looper.getMainLooper()).postDelayed({
+            if (keyguard.isKeyguardLocked && !vyom.swipeUp()) throughActivity()
+        }, 250)
     }
 }
 
@@ -207,7 +234,6 @@ class LockOverlay(private val service: AccessibilityService, private val onGone:
 class UnlockActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        reached = true
         if (Build.VERSION.SDK_INT >= 27) setShowWhenLocked(true)
         else @Suppress("DEPRECATION") window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
     }
@@ -250,7 +276,6 @@ class UnlockActivity : Activity() {
 
     companion object {
         const val APP = "app"
-        @Volatile var reached = false
         var pending: PendingIntent? = null
     }
 }

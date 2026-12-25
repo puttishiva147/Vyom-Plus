@@ -66,6 +66,8 @@ fun LockStudio(repo: AppRepo, apps: List<AppInfo>) {
         Mono("Vyom+ version " + remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName }, Vx.Dim, 10)
         Mono("1. Lock screen switched on: ${if (config.enabled) "yes" else "no"}", Vx.Ivory, 11)
         Mono("2. Vyom+ Navigation permission: ${if (navigation) "yes" else "no"}", Vx.Ivory, 11)
+        val swipes = navigation && VyomPlusA11y.instance?.canSwipe() == true
+        Mono("3. Swipe up opens the keypad directly: ${if (swipes) "yes" else "no. Switch Vyom+ Navigation off and on again"}", if (swipes) Vx.Ivory else LocalAccent.current, 11)
         if (!config.enabled) VxButton("Switch it on", Modifier.fillMaxWidth(), accent = true) { LockStore.save(ctx, config.copy(enabled = true)) }
         else VxButton("Switch it off", Modifier.fillMaxWidth()) { LockStore.save(ctx, config.copy(enabled = false)) }
         if (!navigation) {

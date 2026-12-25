@@ -75,7 +75,7 @@
             android:taskAffinity=""
             android:excludeFromRecents="true"
             android:screenOrientation="portrait"
-            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+            android:theme="@android:style/Theme.Black.NoTitleBar" />
 
         <!-- Subject cut-out for the lock screen depth effect -->
         <meta-data android:name="com.google.mlkit.vision.DEPENDENCIES" android:value="subject_segment,barcode_ui" />

@@ -19,8 +19,9 @@ import android.view.accessibility.AccessibilityEvent
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
- * Optional accessibility service. It does NOT read the screen (canRetrieveWindowContent=false); it only
- * performs the system "global actions" that a normal app is not allowed to trigger.
+ * Optional accessibility service. It performs the system "global actions" that a normal app is not allowed to
+ * trigger and draws the lock screen and orb. The only screen content it looks at is the phone's own lock, just
+ * after an unlock was asked for, to see whether its keypad is still open (see [watchKeypad]).
  */
 class VyomPlusA11y : AccessibilityService() {
     override fun onServiceConnected() {
@@ -62,6 +63,59 @@ class VyomPlusA11y : AccessibilityService() {
         } catch (e: RuntimeException) { false }
     }
 
+    private val handler = Handler(Looper.getMainLooper())
+    private var watch: Runnable? = null
+
+    private fun stopWatching() { watch?.let { handler.removeCallbacks(it) }; watch = null }
+
+    /**
+     * After an unlock was asked for: if the keypad appears and is then closed without unlocking, the Vyom+ lock
+     * comes back instead of leaving the phone's lock screen showing. A keypad that is never recognised is left
+     * alone, so it can never be covered by mistake.
+     */
+    fun watchKeypad() {
+        stopWatching()
+        val keyguard = getSystemService(KeyguardManager::class.java)
+        var seen = false
+        var gone = 0
+        var turns = 0
+        watch = object : Runnable {
+            override fun run() {
+                if (!keyguard.isKeyguardLocked || ++turns > 400) return stopWatching()
+                val root = try { rootInActiveWindow } catch (e: RuntimeException) { null }
+                val from = root?.packageName?.toString().orEmpty()
+                // Only the phone's lock is looked at; an emergency call or anything else stays in front.
+                if (root != null && (from == "com.android.systemui" || from.contains("keyguard"))) {
+                    if (keypadShowing(root)) { seen = true; gone = 0 }
+                    else if (seen && ++gone >= 2) { stopWatching(); showLock(); return }
+                } else gone = 0
+                handler.postDelayed(this, 300)
+            }
+        }.also { handler.postDelayed(it, 500) }
+    }
+
+    /** A number pad, pattern grid or password box that is visible right now. */
+    private fun keypadShowing(root: android.view.accessibility.AccessibilityNodeInfo): Boolean {
+        val queue = ArrayDeque<android.view.accessibility.AccessibilityNodeInfo>().apply { add(root) }
+        val digits = HashSet<Char>()
+        var looked = 0
+        while (queue.isNotEmpty() && looked++ < 600) {
+            val node = queue.removeFirst()
+            if (node.isVisibleToUser) {
+                val id = node.viewIdResourceName.orEmpty().substringAfter('/').lowercase()
+                if (node.isPassword || id.contains("lockpattern") || id.contains("pinentry") || id.contains("passwordentry")) return true
+                // Keys are labelled "1", or "2, ABC" and the like.
+                for (label in listOf(node.text, node.contentDescription)) {
+                    val text = label?.toString()?.trim().orEmpty()
+                    if (text.isNotEmpty() && text[0].isDigit() && (text.length == 1 || !text[1].isLetterOrDigit() && text[1] != ':' && text[1] != '%')) digits.add(text[0])
+                }
+                if (digits.size >= 8) return true
+            }
+            for (i in 0 until node.childCount) node.getChild(i)?.let { queue.add(it) }
+        }
+        return false
+    }
+
     /** Puts the lock screen back when the phone's PIN question was closed without unlocking. */
     fun relock() { if (getSystemService(KeyguardManager::class.java).isKeyguardLocked) showLock() }
 
@@ -95,6 +149,7 @@ class VyomPlusA11y : AccessibilityService() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
                 Intent.ACTION_SCREEN_OFF -> {
+                    stopWatching()
                     orb?.hide()
                     // Drawn afresh every time, so a screen left over from before can never show an old design.
                     lock?.hide(); lock = null
@@ -110,6 +165,7 @@ class VyomPlusA11y : AccessibilityService() {
                 }
                 Intent.ACTION_USER_PRESENT -> {
                     waiting = false
+                    stopWatching()
                     LockOverlay.unlocked(context)
                     // A phone with no lock of its own also reports this; it must not skip the Vyom+ passcode.
                     if (!LockStore.askPin(context) || getSystemService(KeyguardManager::class.java).isDeviceSecure) hideLock()
@@ -120,6 +176,7 @@ class VyomPlusA11y : AccessibilityService() {
     }
 
     private fun release() {
+        stopWatching()
         lock?.hide()
         lock = null
         orb?.hide()

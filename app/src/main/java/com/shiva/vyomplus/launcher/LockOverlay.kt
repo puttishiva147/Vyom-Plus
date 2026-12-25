@@ -225,7 +225,10 @@ class LockOverlay(private val service: AccessibilityService, private val onGone:
         after = if (wanted) Waiting(app, then, android.os.SystemClock.elapsedRealtime()) else null
         onGone()
         Handler(Looper.getMainLooper()).postDelayed({
-            if (keyguard.isKeyguardLocked && !vyom.swipeUp()) throughActivity()
+            if (keyguard.isKeyguardLocked) {
+                if (!vyom.swipeUp()) throughActivity()
+                vyom.watchKeypad()
+            }
         }, 250)
     }
 }

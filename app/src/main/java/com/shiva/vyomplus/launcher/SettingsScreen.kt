@@ -682,7 +682,7 @@ private fun AccessPage() {
     status("Notification badges", remember(resumed) { notificationListenerOn(ctx) }, "badge counts and media controls; text is never read") {
         open(ctx, Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
     }
-    status("Vyom+ Navigation", navigation, "lock, recents, screenshot; does not read the screen") { open(ctx, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+    status("Vyom+ Navigation", navigation, "lock, recents, screenshot; only checks whether the lock keypad is open") { open(ctx, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
     status("Brightness and rotation", remember(resumed) { Settings.System.canWrite(ctx) }, "used by the control centre") {
         open(ctx, Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:${ctx.packageName}")))
     }

@@ -77,6 +77,25 @@ class LockOverlay(private val service: AccessibilityService, private val onGone:
         true
     } catch (e: Exception) { false } // the system lock screen is still there
 
+    companion object {
+        private var shared: AppRepo? = null
+
+        @Synchronized private fun apps(ctx: Context): AppRepo = shared ?: AppRepo(ctx.applicationContext).also { it.reload(); shared = it }
+
+        /** Loads what the next lock screen needs, off the main thread. */
+        fun prepare(ctx: Context) {
+            Thread {
+                try {
+                    if (!LockStore.enabled(ctx)) return@Thread
+                    val screen = android.util.DisplayMetrics()
+                    @Suppress("DEPRECATION") (ctx.getSystemService(Context.WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealMetrics(screen)
+                    LockStore.layers(ctx, LockStore.load(ctx), screen.widthPixels, screen.heightPixels)
+                    apps(ctx).reload()
+                } catch (e: Throwable) {} // it is loaded again when the screen is shown
+            }.start()
+        }
+    }
+
     fun hide() {
         view?.let { try { windows.removeView(it) } catch (e: Exception) {} }
         owner?.end()
@@ -103,7 +122,7 @@ class LockOverlay(private val service: AccessibilityService, private val onGone:
             }
         }
         var pulled by remember { mutableFloatStateOf(0f) }
-        val repo = remember { AppRepo(service).also { it.reload() } }
+        val repo = remember { apps(service) }
         var asking by remember { mutableStateOf<(() -> Unit)?>(null) }
         // Exactly one password: the phone's when it is locked, otherwise the Vyom+ one if that is switched on.
         fun gate(then: () -> Unit) {

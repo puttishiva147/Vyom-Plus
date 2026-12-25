@@ -11,6 +11,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -605,7 +606,8 @@ fun HomeRoot(vm: HomeViewModel, widgets: WidgetController, onAddWidget: (AppWidg
             if (overlay != Overlay.None) Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } })
             AnimatedVisibility(
                 overlay == Overlay.Library,
-                enter = slideInHorizontally { -it } + fadeIn(), exit = slideOutHorizontally { -it } + fadeOut(),
+                enter = slideInHorizontally(tween(if (LP.anim) 170 else 0)) { -it / 3 } + fadeIn(tween(if (LP.anim) 110 else 0)),
+                exit = slideOutHorizontally(tween(if (LP.anim) 130 else 0)) { -it / 3 } + fadeOut(tween(if (LP.anim) 130 else 0)),
             ) {
                 LeftAppLibrary(
                     repo = repo, apps = apps,
@@ -615,7 +617,11 @@ fun HomeRoot(vm: HomeViewModel, widgets: WidgetController, onAddWidget: (AppWidg
                     onHidden = { overlay = Overlay.Hidden },
                 )
             }
-            AnimatedVisibility(overlay == Overlay.Panel, enter = slideInVertically { -it } + fadeIn(), exit = slideOutVertically { -it } + fadeOut()) {
+            AnimatedVisibility(
+                overlay == Overlay.Panel,
+                enter = slideInVertically(tween(if (LP.anim) 170 else 0)) { -it / 3 } + fadeIn(tween(if (LP.anim) 110 else 0)),
+                exit = slideOutVertically(tween(if (LP.anim) 130 else 0)) { -it / 3 } + fadeOut(tween(if (LP.anim) 130 else 0)),
+            ) {
                 QuickPanel(onClose = ::close, onSettings = { overlay = Overlay.Settings })
             }
 

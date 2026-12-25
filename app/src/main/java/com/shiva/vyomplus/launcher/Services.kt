@@ -35,13 +35,14 @@ class VyomPlusA11y : AccessibilityService() {
         ContextCompat.registerReceiver(this, screenEvents, screen, ContextCompat.RECEIVER_NOT_EXPORTED)
         listening = true
         syncOrb()
+        LockOverlay.prepare(this)
     }
 
     private var listening = false
     private var orb: Orb? = null
     private var lock: LockOverlay? = null
 
-    private fun hideLock() { lock?.hide(); lock = null; restoreOrb() }
+    private fun hideLock() { lock?.hide(); lock = null; restoreOrb(); LockOverlay.prepare(this) }
 
     private var waiting = false
 
@@ -82,7 +83,7 @@ class VyomPlusA11y : AccessibilityService() {
                     // Drawn afresh every time, so a screen left over from before can never show an old design.
                     lock?.hide(); lock = null
                     // Drawn now it would cover an always-on display, so then it waits for the screen.
-                    waiting = alwaysOn()
+                    waiting = LockStore.option(context, "instant", 1) == 0 && alwaysOn()
                     if (!waiting) showLock()
                 }
                 Intent.ACTION_SCREEN_ON -> {

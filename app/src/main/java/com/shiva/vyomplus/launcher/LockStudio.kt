@@ -123,6 +123,7 @@ fun LockStudio(repo: AppRepo, apps: List<AppInfo>) {
         pick("Fingerprint button", "finger", 0, onOff)
         pick("Shortcut design", "shortcutLook", 0, listOf("Colour tile", "Dot ring", "Dark tile", "Icon only"))
         pick("Double-tap to sleep", "doubletap", 1, onOff)
+        pick("Show as soon as screen goes off", "instant", 1, onOff)
         pick("Swipe needed to unlock", "swipe", 25, listOf("Short", "Medium", "Long"), listOf(12, 25, 40))
         Mono("Tap a button to change it.", Vx.Dim, 10)
     }

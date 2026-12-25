@@ -52,7 +52,12 @@ object LibraryStore {
 }
 
 /** The category an app falls into before the user moves it. */
-fun appCategoryId(ctx: Context, app: AppInfo): String {
+private val categoryCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+fun appCategoryId(ctx: Context, app: AppInfo): String =
+    categoryCache.getOrPut(app.pkg + "|" + app.label) { findCategoryId(ctx, app) }
+
+private fun findCategoryId(ctx: Context, app: AppInfo): String {
     val pkg = realPackage(app.pkg)
     val key = (app.label + " " + pkg).lowercase()
     val info = try { ctx.packageManager.getApplicationInfo(pkg, 0) } catch (_: Exception) { null }

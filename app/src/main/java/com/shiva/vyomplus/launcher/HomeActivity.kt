@@ -3,6 +3,7 @@ package com.shiva.vyomplus.launcher
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -32,7 +33,15 @@ import com.shiva.vyomplus.ui.VyomPlusTheme
 class HomeViewModel(app: Application) : AndroidViewModel(app) {
     val repo = AppRepo(app)
 
-    init { refresh() }
+    private var warming: kotlinx.coroutines.Job? = null
+
+    init { refresh(); warm() }
+
+    fun warm() {
+        warming?.cancel()
+        val first = LP.dock.toList() + WorkspaceStore.layout.items.filter { it.type == ItemType.APP }.map { it.ref }
+        warming = viewModelScope.launch(Dispatchers.Default) { repo.warm(first) }
+    }
 
     fun refresh() {
         repo.reload()
@@ -50,7 +59,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     fun onPackageChanged(pkg: String?, removed: Boolean, added: Boolean) {
         if (pkg != null && removed) { LP.forgetPackage(pkg); WorkspaceStore.forgetPackage(pkg) }
         repo.reload()
-        repo.refreshIcons()
+        if (pkg != null) repo.evict(pkg)
+        warm()
         if (pkg != null && added && LP.autoAddApps && repo.apps.value.any { it.pkg == pkg }) WorkspaceStore.addApp(pkg)
     }
 }

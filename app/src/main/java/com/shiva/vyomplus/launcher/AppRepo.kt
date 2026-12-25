@@ -66,12 +66,20 @@ class AppRepo(private val ctx: Context) {
         refreshIcons()
     }
 
-    fun refreshIcons() { icons.evictAll(); packMaps.clear(); revision++ }
-    fun evict(@Suppress("UNUSED_PARAMETER") pkg: String) = refreshIcons()
+    fun refreshIcons() { icons.evictAll(); synchronized(packMaps) { packMaps.clear() }; revision++ }
+
+    private val updates = androidx.compose.runtime.mutableStateMapOf<String, Int>()
+    /** An updated app gets its new icon; everyone else's stays ready. */
+    fun evict(pkg: String) { updates[pkg] = (updates[pkg] ?: 0) + 1 }
+
+    /** Draws icons before anyone asks, [first] ones soonest, so screens open with them already there. */
+    fun warm(first: List<String> = emptyList()) {
+        (first + apps.value.map { it.pkg }).distinct().forEach { try { icon(it, false) } catch (e: Exception) {} }
+    }
 
     fun key(pkg: String, original: Boolean): String {
         val mode = if (original) 1 else LP.iconThemeMode
-        return "$pkg|$mode|${LP.shape}|${LP.dotDensity}|${LP.iconPack}|${LP.accentColor.toArgb()}|${LP.cIcon}|${LP.themeMode}|${BranchProfiles.selected(ctx)}|$revision"
+        return "$pkg|$mode|${LP.shape}|${LP.dotDensity}|${LP.iconPack}|${LP.accentColor.toArgb()}|${LP.cIcon}|${LP.themeMode}|${BranchProfiles.selected(ctx)}|$revision|${updates[pkg] ?: 0}"
     }
     fun cached(key: String): ImageBitmap? = icons.get(key)
 

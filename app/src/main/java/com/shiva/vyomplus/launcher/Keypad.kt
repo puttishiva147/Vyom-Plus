@@ -193,7 +193,7 @@ fun PinLockScreen(title: String, onDismiss: () -> Unit, onVerified: () -> Unit, 
     val length = if (configured) remember { VyomPinVault.length(ctx) } else newLength
     val legacy = configured && remember { !VyomPinVault.lengthKnown(ctx) }
     val fingerprint = rememberFingerprint(if (configured) onVerified else null) { pad = true }
-    LaunchedEffect(Unit) { delay(150); fingerprint?.invoke() }
+    LaunchedEffect(Unit) { withFrameNanos { }; fingerprint?.invoke() }
 
     fun submit(typed: String) {
         if (busy) return

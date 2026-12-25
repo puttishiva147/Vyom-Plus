@@ -171,7 +171,16 @@ object LockStore {
     }
 
     /** The picture behind the clock, and what goes in front of it (null when there is no depth). */
-    fun layers(ctx: Context, c: LockConfig, width: Int, height: Int): Pair<Bitmap, Bitmap?> =
+    @Volatile private var ready: Pair<String, Pair<Bitmap, Bitmap?>>? = null
+
+    /** Kept after the first time, so the lock screen is drawn without waiting for the pictures. */
+    fun layers(ctx: Context, c: LockConfig, width: Int, height: Int): Pair<Bitmap, Bitmap?> {
+        val key = "${c.wall}|${c.photo}|${c.depth}|$width|$height|${photoFile(ctx).lastModified()}|${frontFile(ctx).lastModified()}"
+        ready?.let { if (it.first == key) return it.second }
+        return render(ctx, c, width, height).also { ready = key to it }
+    }
+
+    private fun render(ctx: Context, c: LockConfig, width: Int, height: Int): Pair<Bitmap, Bitmap?> =
         if (c.photo) {
             val back = BitmapFactory.decodeFile(photoFile(ctx).path) ?: renderWall(c.wall, width, height)
             back to if (c.depth && hasCutout(ctx)) BitmapFactory.decodeFile(frontFile(ctx).path) else null

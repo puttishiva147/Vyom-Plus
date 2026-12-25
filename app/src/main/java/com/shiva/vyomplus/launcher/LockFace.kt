@@ -49,11 +49,23 @@ import java.util.Locale
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** Centres the content on a point given as fractions of the parent. */
+/**
+ * Centres the content on a point given as fractions of the parent. Anything too big is shrunk to fit and
+ * kept below the status row, so a large clock is never cut off.
+ */
 private fun Modifier.at(x: Float, y: Float) = layout { measurable, constraints ->
-    val placed = measurable.measure(Constraints(maxWidth = constraints.maxWidth, maxHeight = constraints.maxHeight))
-    layout(constraints.maxWidth, constraints.maxHeight) {
-        placed.place((x * constraints.maxWidth - placed.width / 2f).toInt(), (y * constraints.maxHeight - placed.height / 2f).toInt())
+    val placed = measurable.measure(Constraints())
+    val width = constraints.maxWidth
+    val height = constraints.maxHeight
+    val top = height * .065f
+    val fit = minOf(1f, width * .97f / placed.width.coerceAtLeast(1), (height - top) / placed.height.coerceAtLeast(1))
+    val halfW = placed.width * fit / 2f
+    val halfH = placed.height * fit / 2f
+    val cx = (x * width).coerceIn(halfW, (width - halfW).coerceAtLeast(halfW))
+    val cy = (y * height).coerceIn(top + halfH, (height - halfH).coerceAtLeast(top + halfH))
+    layout(width, height) {
+        // Scaling happens around the centre of the unscaled content, so that is what is positioned.
+        placed.placeWithLayer((cx - placed.width / 2f).toInt(), (cy - placed.height / 2f).toInt()) { scaleX = fit; scaleY = fit }
     }
 }
 
@@ -91,7 +103,7 @@ fun LockFace(
         if (front != null) Image(front, null, picture, contentScale = ContentScale.Crop)
         if (config.dim > 0) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = config.dim / 100f)))
         config.items.filter { !it.behind }.forEach { item(it) }
-        if (LockStore.option(LocalContext.current, "header", 1) == 1) LockHeader(Modifier.align(Alignment.TopCenter))
+        if (LockStore.option(LocalContext.current, "header", 1) == 1) LockHeader(Modifier.align(Alignment.TopCenter).padding(top = maxHeight * .012f))
         live()
         Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(if (preview) "Swipe up to unlock" else "Swipe up to unlock · double-tap to sleep", color = Color.White.copy(alpha = .8f), fontSize = fontOf(width * .03f))

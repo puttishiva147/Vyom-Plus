@@ -19,7 +19,6 @@ import android.net.NetworkCapabilities
 import android.os.BatteryManager
 import android.provider.Settings
 import android.telephony.TelephonyManager
-import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -40,6 +39,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -207,25 +207,51 @@ private fun Notes(repo: AppRepo, mode: Int, onOpen: (String, PendingIntent?) -> 
     if (shown.size > 3) Text("+${shown.size - 3} more", color = Color.White.copy(alpha = .8f), fontSize = 11.sp)
 }
 
-/** A filling ring with a soft pulse while the phone is on charge. */
+/** A large liquid ring that fills to the battery level while the phone is on charge. */
 @Composable
 private fun Charging() {
     val (level, plugged) = rememberPower()
     if (!plugged) return
-    val pulse = rememberInfiniteTransition(label = "charge")
-    val wave by pulse.animateFloat(0f, 1f, infiniteRepeatable(tween(1600, easing = LinearEasing)), label = "wave")
+    // Driven by the frame clock, so it moves even when the phone has animations turned down.
+    var time by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(Unit) { while (true) withFrameMillis { time = it } }
     val green = Color(0xFF7CF58A)
-    Row(Modifier.clip(CircleShape).background(Glass).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Canvas(Modifier.size(34.dp)) {
-            val r = size.width / 2
-            drawCircle(green.copy(alpha = (1f - wave) * .5f), r * (.55f + wave * .45f))
-            drawArc(Color.White.copy(alpha = .2f), 0f, 360f, false, style = Stroke(r * .18f))
-            drawArc(green, -90f, 3.6f * level, false, style = Stroke(r * .18f, cap = StrokeCap.Round))
-            drawPath(Path().apply {
-                moveTo(r * 1.1f, r * .5f); lineTo(r * .7f, r * 1.1f); lineTo(r, r * 1.1f); lineTo(r * .9f, r * 1.5f); lineTo(r * 1.3f, r * .9f); lineTo(r, r * .9f); close()
-            }, green)
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(132.dp), contentAlignment = Alignment.Center) {
+            Canvas(Modifier.fillMaxSize()) {
+                val r = size.width / 2
+                val beat = (time % 1800) / 1800f
+                drawCircle(green.copy(alpha = (1f - beat) * .45f), r * (.82f + beat * .18f), style = Stroke(r * .04f))
+                val inner = r * .78f
+                val circle = Path().apply { addOval(androidx.compose.ui.geometry.Rect(center, inner)) }
+                drawPath(circle, Color(0xB3101014))
+                clipPath(circle) {
+                    val surface = center.y + inner - inner * 2 * level / 100f
+                    for (layer in 0..1) {
+                        val wave = Path().apply {
+                            moveTo(0f, size.height)
+                            var x = 0f
+                            while (x <= size.width + 8f) {
+                                val turn = x / size.width * 2f * Math.PI.toFloat() * 1.4f + time / (if (layer == 0) 320f else 210f) + layer * 2f
+                                lineTo(x, surface + kotlin.math.sin(turn) * r * .055f)
+                                x += 8f
+                            }
+                            lineTo(size.width, size.height); close()
+                        }
+                        drawPath(wave, green.copy(alpha = if (layer == 0) .45f else .7f))
+                    }
+                    // Bubbles rising through the charge.
+                    for (i in 0 until 7) {
+                        val rise = ((time + i * 430) % 2600) / 2600f
+                        val y = center.y + inner - (center.y + inner - surface) * rise
+                        drawCircle(Color.White.copy(alpha = .7f * (1f - rise)), r * (.018f + .006f * (i % 3)), Offset(r + inner * .65f * kotlin.math.sin(i * 2.1f), y))
+                    }
+                }
+                drawCircle(Color.White.copy(alpha = .35f), inner, style = Stroke(r * .025f))
+            }
+            Text("$level%", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
         }
-        Text(if (level >= 100) "  Fully charged" else "  Charging $level%", color = Color.White, fontSize = 13.sp)
+        Text(if (level >= 100) "Fully charged" else "Charging", color = Color.White, fontSize = 13.sp)
     }
 }
 
@@ -255,6 +281,6 @@ fun BoxScope.LockLive(repo: AppRepo, height: androidx.compose.ui.unit.Dp, onOpen
         if (LockStore.option(ctx, "music", 1) == 1) Player()
         if (notes != 0) Notes(repo, notes, onOpen)
         if (LockStore.option(ctx, "charging", 1) == 1) Charging()
-        if (LockStore.option(ctx, "finger", 1) == 1) FingerButton(onUnlock)
+        if (LockStore.option(ctx, "finger", 0) == 1) FingerButton(onUnlock)
     }
 }

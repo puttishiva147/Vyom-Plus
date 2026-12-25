@@ -118,7 +118,7 @@ fun LockStudio(repo: AppRepo, apps: List<AppInfo>) {
         pick("Music player", "music", 1, onOff)
         pick("Charging animation", "charging", 1, onOff)
         pick("Status icons on top", "header", 1, onOff)
-        pick("Fingerprint button", "finger", 1, onOff)
+        pick("Fingerprint button", "finger", 0, onOff)
         pick("Shortcut design", "shortcutLook", 0, listOf("Vyom tile", "Dot ring", "Dark tile", "Icon only"))
         pick("Double-tap to sleep", "doubletap", 1, onOff)
         pick("Swipe needed to unlock", "swipe", 25, listOf("Short", "Medium", "Long"), listOf(12, 25, 40))
@@ -227,6 +227,9 @@ private fun LockEditor(repo: AppRepo, apps: List<AppInfo>, onClose: () -> Unit) 
                             if (config.photo && config.depth && !LockStore.hasCutout(ctx)) VxButton("Create depth from my photo", Modifier.fillMaxWidth()) { cut() }
                             Mono("Zoom (or pinch empty space)", Vx.Dim, 10)
                             Slider(config.zoom, { z -> val room = (z - 1f) / 2f; update(config.copy(zoom = z, panX = config.panX.coerceIn(-room, room), panY = config.panY.coerceIn(-room, room))) }, valueRange = 1f..3f)
+                            Mono("Picture position: up or down", Vx.Dim, 10)
+                            // Zooms just enough that moving the picture never shows an empty edge.
+                            Slider(config.panY, { y -> update(config.copy(panY = y, zoom = maxOf(config.zoom, 1f + 2f * kotlin.math.abs(y)).coerceAtMost(3f))) }, valueRange = -.25f..25e-2f)
                             Mono("Dim ${config.dim}%", Vx.Dim, 10)
                             Slider(config.dim.toFloat(), { update(config.copy(dim = it.toInt())) }, valueRange = 0f..60f)
                         }

@@ -2,6 +2,8 @@ package com.shiva.vyomplus.launcher
 
 import android.accessibilityservice.AccessibilityService
 import android.app.KeyguardManager
+import android.app.Notification
+import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
@@ -41,6 +43,13 @@ class VyomPlusA11y : AccessibilityService() {
 
     private fun hideLock() { lock?.hide(); lock = null; restoreOrb() }
 
+    private var waiting = false
+
+    private fun alwaysOn() = try {
+        android.provider.Settings.Secure.getInt(contentResolver, "doze_always_on", 0) == 1 ||
+            android.provider.Settings.System.getInt(contentResolver, "aod_mode", 0) == 1
+    } catch (e: Exception) { false }
+
     private fun showLock() {
         val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         // Never over a phone or video call.
@@ -69,14 +78,18 @@ class VyomPlusA11y : AccessibilityService() {
                     orb?.hide()
                     // Drawn afresh every time, so a screen left over from before can never show an old design.
                     lock?.hide(); lock = null
-                    showLock()
+                    // Drawn now it would cover an always-on display, so then it waits for the screen.
+                    waiting = alwaysOn()
+                    if (!waiting) showLock()
                 }
                 Intent.ACTION_SCREEN_ON -> {
                     // In case the screen-off signal was missed.
-                    if (lock == null && getSystemService(KeyguardManager::class.java).isKeyguardLocked) showLock()
+                    if (lock == null && (waiting || getSystemService(KeyguardManager::class.java).isKeyguardLocked)) showLock()
+                    waiting = false
                     restoreOrb()
                 }
                 Intent.ACTION_USER_PRESENT -> {
+                    waiting = false
                     // A phone with no lock of its own also reports this; it must not skip the Vyom+ passcode.
                     if (!LockStore.askPin(context) || getSystemService(KeyguardManager::class.java).isDeviceSecure) hideLock()
                     restoreOrb()
@@ -116,9 +129,32 @@ class VyomPlusA11y : AccessibilityService() {
     }
 }
 
-/** Package-level unread notification counts consumed by launcher icon badges. No notification text is read. */
+class LockNote(val pkg: String, val app: String, val title: String, val text: String, val open: PendingIntent?, val private: Boolean)
+
+/** Unread counts for icon badges, and the latest notifications for the lock screen. Nothing is stored or sent anywhere. */
 object NotifCounts {
     val counts = MutableStateFlow<Map<String, Int>>(emptyMap())
+    /** Newest first; only used by the lock screen. */
+    val notes = MutableStateFlow<List<LockNote>>(emptyList())
+
+    private fun read(ctx: Context, active: Array<StatusBarNotification>?): List<LockNote> =
+        active.orEmpty().filter {
+            !it.isOngoing && it.notification.flags and Notification.FLAG_GROUP_SUMMARY == 0 &&
+                it.notification.visibility != Notification.VISIBILITY_SECRET
+        }.sortedByDescending { it.postTime }.take(20).map {
+            val n = it.notification
+            LockNote(
+                it.packageName,
+                try { ctx.packageManager.getApplicationLabel(ctx.packageManager.getApplicationInfo(it.packageName, 0)).toString() } catch (e: Exception) { it.packageName },
+                n.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty(),
+                n.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty(),
+                n.contentIntent, false,
+            )
+        }
+
+    internal fun publishNotes(ctx: Context, active: Array<StatusBarNotification>?) {
+        notes.value = try { read(ctx, active) } catch (e: RuntimeException) { return }
+    }
 
     internal fun aggregate(active: Array<StatusBarNotification>?): Map<String, Int> {
         val result = HashMap<String, Int>()
@@ -165,6 +201,7 @@ class NotifListener : NotificationListenerService() {
             null
         }
         NotifCounts.publish(snapshot)
+        NotifCounts.publishNotes(this, snapshot)
     }
 
     override fun onListenerConnected() {
@@ -183,6 +220,7 @@ class NotifListener : NotificationListenerService() {
     override fun onListenerDisconnected() {
         mainHandler.removeCallbacks(refreshTask)
         NotifCounts.counts.value = emptyMap()
+        NotifCounts.notes.value = emptyList()
         super.onListenerDisconnected()
     }
 

@@ -2,6 +2,7 @@
 
 package com.shiva.vyomplus.launcher
 
+import androidx.compose.ui.geometry.Size
 import android.accessibilityservice.AccessibilityService
 import android.appwidget.AppWidgetProviderInfo
 import android.content.Intent
@@ -44,6 +45,8 @@ import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
@@ -196,6 +199,23 @@ fun HomeRoot(vm: HomeViewModel, widgets: WidgetController, onAddWidget: (AppWidg
         }
     }
     LaunchedEffect(LP.cols, LP.rows) { WorkspaceStore.update(WorkspaceStore.layout.regrid(LP.cols, LP.rows)) }
+    // A free-standing clock keeps its room: icons and widgets under it move aside.
+    LaunchedEffect(WorkspaceStore.layout, LP.clockPosition, LP.clockStyle, LP.clockX, LP.clockY, LP.clockScale, LP.clockWidth, clockEdit, overlay) {
+        if (LP.clockPosition != 3 || LP.clockStyle == 3 || clockEdit || drag != null || resizing != null || overlay != Overlay.None) return@LaunchedEffect
+        delay(500) // let the clock and grid be measured
+        val clock = geo.clock
+        if (clock.isEmpty || geo.grid.isEmpty) return@LaunchedEffect
+        val cells = buildSet {
+            for (x in 0 until LP.cols) for (y in 0 until LP.rows) {
+                val cell = Rect(Offset(geo.grid.left + x * geo.cellW, geo.grid.top + y * geo.cellH), Size(geo.cellW, geo.cellH))
+                val shared = cell.intersect(clock)
+                if (shared.width > 0 && shared.height > 0 && shared.width * shared.height > cell.width * cell.height * .3f) add(x to y)
+            }
+        }
+        if (cells.isEmpty() || cells.size == LP.cols * LP.rows) return@LaunchedEffect
+        val next = WorkspaceStore.layout.clear(WorkspaceStore.layout.home, cells)
+        if (next != WorkspaceStore.layout) WorkspaceStore.update(next)
+    }
     // Folders deleted elsewhere must not leave dead tiles behind.
     LaunchedEffect(folders) {
         val alive = FolderStore.all(ctx).map { it.id }.toSet()
@@ -346,7 +366,7 @@ fun HomeRoot(vm: HomeViewModel, widgets: WidgetController, onAddWidget: (AppWidg
                     var multi = false
 
                     // null = held still long enough, false = moved, lifted or a second finger
-                    val released = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                    val released = withTimeoutOrNull(LP.holdTime.toLong()) {
                         while (true) {
                             val event = awaitPointerEvent(PointerEventPass.Initial)
                             if (event.changes.count { it.pressed } > 1) { multi = true; break }
@@ -1004,7 +1024,11 @@ private fun Dock(
                 }
             }
             items.take(half).forEach { cell(it) }
-            if (LP.dockLibraryButton) Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+            val system = LocalViewConfiguration.current
+            val patient = remember(system, LP.dockHold) {
+                object : ViewConfiguration by system { override val longPressTimeoutMillis get() = LP.dockHold.toLong() }
+            }
+            if (LP.dockLibraryButton) CompositionLocalProvider(LocalViewConfiguration provides patient) { Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                 Box(
                     Modifier.size(iconDp).clip(CircleShape).background(Vx.Ghost).border(1.dp, accent, CircleShape)
                         .combinedClickable(onClick = onLibrary, onLongClick = onHidden),
@@ -1014,7 +1038,7 @@ private fun Dock(
                         for (r in 0..2) for (c in 0..2) drawCircle(accent, size.width / 10f, Offset((c + .5f) * size.width / 3, (r + .5f) * size.height / 3))
                     }
                 }
-            }
+            } }
             items.drop(half).forEach { cell(it) }
             if (items.isEmpty() && !LP.dockLibraryButton) Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { Mono("Drag apps here", Vx.Dim, 10) }
         }

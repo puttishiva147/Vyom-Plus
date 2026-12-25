@@ -23,12 +23,14 @@ val LOCK_CLOCKS = listOf(
     "Thin", "Tall", "Stacked", "Serif", "Dot matrix", "Bold", "Outline",
     "Dots stacked", "Square dots", "Ring dots", "Neon", "Gradient", "Two tone", "Vertical", "Words",
     "Analog", "Analog dots", "Flip cards", "Digital", "Pill",
+    "Giant", "Side", "Ring", "Underline", "Split", "Echo",
 )
 
 /** One thing on the lock screen. [x] and [y] are its centre as fractions of the screen. */
 data class LockItem(
     val id: Int, val type: String, val x: Float, val y: Float, val scale: Float = 1f,
     val style: Int = 0, val color: Int = 0, val value: String = "", val behind: Boolean = false,
+ val font: Int = 0,
 )
 
 data class LockConfig(
@@ -75,6 +77,17 @@ object LockStore {
 
     fun enabled(ctx: Context) = prefs(ctx).getBoolean("enabled", false)
 
+    /** Small numbered choices of the lock screen (0 off, 1 on unless noted). */
+    fun option(ctx: Context, key: String, default: Int): Int {
+        revision
+        return prefs(ctx).getInt("opt_$key", default)
+    }
+
+    fun setOption(ctx: Context, key: String, value: Int) {
+        prefs(ctx).edit().putInt("opt_$key", value).apply()
+        revision++
+    }
+
     /** Whether the Vyom+ lock screen asks the Vyom+ passcode when the phone itself has nothing locked. */
     fun askPin(ctx: Context): Boolean {
         revision
@@ -95,7 +108,7 @@ object LockStore {
                 (0 until array.length()).map { array.getJSONObject(it) }.map {
                     LockItem(
                         it.getInt("id"), it.getString("type"), it.getDouble("x").toFloat(), it.getDouble("y").toFloat(),
-                        it.optDouble("scale", 1.0).toFloat(), it.optInt("style"), it.optInt("color"), it.optString("value"), it.optBoolean("behind"),
+                        it.optDouble("scale", 1.0).toFloat(), it.optInt("style"), it.optInt("color"), it.optString("value"), it.optBoolean("behind"), it.optInt("font"),
                     )
                 }
             } catch (e: Exception) { null }
@@ -112,7 +125,7 @@ object LockStore {
         c.items.forEach {
             array.put(
                 JSONObject().put("id", it.id).put("type", it.type).put("x", it.x.toDouble()).put("y", it.y.toDouble())
-                    .put("scale", it.scale.toDouble()).put("style", it.style).put("color", it.color).put("value", it.value).put("behind", it.behind)
+                    .put("scale", it.scale.toDouble()).put("style", it.style).put("color", it.color).put("value", it.value).put("behind", it.behind).put("font", it.font)
             )
         }
         prefs(ctx).edit()

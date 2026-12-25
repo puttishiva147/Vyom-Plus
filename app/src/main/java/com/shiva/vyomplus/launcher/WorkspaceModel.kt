@@ -38,6 +38,28 @@ data class Layout(
         return null
     }
 
+    /** Moves whatever sits on [cells] of [page] (the clock is drawn there) to the first other free space. */
+    fun clear(page: Int, cells: Set<Pair<Int, Int>>): Layout {
+        fun covers(i: Item) = i.page == page && cells.any { (x, y) -> x >= i.x && x < i.x + i.w && y >= i.y && y < i.y + i.h }
+        val moved = items.filter(::covers)
+        if (moved.isEmpty()) return this
+        var result = copy(items = items.filterNot(::covers))
+        for (item in moved.sortedByDescending { it.w * it.h }) {
+            var target: Item? = null
+            var p = page
+            while (target == null && p < result.pages) {
+                for (y in 0..result.rows - item.h) for (x in 0..result.cols - item.w) {
+                    val onClock = p == page && cells.any { (cx, cy) -> cx >= x && cx < x + item.w && cy >= y && cy < y + item.h }
+                    if (target == null && !onClock && result.fits(p, x, y, item.w, item.h)) target = item.copy(page = p, x = x, y = y)
+                }
+                p++
+            }
+            if (target == null) { target = item.copy(page = result.pages, x = 0, y = 0); result = result.copy(pages = result.pages + 1) }
+            result = result.copy(items = result.items + target!!)
+        }
+        return result
+    }
+
     /** Places a new item in the first free space at or after [from], adding a page when nothing fits. */
     fun add(type: ItemType, ref: String, w: Int = 1, h: Int = 1, from: Int = home): Layout {
         val sw = w.coerceIn(1, cols)

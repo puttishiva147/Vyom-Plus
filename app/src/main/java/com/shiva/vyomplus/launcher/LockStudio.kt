@@ -101,6 +101,29 @@ fun LockStudio(repo: AppRepo, apps: List<AppInfo>) {
     }
     VxButton("Edit my lock screen", Modifier.fillMaxWidth(), accent = true) { editing = true }
     VxCard {
+        Mono("What the lock screen shows", LocalAccent.current, 11)
+        if (!hasNotificationAccess(ctx)) {
+            VxButton("Allow notification access (for notifications and music)", Modifier.fillMaxWidth(), accent = true) { open(ctx, Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+        }
+        fun value(key: String, default: Int) = LockStore.option(ctx, key, default)
+        @Composable
+        fun pick(label: String, key: String, default: Int, names: List<String>, values: List<Int> = names.indices.toList()) {
+            val now = value(key, default)
+            VxButton("$label: ${names.getOrElse(values.indexOf(now)) { "$now" }}", Modifier.fillMaxWidth()) {
+                LockStore.setOption(ctx, key, values[(values.indexOf(now) + 1) % values.size])
+            }
+        }
+        val onOff = listOf("Off", "On")
+        pick("Notifications", "notes", 2, listOf("Off", "App name only", "With message"))
+        pick("Music player", "music", 1, onOff)
+        pick("Charging animation", "charging", 1, onOff)
+        pick("Status icons on top", "header", 1, onOff)
+        pick("Fingerprint button", "finger", 1, onOff)
+        pick("Double-tap to sleep", "doubletap", 1, onOff)
+        pick("Swipe needed to unlock", "swipe", 25, listOf("Short", "Medium", "Long"), listOf(12, 25, 40))
+        Mono("Tap a button to change it.", Vx.Dim, 10)
+    }
+    VxCard {
         Mono("Ready designs", LocalAccent.current, 11)
         LOCK_THEMES.chunked(2).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -215,6 +238,13 @@ private fun LockEditor(repo: AppRepo, apps: List<AppInfo>, onClose: () -> Unit) 
                                 else -> emptyList()
                             }
                             if (styles.isNotEmpty()) Chips { styles.forEachIndexed { i, name -> VxButton(name, accent = item.style == i) { edit { it.copy(style = i) } } } }
+                            if (item.type == "clock") {
+                                Mono("Font (not for dot, analog or digital styles)", Vx.Dim, 10)
+                                Chips { CLOCK_FONTS.forEachIndexed { i, f -> VxButton(f.first, accent = item.font == i) { edit { it.copy(font = i) } } } }
+                            }
+                            Mono("Any colour", Vx.Dim, 10)
+                            val hsv = FloatArray(3).also { android.graphics.Color.colorToHSV(if (item.color == 0) android.graphics.Color.WHITE else item.color, it) }
+                            Slider(hsv[0], { h -> edit { it.copy(color = android.graphics.Color.HSVToColor(floatArrayOf(h, .7f, 1f))) } }, valueRange = 0f..359f)
                             if (item.type == "text") SearchBar(item.value, { text -> edit { it.copy(value = text.take(80)) } }, "Your text", search = false)
                             if (item.type == "shortcut") ShortcutChoice(repo, apps, item.value) { key -> edit { it.copy(value = key) } }
                             Chips {
@@ -247,6 +277,13 @@ private fun LockEditor(repo: AppRepo, apps: List<AppInfo>, onClose: () -> Unit) 
                                 VxButton("Battery", Modifier.weight(1f)) { add("battery") }
                                 VxButton("Shortcut", Modifier.weight(1f)) { add("shortcut", "torch") }
                             }
+                            VxButton("Add a row of shortcuts", Modifier.fillMaxWidth()) {
+                                var next = config
+                                listOf("phone", "wifi", "bluetooth", "alarm", "settings").forEachIndexed { i, key ->
+                                    next = next.copy(items = next.items + LockItem(next.nextId(), "shortcut", .12f + i * .19f, .5f, scale = .9f, value = key))
+                                }
+                                update(next)
+                            }
                             Chips { LOCK_THEMES.forEach { (name, apply) -> VxButton(name) { update(apply(config)); selected = null } } }
                             Mono("Drag to move, pinch to resize. Drag empty space to move the wallpaper.", Vx.Dim, 10)
                         }
@@ -268,11 +305,12 @@ private fun ShortcutChoice(repo: AppRepo, apps: List<AppInfo>, current: String, 
     var choosing by remember { mutableStateOf(false) }
     val name = when (current) {
         "torch" -> "Flashlight"; "camera" -> "Camera"
+        "wifi" -> "Wi-Fi"; "bluetooth" -> "Bluetooth"; "alarm" -> "Alarms"; "phone" -> "Phone"; "settings" -> "Settings"
         else -> apps.firstOrNull { it.pkg == current }?.let { repo.label(it) } ?: "App"
     }
     VxButton("Opens: $name", Modifier.fillMaxWidth()) { choosing = true }
     if (choosing) {
-        val options = listOf("torch" to "Flashlight", "camera" to "Camera") +
+        val options = listOf("torch" to "Flashlight", "camera" to "Camera", "wifi" to "Wi-Fi", "bluetooth" to "Bluetooth", "alarm" to "Alarms", "phone" to "Phone", "settings" to "Settings") +
             apps.filter { it.pkg !in LP.hidden && it.pkg !in LP.lockedApps && !isCloneKey(it.pkg) }.map { it.pkg to repo.label(it) }
         AlertDialog(
             onDismissRequest = { choosing = false }, containerColor = Vx.Panel,

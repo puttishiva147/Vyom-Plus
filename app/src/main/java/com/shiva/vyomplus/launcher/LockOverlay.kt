@@ -6,6 +6,9 @@ package com.shiva.vyomplus.launcher
 import android.accessibilityservice.AccessibilityService
 import android.app.Activity
 import android.app.KeyguardManager
+import android.app.PendingIntent
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.platform.LocalDensity
 import android.content.Context
 import android.content.Intent
 import android.graphics.PixelFormat
@@ -87,9 +90,18 @@ class LockOverlay(private val service: AccessibilityService, private val onGone:
         LaunchedEffect(Unit) {
             val audio = service.getSystemService(Context.AUDIO_SERVICE) as AudioManager
             // A ringing phone takes the screen back.
-            while (true) { if (audio.mode != AudioManager.MODE_NORMAL) onGone(); delay(400) }
+            val keyguard = service.getSystemService(KeyguardManager::class.java)
+            var wasLocked = false
+            while (true) {
+                if (audio.mode != AudioManager.MODE_NORMAL) onGone()
+                // Unlocked by fingerprint or face underneath: some phones never announce it.
+                if (keyguard.isKeyguardLocked) wasLocked = true
+                else if (wasLocked && keyguard.isDeviceSecure) onGone()
+                delay(250)
+            }
         }
         var pulled by remember { mutableFloatStateOf(0f) }
+        val repo = remember { AppRepo(service).also { it.reload() } }
         var asking by remember { mutableStateOf<(() -> Unit)?>(null) }
         // Exactly one password: the phone's when it is locked, otherwise the Vyom+ one if that is switched on.
         fun gate(then: () -> Unit) {
@@ -104,18 +116,29 @@ class LockOverlay(private val service: AccessibilityService, private val onGone:
             Modifier.fillMaxSize().pointerInput(Unit) {
                 detectVerticalDragGestures(
                     onDragStart = { pulled = 0f },
-                    onDragEnd = { if (pulled < -90.dp.toPx()) gate { leave(null) }; pulled = 0f },
+                    // A deliberate pull is needed, so a stray touch does not leave the lock screen.
+                    onDragEnd = { if (pulled < -size.height * LockStore.option(service, "swipe", 25) / 100f) gate { leave(null) }; pulled = 0f },
                     onDragCancel = { pulled = 0f },
                 ) { change, amount -> change.consume(); pulled += amount }
+            }.pointerInput(Unit) {
+                detectTapGestures(onDoubleTap = {
+                    if (LockStore.option(service, "doubletap", 1) == 1 && Build.VERSION.SDK_INT >= 28)
+                        service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN)
+                })
             }.graphicsLayer { translationY = (pulled * .35f).coerceAtMost(0f) }
         ) {
-            LockFace(config, layers.first.asImageBitmap(), layers.second?.asImageBitmap(), torchOn = torch.on, onShortcut = { key ->
-                when (key) {
-                    "torch" -> if (torch.available) torch.toggle()
-                    "camera" -> gate { onGone(); start(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA_SECURE)) }
-                    else -> gate { leave(key) }
-                }
-            })
+            val screenHeight = with(LocalDensity.current) { height.toDp() }
+            LockFace(
+                config, layers.first.asImageBitmap(), layers.second?.asImageBitmap(), torchOn = torch.on,
+                live = { LockLive(repo, screenHeight, onOpen = { app, intent -> gate { leave(app, intent) } }, onUnlock = { gate { leave(null) } }) },
+                onShortcut = { key ->
+                    when (key) {
+                        "torch" -> if (torch.available) torch.toggle()
+                        "camera" -> gate { onGone(); start(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA_SECURE)) }
+                        else -> gate { leave(key) }
+                    }
+                },
+            )
         }
     }
 
@@ -124,7 +147,8 @@ class LockOverlay(private val service: AccessibilityService, private val onGone:
     }
 
     /** Gets out of the way and brings up the phone's own PIN or fingerprint. */
-    private fun leave(app: String?) {
+    private fun leave(app: String?, then: PendingIntent? = null) {
+        UnlockActivity.pending = then
         onGone()
         if (service.getSystemService(KeyguardManager::class.java).isKeyguardLocked || app != null) {
             start(Intent(service, UnlockActivity::class.java).putExtra(UnlockActivity.APP, app))
@@ -148,9 +172,28 @@ class UnlockActivity : Activity() {
     }
 
     private fun open() {
-        intent.getStringExtra(APP)?.let { packageManager.getLaunchIntentForPackage(it) }?.let { startActivity(it) }
+        // A tapped notification goes to its own screen; otherwise, or if that fails, the app opens.
+        val sent = pending?.let { try { it.send(); true } catch (e: PendingIntent.CanceledException) { false } } == true
+        pending = null
+        if (!sent) intent.getStringExtra(APP)?.let { open(this, it) }
         finish()
     }
 
-    companion object { const val APP = "app" }
+    private fun open(ctx: Context, key: String) {
+        val panel = when (key) {
+            "wifi" -> android.provider.Settings.ACTION_WIFI_SETTINGS
+            "bluetooth" -> android.provider.Settings.ACTION_BLUETOOTH_SETTINGS
+            "alarm" -> android.provider.AlarmClock.ACTION_SHOW_ALARMS
+            "phone" -> Intent.ACTION_DIAL
+            "settings" -> android.provider.Settings.ACTION_SETTINGS
+            else -> null
+        }
+        val intent = if (panel != null) Intent(panel) else ctx.packageManager.getLaunchIntentForPackage(key) ?: return
+        try { ctx.startActivity(intent) } catch (e: Exception) {}
+    }
+
+    companion object {
+        const val APP = "app"
+        var pending: PendingIntent? = null
+    }
 }

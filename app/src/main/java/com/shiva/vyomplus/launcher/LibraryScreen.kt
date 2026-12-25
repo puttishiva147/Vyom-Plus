@@ -85,7 +85,10 @@ fun LeftAppLibrary(
             if (open == null) RoundButton({ VIcon("settings", Vx.Ivory, 24.dp) }) { onSettings() }
             RoundButton({ Mono("×", Vx.Ivory, 20) }) { onClose() }
         }
-        SearchBar(query, { query = it }, "Search apps")
+        // The keyboard's search key opens the first match.
+        SearchBar(query, { query = it }, "Search apps", onGo = {
+            visible.firstOrNull { matchesQuery(repo.label(it), query.trim()) }?.let(::launch)
+        })
 
         val q = query.trim()
         when {
@@ -205,7 +208,8 @@ private fun LibraryApp(repo: AppRepo, app: AppInfo) {
 
 @Composable
 private fun GroupTile(repo: AppRepo, group: LibGroup, members: List<AppInfo>, locked: Boolean) {
-    val shape = RoundedCornerShape(Vx.corner.dp)
+    val shape = RoundedCornerShape(LP.libraryCorner.dp)
+    val art = when (LP.folderShape) { 1 -> CircleShape; 2 -> RoundedCornerShape(10); else -> RoundedCornerShape(36) }
     val tint = if (group.color != 0) Color(group.color) else LocalAccent.current
     Column(
         Modifier.fillMaxWidth().clip(shape).background(Vx.Panel).border(1.dp, if (group.color != 0) tint.copy(alpha = .55f) else Vx.Edge, shape).padding(12.dp),
@@ -213,7 +217,7 @@ private fun GroupTile(repo: AppRepo, group: LibGroup, members: List<AppInfo>, lo
     ) {
         Box(Modifier.fillMaxWidth().height(92.dp), contentAlignment = Alignment.Center) {
             // A locked folder does not reveal what is inside.
-            if (locked || members.isEmpty() || LP.folderLook == 0) VyomFolderArt(if (locked) "security" else group.icon, tint, 88.dp, RoundedCornerShape(26.dp))
+            if (locked || members.isEmpty() || LP.folderLook == 0) VyomFolderArt(if (locked) "security" else group.icon, tint, 88.dp, art)
             else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 members.take(4).chunked(2).forEach { row ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { row.forEach { AppIcon(repo, it.pkg, 40.dp) } }

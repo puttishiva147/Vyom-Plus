@@ -39,13 +39,13 @@ private val SETTING_OPTIONS: List<Pair<String, Page>> by lazy {
     on(Page.APPPREFS, "Add new apps to home", "Show clones in App Library") +
     on(Page.LIBRARY, "Search bar on home", "Folder tiles per row", "App Library columns", "Sort apps", "App Library icon size", "App Library background colour", "App Library transparency") +
     on(Page.LIBFOLDERS, "New App Library folder", "Category order", "Restore removed apps") +
-    on(Page.HOME, "Grid columns", "Grid rows", "Icon spacing", "Lock layout", "Page indicator", "Add, reorder or delete pages", "Home page") +
+    on(Page.HOME, "Touch and hold delay", "Grid columns", "Grid rows", "Icon spacing", "Lock layout", "Page indicator", "Add, reorder or delete pages", "Home page") +
     on(Page.HOMEFOLDERS, "Folder design", "Folder shape", "Folder preview", "Folder background", "Manage home screen folders") +
-    on(Page.DOCK, "Dock style", "Dock transparency", "Dock corner radius", "Dock height", "Dock icon size", "Dock app names", "Dock app slots", "App Library button") +
+    on(Page.DOCK, "Hold time for hidden apps", "Dock style", "Dock transparency", "Dock corner radius", "Dock height", "Dock icon size", "Dock app names", "Dock app slots", "App Library button") +
     on(Page.WIDGETS, "Add a widget", "Resize widget") +
     on(Page.THEME, "Theme presets", "Save current look", "Dark, black or light mode", "Accent colour", "Font", "Background colour", "Background gradient", "Card and panel colour", "Text colour", "Icon colour", "Clock colour", "Control centre colour", "Home wallpaper", "Choose wallpaper image", "Dim wallpaper") +
     on(Page.CLOCK, "Clock style", "Clock font", "Clock thickness", "Clock letter spacing", "Clock effect", "Clock background", "Move and resize clock", "Clock size", "Clock width", "Clock alignment", "Clock position", "Date", "Date style", "Battery on clock", "24-hour time", "Clock on every page") +
-    on(Page.LOCK, "Vyom+ lock screen", "Lock screen clock style", "Depth effect", "Lock screen wallpaper", "Lock screen shortcuts", "Lock screen text") +
+    on(Page.LOCK, "Vyom+ lock screen", "Notifications on lock screen", "Music player on lock screen", "Charging animation", "Fingerprint button", "Double-tap to sleep", "Swipe to unlock length", "Lock screen clock style", "Depth effect", "Lock screen wallpaper", "Lock screen shortcuts", "Lock screen text") +
     on(Page.KEYPAD, "Keypad style", "Key colour", "Keypad borders", "Letters under numbers", "Key press animation", "Keypad vibration") +
     on(Page.ICONS, "Icon artwork", "Dot density", "Icon shape", "Icon size", "Icon pack", "Show app names", "Label size", "Monochrome icon colour") +
     on(Page.EFFECTS, "Animations", "Page transition", "Haptics vibration", "Corner radius", "Blur behind panels") +
@@ -248,11 +248,12 @@ private fun HomePage(actions: Actions) {
     }
     Card("Behaviour") {
         Toggle("Lock layout", "lockLayout", LP.lockLayout)
+        Range("Touch and hold delay", "holdTime", LP.holdTime, 200..1200, " ms")
         Choice("Page indicator", listOf("Dots", "Numbers", "Hidden"), LP.pageIndicator) { LP.putInt("pageIndicator", it) }
     }
     Link("Pages", "Add, reorder, delete, choose the home page", actions.pages)
     Link("Widgets", "Add a widget to the home screen", actions.widgets)
-    Reset("Reset home layout options", "gridSpacing", "autoAddApps", "lockLayout", "pageIndicator")
+    Reset("Reset home layout options", "holdTime", "gridSpacing", "autoAddApps", "lockLayout", "pageIndicator")
 }
 
 @Composable
@@ -311,9 +312,10 @@ private fun DockPage(repo: AppRepo) {
         Range("App slots", "dockSlots", LP.dockSlots, 3..7)
         Note("The number shown includes one slot for the library button, so ${LP.dockCapacity} apps fit.")
         Toggle("App Library button", "dockLibraryButton", LP.dockLibraryButton)
+        Range("Hold time on this button for hidden apps", "dockHold", LP.dockHold, 300..3000, " ms")
         Note("Drag apps between the home screen and the dock. With the button off, open the library with a swipe.")
     }
-    Reset("Reset dock", "dockStyle", "dockAlpha", "dockRadius", "dockHeight", "dockIconScale", "dockLabels", "dockSlots", "dockLibraryButton")
+    Reset("Reset dock", "dockHold", "dockStyle", "dockAlpha", "dockRadius", "dockHeight", "dockIconScale", "dockLabels", "dockSlots", "dockLibraryButton")
 }
 
 /** A small picture of the home screen drawn with the live colours. */
@@ -629,10 +631,12 @@ private fun LibraryPage() {
         Range("Columns", "drawerCols", LP.drawerCols, 2..5)
         Choice("Sort apps", listOf("A to Z", "Z to A", "Package"), LP.drawerSort) { LP.putInt("drawerSort", it) }
         Range("Icon size", "libraryIconScale", LP.libraryIconScale, 70..130, "%")
+        Range("Folder tile roundness", "libraryCorner", LP.libraryCorner, 8..48, " dp")
+        Choice("Folder art shape", listOf("Rounded", "Circle", "Square"), LP.folderShape) { LP.putInt("folderShape", it) }
         ColorRow("Background", LP.cLibrary, Vx.Graphite) { LP.putInt("cLibrary", it) }
         Range("Solid", "libraryAlpha", LP.libraryAlpha, 40..100, "%")
     }
-    Reset("Reset search and library", "searchBar", "drawerCols", "drawerSort", "libraryIconScale", "cLibrary", "libraryAlpha")
+    Reset("Reset search and library", "libraryCorner", "searchBar", "drawerCols", "drawerSort", "libraryIconScale", "cLibrary", "libraryAlpha")
 }
 
 @Composable

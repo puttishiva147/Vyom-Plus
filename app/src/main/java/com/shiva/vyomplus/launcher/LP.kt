@@ -17,7 +17,7 @@ private val LOOK_KEYS = setOf(
     "dockStyle", "dockAlpha", "dockRadius", "dockHeight", "dockIconScale", "dockLabels",
     "clockStyle", "clockPosition", "clockAlign", "clockScale", "clockColor", "clockDate", "clockBattery", "clockX", "clockY",
     "clockWidth", "clockFont", "clockWeight", "clockSpacing", "clockEffect", "clockBackdrop", "dateFormat", "datePlace",
-    "tileColumns", "tileShape", "libraryGroupColumns", "keypadStyle", "keypadColor", "keypadAlpha", "keypadBorder", "keypadLetters", "folderShape", "folderAlpha", "folderGrid", "folderLook", "clockAllPages", "libraryIconScale", "searchBar",
+    "tileColumns", "tileShape", "libraryGroupColumns", "libraryCorner", "dockHold", "holdTime", "keypadStyle", "keypadColor", "keypadAlpha", "keypadBorder", "keypadLetters", "folderShape", "folderAlpha", "folderGrid", "folderLook", "clockAllPages", "libraryIconScale", "searchBar",
 )
 private val PRESET_KEYS = setOf(
     "themeMode", "accent", "fontStyle", "wallpaper", "wallId", "cAccent", "cBg", "cBg2", "cPanel", "cText", "cIcon", "cClock",
@@ -116,7 +116,7 @@ object LP {
     val doubleTapLock by bool("doubleTapLock", false)   // legacy, read once to seed gestureDoubleTap
     val gestureDown by int("gestureDown", 0..12) { intArrayOf(1, 2, 3)[sp.getInt("swipeDown", 0).coerceIn(0, 2)] }
     val gestureUp by int("gestureUp", 3, 0..12)
-    val gestureDoubleTap by int("gestureDoubleTap", 0..12) { if (sp.getBoolean("doubleTapLock", false)) 5 else 0 }
+    val gestureDoubleTap by int("gestureDoubleTap", 0..12) { 5 }
     // feel
     val haptics by bool("haptics", true)
     val anim by bool("anim", true)
@@ -177,6 +177,9 @@ object LP {
 
     // app library, clones
     val libraryGroupColumns by int("libraryGroupColumns", 2, 2..3)
+    val libraryCorner by int("libraryCorner", 32, 8..48)
+    val dockHold by int("dockHold", 600, 300..3000)  // ms on the dock button before hidden apps
+    val holdTime by int("holdTime", 400, 200..1200)  // ms before a touch on home counts as holding
     val clonesInLibrary by bool("clonesInLibrary", true)
     // PIN keypad
     val keypadStyle by int("keypadStyle", 0, 0..3)

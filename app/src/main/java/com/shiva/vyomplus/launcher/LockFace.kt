@@ -65,6 +65,7 @@ fun LockFace(
     config: LockConfig, back: ImageBitmap, front: ImageBitmap?,
     torchOn: Boolean = false, preview: Boolean = false, selected: Int? = null,
     onBounds: ((Int, Rect) -> Unit)? = null, onShortcut: (String) -> Unit = {},
+    live: @Composable BoxScope.() -> Unit = {},
 ) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(1000) } }
@@ -89,8 +90,10 @@ fun LockFace(
         if (front != null) Image(front, null, picture, contentScale = ContentScale.Crop)
         if (config.dim > 0) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = config.dim / 100f)))
         config.items.filter { !it.behind }.forEach { item(it) }
+        if (LockStore.option(LocalContext.current, "header", 1) == 1) LockHeader(Modifier.align(Alignment.TopCenter))
+        live()
         Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("Swipe up to unlock", color = Color.White.copy(alpha = .8f), fontSize = fontOf(width * .03f))
+            Text(if (preview) "Swipe up to unlock" else "Swipe up to unlock · double-tap to sleep", color = Color.White.copy(alpha = .8f), fontSize = fontOf(width * .03f))
             Spacer(Modifier.height(6.dp))
             Box(Modifier.width(width * .25f).height(4.dp).clip(CircleShape).background(Color.White))
         }
@@ -107,7 +110,7 @@ private fun Piece(item: LockItem, time: Date, unit: Dp, screen: Dp, torchOn: Boo
     val shadow = TextStyle(shadow = Shadow(Color(0x80000000), Offset(0f, 2f), 8f))
     fun format(pattern: String) = SimpleDateFormat(pattern, Locale.getDefault()).format(time)
     when (item.type) {
-        "clock" -> ClockFace(item.style, time, unit, ink)
+        "clock" -> ClockFace(item.style, time, unit, ink, item.font)
         "date" -> Text(
             format(listOf("EEEE, d MMMM", "EEE d MMM", "d MMMM yyyy", "EEEE", "dd / MM").getOrElse(item.style) { "EEEE, d MMMM" }),
             color = ink, fontSize = fontOf(unit * .048f), fontWeight = FontWeight.Medium, style = shadow,
@@ -133,6 +136,11 @@ private fun Piece(item: LockItem, time: Date, unit: Dp, screen: Dp, torchOn: Boo
     }
 }
 
+val CLOCK_FONTS = listOf(
+    "Style's own" to "sans-serif", "Sans" to "sans-serif", "Light" to "sans-serif-light", "Condensed" to "sans-serif-condensed",
+    "Black" to "sans-serif-black", "Serif" to "serif", "Mono" to "monospace", "Script" to "cursive", "Casual" to "casual", "Small caps" to "sans-serif-smallcaps",
+)
+
 private val HOUR_WORDS = listOf("twelve", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven")
 private val ONES = listOf("", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen")
 private val TENS = listOf("", "", "twenty", "thirty", "forty", "fifty")
@@ -144,7 +152,7 @@ private fun minuteWords(m: Int) = when {
 }
 
 @Composable
-private fun ClockFace(style: Int, time: Date, unit: Dp, ink: Color) {
+private fun ClockFace(style: Int, time: Date, unit: Dp, ink: Color, chosen: Int) {
     fun format(pattern: String) = SimpleDateFormat(pattern, Locale.getDefault()).format(time)
     val hours = format(if (LP.h24) "HH" else "h")
     val two = format(if (LP.h24) "HH" else "hh")
@@ -153,10 +161,13 @@ private fun ClockFace(style: Int, time: Date, unit: Dp, ink: Color) {
     val accent = LP.accentColor
     val condensed = FontFamily(android.graphics.Typeface.create("sans-serif-condensed", android.graphics.Typeface.BOLD))
 
+    // A chosen font replaces the style's own.
+    val own = if (chosen == 0) null else FontFamily(android.graphics.Typeface.create(CLOCK_FONTS[chosen.coerceIn(0, CLOCK_FONTS.lastIndex)].second, android.graphics.Typeface.NORMAL))
+
     @Composable
     fun digits(text: String, size: Float, weight: FontWeight, family: FontFamily = FontFamily.SansSerif, color: Color = ink, modifier: Modifier = Modifier, look: TextStyle = TextStyle.Default) {
         val font = fontOf(unit * size)
-        Text(text, modifier, style = look.copy(color = if (look.brush == null) color else Color.Unspecified), fontSize = font, lineHeight = font, fontWeight = weight, fontFamily = family, maxLines = 1, softWrap = false)
+        Text(text, modifier, style = look.copy(color = if (look.brush == null) color else Color.Unspecified), fontSize = font, lineHeight = font, fontWeight = weight, fontFamily = own ?: family, maxLines = 1, softWrap = false)
     }
 
     when (style) {
@@ -197,6 +208,35 @@ private fun ClockFace(style: Int, time: Date, unit: Dp, ink: Color) {
             }
         }
         18 -> Segments(line, unit * .2f, ink)
+        20 -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            digits(two, .46f, FontWeight.Black); digits(minutes, .46f, FontWeight.Black, color = if (ink == Color.White) accent else ink)
+        }
+        21 -> Row(verticalAlignment = Alignment.CenterVertically) {
+            digits(two, .3f, FontWeight.Bold)
+            Spacer(Modifier.width(unit * .03f))
+            Column { digits(minutes, .12f, FontWeight.Medium); Text(format("EEE d MMM"), color = ink, fontSize = fontOf(unit * .045f)) }
+        }
+        22 -> Box(Modifier.size(unit * .62f), contentAlignment = Alignment.Center) {
+            val seconds = Calendar.getInstance().apply { this.time = time }.get(Calendar.SECOND)
+            Canvas(Modifier.matchParentSize()) {
+                drawArc(ink.copy(alpha = .2f), 0f, 360f, false, style = Stroke(size.width * .025f))
+                drawArc(accent, -90f, seconds * 6f, false, style = Stroke(size.width * .025f, cap = StrokeCap.Round))
+            }
+            digits(line, .17f, FontWeight.Light)
+        }
+        23 -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            digits(line, .25f, FontWeight.Light)
+            Box(Modifier.padding(top = unit * .02f).width(unit * .3f).height(unit * .012f).clip(CircleShape).background(accent))
+        }
+        24 -> Row(horizontalArrangement = Arrangement.spacedBy(unit * .04f), verticalAlignment = Alignment.CenterVertically) {
+            digits(two, .3f, FontWeight.Black)
+            Box(Modifier.width(unit * .008f).height(unit * .24f).background(accent))
+            digits(minutes, .3f, FontWeight.Thin)
+        }
+        25 -> Box(contentAlignment = Alignment.Center) {
+            for (i in 3 downTo 1) digits(line, .28f, FontWeight.Black, color = accent.copy(alpha = .22f * (4 - i)), modifier = Modifier.graphicsLayer { translationY = -i * size.height * .09f })
+            digits(line, .28f, FontWeight.Black)
+        }
         else -> Box(Modifier.clip(CircleShape).background(Color(0x66000000)).border(1.dp, ink.copy(alpha = .5f), CircleShape).padding(horizontal = unit * .07f, vertical = unit * .025f)) {
             digits(line, .17f, FontWeight.Medium)
         }
@@ -290,6 +330,8 @@ private fun Shortcut(key: String, size: Dp, tint: Color, torchOn: Boolean, previ
         when (key) {
             "torch" -> VIcon("torch", ink, size * .48f)
             "camera" -> VIcon("camera", ink, size * .5f)
+            "wifi", "bluetooth", "alarm", "phone", "settings" ->
+                Text(mapOf("wifi" to "Wi-Fi", "bluetooth" to "BT", "alarm" to "Alarm", "phone" to "Call", "settings" to "Set")[key]!!, color = ink, fontSize = fontOf(size * .24f), maxLines = 1)
             else -> {
                 val icon = remember(key) {
                     try {

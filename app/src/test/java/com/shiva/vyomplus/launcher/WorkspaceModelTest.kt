@@ -3,6 +3,7 @@ package com.shiva.vyomplus.launcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -77,6 +78,15 @@ class WorkspaceModelTest {
         val l = apps(30).add(ItemType.WIDGET, "7", 4, 3).regrid(3, 4)
         assertEquals(31, l.items.size)
         assertNoOverlap(l)
+    }
+
+    @Test fun clearingMovesItemsOutFromUnderTheClock() {
+        val cells = setOf(0 to 0, 1 to 0, 2 to 0, 3 to 0)
+        val l = apps(20).clear(0, cells)
+        assertEquals(20, l.items.size)
+        assertNoOverlap(l)
+        assertTrue(cells.none { (x, y) -> l.itemAt(0, x, y) != null })
+        assertSame(l, l.clear(0, cells))
     }
 
     @Test fun encodeRoundTrips() {

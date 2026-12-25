@@ -380,7 +380,16 @@ private fun ThemePage(actions: Actions) {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             ACCENTS.forEachIndexed { i, c -> Swatch(c, LP.cAccent == 0 && i == LP.accent) { LP.putInt("cAccent", 0); LP.putInt("accent", i) } }
         }
-        Choice("Font", listOf("Mono", "Sans", "Serif"), LP.fontStyle) { LP.putInt("fontStyle", it) }
+        Mono("Font inside Vyom+", Vx.Dim, 11)
+        listOf("Mono", "Sans", "Serif", "Condensed", "Casual", "Script").withIndex().chunked(3).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { (i, label) -> VxButton(label, Modifier.weight(1f), accent = LP.fontStyle == i) { LP.putInt("fontStyle", i) } }
+            }
+        }
+        VxButton("Use my own font file (.ttf or .otf)", Modifier.fillMaxWidth(), accent = LP.fontStyle == 6) {
+            generateSequence(ctx) { (it as? android.content.ContextWrapper)?.baseContext }.filterIsInstance<HomeActivity>().firstOrNull()?.pickFont()
+        }
+        Note("This changes Vyom+ only. Android does not let a launcher change the whole phone's font; use the phone's Settings, Display, Font for that.")
     }
     Card("Your own colours") {
         ColorRow("Accent", LP.cAccent, ACCENTS[LP.accent]) { LP.putInt("cAccent", it) }

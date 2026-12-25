@@ -15,6 +15,8 @@ import android.graphics.PixelFormat
 import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.MediaStore
 import android.view.WindowManager
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -134,7 +136,7 @@ class LockOverlay(private val service: AccessibilityService, private val onGone:
                 onShortcut = { key ->
                     when (key) {
                         "torch" -> if (torch.available) torch.toggle()
-                        "camera" -> gate { onGone(); start(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA_SECURE)) }
+                        "camera" -> camera(::gate)
                         else -> gate { leave(key) }
                     }
                 },
@@ -142,17 +144,31 @@ class LockOverlay(private val service: AccessibilityService, private val onGone:
         }
     }
 
-    private fun start(intent: Intent) {
-        try { service.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) {}
+    private fun start(intent: Intent): Boolean =
+        try { service.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true } catch (e: Exception) { false }
+
+    // Android lets an app open screens while it is visible, so the lock screen goes only after the app has started.
+    private fun goSoon() { Handler(Looper.getMainLooper()).postDelayed({ if (view != null) onGone() }, 450) }
+
+    private fun camera(gate: (() -> Unit) -> Unit) {
+        val keyguard = service.getSystemService(KeyguardManager::class.java)
+        fun open(action: String) {
+            val usual = service.packageManager.resolveActivity(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA), 0)?.activityInfo?.packageName
+            // The phone's own camera first, so no "open with" question appears; then any camera.
+            val opened = (usual != null && start(Intent(action).setPackage(usual))) || start(Intent(action)) ||
+                (usual != null && service.packageManager.getLaunchIntentForPackage(usual)?.let(::start) == true)
+            if (opened) goSoon() else toast(service, "No camera app could be opened")
+        }
+        if (keyguard.isDeviceLocked) open(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA_SECURE)
+        else gate { open(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA) }
     }
 
     /** Gets out of the way and brings up the phone's own PIN or fingerprint. */
     private fun leave(app: String?, then: PendingIntent? = null) {
         UnlockActivity.pending = then
-        onGone()
         if (service.getSystemService(KeyguardManager::class.java).isKeyguardLocked || app != null) {
-            start(Intent(service, UnlockActivity::class.java).putExtra(UnlockActivity.APP, app))
-        }
+            if (start(Intent(service, UnlockActivity::class.java).putExtra(UnlockActivity.APP, app))) goSoon() else onGone()
+        } else onGone()
     }
 }
 

@@ -64,7 +64,7 @@ object LP {
     // appearance
     val themeMode by int("themeMode", 0, 0..2)          // graphite, black, light
     val accent by int("accent", 0, ACCENTS.indices)
-    val fontStyle by int("fontStyle", 0, 0..2)          // mono, sans, serif
+    val fontStyle by int("fontStyle", 0, 0..6)          // names are in FONT_NAMES
     val wallpaper by int("wallpaper", 4, 0..4)          // dots, solid, system, custom, Vyom+
     val wallId by int("wallId", 0, 0..5)                // which Vyom+ wallpaper
     val orb by bool("orb", false)                       // floating assistive button

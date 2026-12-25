@@ -4,6 +4,8 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import android.app.Application
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
@@ -87,6 +89,27 @@ class HomeActivity : FragmentActivity() {
         if (uri != null) lifecycleScope.launch { LockStore.usePhoto(applicationContext, uri) }
     }
 
+    private val fontFile get() = java.io.File(filesDir, "custom_font")
+
+    private val fontPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@registerForActivityResult
+        lifecycleScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                try {
+                    val next = java.io.File(filesDir, "custom_font.new")
+                    contentResolver.openInputStream(uri)?.use { input -> next.outputStream().use { input.copyTo(it) } }
+                    // Only a file that really is a font replaces the old one.
+                    android.graphics.Typeface.Builder(next).build() != null && next.renameTo(fontFile)
+                } catch (e: Exception) { false }
+            }
+            if (ok && Vx.loadFont(fontFile)) LP.putInt("fontStyle", 6) else toast(this@HomeActivity, "That file is not a font")
+        }
+    }
+
+    fun pickFont() {
+        try { fontPicker.launch(arrayOf("*/*")) } catch (e: Exception) { toast(this, "No file picker on this phone") }
+    }
+
     fun pickLockPhoto() {
         try { lockPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
         catch (e: Exception) { LockStore.message = "No gallery app could be opened" }
@@ -94,6 +117,7 @@ class HomeActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
+        Vx.loadFont(fontFile)
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         getSystemService(LauncherApps::class.java)?.registerCallback(profileApps)

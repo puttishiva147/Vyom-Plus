@@ -15,6 +15,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -95,7 +96,9 @@ fun LockFace(
         Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(if (preview) "Swipe up to unlock" else "Swipe up to unlock · double-tap to sleep", color = Color.White.copy(alpha = .8f), fontSize = fontOf(width * .03f))
             Spacer(Modifier.height(6.dp))
-            Box(Modifier.width(width * .25f).height(4.dp).clip(CircleShape).background(Color.White))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                for (i in 0..4) Box(Modifier.size(if (i == 2) 7.dp else 4.dp).clip(CircleShape).background(if (i == 2) LP.accentColor else Color.White.copy(alpha = .7f)))
+            }
         }
     }
 }
@@ -320,9 +323,21 @@ private fun Segments(text: String, height: Dp, ink: Color) {
 private fun Shortcut(key: String, size: Dp, tint: Color, torchOn: Boolean, preview: Boolean, onShortcut: (String) -> Unit) {
     val ctx = LocalContext.current
     val on = key == "torch" && torchOn
+    val look = LockStore.option(ctx, "shortcutLook", 0)
+    val accent = LP.accentColor
+    val shape = if (look == 1) CircleShape else RoundedCornerShape(size * .3f)
     Box(
-        Modifier.size(size).clip(CircleShape).background(if (on) Color.White else Color(0x73000000))
-            .border(1.dp, Color.White.copy(alpha = .25f), CircleShape)
+        Modifier.size(size).clip(shape).background(if (on) accent else if (look == 3) Color.Transparent else Color(0xCC0B0B0C))
+            .then(if (look == 0) Modifier.border(1.dp, accent.copy(alpha = .7f), shape) else Modifier)
+            .drawBehind {
+                val r = this.size.minDimension / 2
+                // Dot ring: the Vyom+ orbit drawn around the glyph.
+                if (look == 1) for (i in 0 until 24) {
+                    val turn = i / 24f * 2f * Math.PI.toFloat()
+                    drawCircle(if (i % 6 == 0) accent else Color.White.copy(alpha = .55f), r * .035f, center + Offset(cos(turn), sin(turn)) * (r * .9f))
+                }
+                if (look == 0) drawCircle(accent, r * .09f, Offset(this.size.width - r * .38f, r * .38f))
+            }
             .then(if (preview) Modifier else Modifier.clickable { onShortcut(key) }),
         contentAlignment = Alignment.Center,
     ) {

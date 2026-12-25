@@ -27,7 +27,8 @@ import androidx.compose.ui.unit.sp
 object Vx {
     /** 0 graphite, 1 black, 2 light. Every colour below follows it, so all screens switch together. */
     var mode by mutableIntStateOf(0)
-    var fontStyle by mutableIntStateOf(0) // 0 mono, 1 sans, 2 serif
+    var fontStyle by mutableIntStateOf(0) // 0 mono, 1 sans, 2 serif, 3 condensed, 4 casual, 5 script, 6 own file
+    var customFont by mutableStateOf<FontFamily?>(null)
     /** Custom colours; Unspecified keeps the theme's own. */
     var customBg by mutableStateOf(Color.Unspecified)
     var customPanel by mutableStateOf(Color.Unspecified)
@@ -46,7 +47,20 @@ object Vx {
     val Dim get() = lerp(Panel, Ivory, .55f)
     val Ghost get() = lerp(Panel, Ivory, .07f)
     val Ember get() = accent
-    val font: FontFamily get() = when (fontStyle) { 1 -> FontFamily.SansSerif; 2 -> FontFamily.Serif; else -> FontFamily.Monospace }
+    val font: FontFamily get() = when (fontStyle) {
+        1 -> FontFamily.SansSerif; 2 -> FontFamily.Serif; 3 -> condensed; 4 -> casual; 5 -> FontFamily.Cursive
+        6 -> customFont ?: FontFamily.Monospace
+        else -> FontFamily.Monospace
+    }
+    private val condensed by lazy { FontFamily(android.graphics.Typeface.create("sans-serif-condensed", android.graphics.Typeface.NORMAL)) }
+    private val casual by lazy { FontFamily(android.graphics.Typeface.create("casual", android.graphics.Typeface.NORMAL)) }
+
+    /** Uses a font file the person chose. False if the file is not a font. */
+    fun loadFont(file: java.io.File): Boolean {
+        val face = try { if (file.exists()) android.graphics.Typeface.Builder(file).build() else null } catch (e: Exception) { null }
+        customFont = face?.let { FontFamily(it) }
+        return face != null
+    }
 }
 
 

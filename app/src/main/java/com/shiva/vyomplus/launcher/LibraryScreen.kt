@@ -211,13 +211,15 @@ private fun GroupTile(repo: AppRepo, group: LibGroup, members: List<AppInfo>, lo
     val shape = RoundedCornerShape(LP.libraryCorner.dp)
     val art = when (LP.folderShape) { 1 -> CircleShape; 2 -> RoundedCornerShape(10); else -> RoundedCornerShape(36) }
     val tint = if (group.color != 0) Color(group.color) else LocalAccent.current
+    // An icon chosen by hand is shown even when folders preview their apps.
+    val pickedIcon = group.icon != (LIBRARY_CATEGORIES.firstOrNull { it.id == group.id }?.icon ?: "folder")
     Column(
         Modifier.fillMaxWidth().clip(shape).background(Vx.Panel).border(1.dp, if (group.color != 0) tint.copy(alpha = .55f) else Vx.Edge, shape).padding(12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(Modifier.fillMaxWidth().height(92.dp), contentAlignment = Alignment.Center) {
             // A locked folder does not reveal what is inside.
-            if (locked || members.isEmpty() || LP.folderLook == 0) VyomFolderArt(if (locked) "security" else group.icon, tint, 88.dp, art)
+            if (locked || members.isEmpty() || LP.folderLook == 0 || pickedIcon) VyomFolderArt(if (locked) "security" else group.icon, tint, 88.dp, art)
             else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 members.take(4).chunked(2).forEach { row ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { row.forEach { AppIcon(repo, it.pkg, 40.dp) } }

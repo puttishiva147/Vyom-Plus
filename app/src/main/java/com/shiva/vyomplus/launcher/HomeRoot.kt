@@ -483,6 +483,7 @@ fun HomeRoot(vm: HomeViewModel, widgets: WidgetController, onAddWidget: (AppWidg
             val clockShown = LP.clockStyle != 3
             SideEffect { if (!clockShown) geo.clock = Rect.Zero }
             Column(Modifier.fillMaxSize().statusBarsPadding()) {
+                if (LP.statusBar == 1) LockHeader(Modifier.displayCutoutPadding(), ink = Vx.Ivory, showTime = true)
                 val clock: @Composable () -> Unit = {
                     if (clockShown) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                         // The space stays on other pages so icons do not jump while swiping.
@@ -808,7 +809,7 @@ private fun FolderTile(repo: AppRepo, folder: VyomFolder, size: Dp, label: Boole
             val mini = size * (if (columns == 3) .22f else if (LP.folderShape == 1) .3f else .36f)
             val tint = folderTint(folder)
             // A locked folder does not reveal what is inside.
-            if (locked || members.isEmpty() || LP.folderLook == 0)
+            if (locked || members.isEmpty() || LP.folderLook == 0 || folder.icon != "folder")
                 VyomFolderArt(if (locked) "security" else folder.icon, tint, size, shape, LP.folderAlpha / 100f)
             else VyomFolderSurface(tint, Modifier.size(size), shape, LP.folderAlpha / 100f) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {

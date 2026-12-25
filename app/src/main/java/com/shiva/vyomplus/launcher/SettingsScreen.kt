@@ -43,7 +43,7 @@ private val SETTING_OPTIONS: List<Pair<String, Page>> by lazy {
     on(Page.HOMEFOLDERS, "Folder design", "Folder shape", "Folder preview", "Folder background", "Manage home screen folders") +
     on(Page.DOCK, "Hold time for hidden apps", "Dock style", "Dock transparency", "Dock corner radius", "Dock height", "Dock icon size", "Dock app names", "Dock app slots", "App Library button") +
     on(Page.WIDGETS, "Add a widget", "Resize widget") +
-    on(Page.THEME, "Theme presets", "Save current look", "Dark, black or light mode", "Accent colour", "Font", "Background colour", "Background gradient", "Card and panel colour", "Text colour", "Icon colour", "Clock colour", "Control centre colour", "Home wallpaper", "Choose wallpaper image", "Dim wallpaper") +
+    on(Page.THEME, "Status bar", "Theme presets", "Save current look", "Dark, black or light mode", "Accent colour", "Font", "Background colour", "Background gradient", "Card and panel colour", "Text colour", "Icon colour", "Clock colour", "Control centre colour", "Home wallpaper", "Choose wallpaper image", "Dim wallpaper") +
     on(Page.CLOCK, "Clock style", "Clock font", "Clock thickness", "Clock letter spacing", "Clock effect", "Clock background", "Move and resize clock", "Clock size", "Clock width", "Clock alignment", "Clock position", "Date", "Date style", "Battery on clock", "24-hour time", "Clock on every page") +
     on(Page.LOCK, "Vyom+ lock screen", "Notifications on lock screen", "Music player on lock screen", "Charging animation", "Fingerprint button", "Double-tap to sleep", "Swipe to unlock length", "Lock screen clock style", "Depth effect", "Lock screen wallpaper", "Lock screen shortcuts", "Lock screen text") +
     on(Page.KEYPAD, "Keypad style", "Key colour", "Keypad borders", "Letters under numbers", "Key press animation", "Keypad vibration") +
@@ -340,6 +340,10 @@ private fun ThemePreview() {
 @Composable
 private fun ThemePage(actions: Actions) {
     val ctx = LocalContext.current
+    Card("Status bar on home") {
+        Choice("Style", listOf("Phone's own", "Vyom+", "Hidden"), LP.statusBar) { LP.putInt("statusBar", it) }
+        Note("Android lets a launcher change this on the home screen only. Other apps keep the phone's bar.")
+    }
     var before by remember { mutableStateOf<Map<String, Any>?>(null) }
     var saved by remember { mutableStateOf(Looks.saved(ctx)) }
     var name by remember { mutableStateOf("") }

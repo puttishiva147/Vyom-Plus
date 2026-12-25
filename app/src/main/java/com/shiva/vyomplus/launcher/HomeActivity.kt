@@ -115,6 +115,10 @@ class HomeActivity : FragmentActivity() {
                     val light = Vx.Graphite.luminance() > .5f
                     isAppearanceLightStatusBars = light
                     isAppearanceLightNavigationBars = light
+                    // A swipe from the top still brings the phone's bar and quick settings for a moment.
+                    systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    val bar = androidx.core.view.WindowInsetsCompat.Type.statusBars()
+                    if (LP.statusBar == 0) show(bar) else hide(bar)
                 }
             }
             VyomPlusTheme { HomeRoot(vm, widgets, onAddWidget = { info, page, w, h -> addWidget(info, page, w, h) }) }

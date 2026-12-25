@@ -17,7 +17,7 @@ private val LOOK_KEYS = setOf(
     "dockStyle", "dockAlpha", "dockRadius", "dockHeight", "dockIconScale", "dockLabels",
     "clockStyle", "clockPosition", "clockAlign", "clockScale", "clockColor", "clockDate", "clockBattery", "clockX", "clockY",
     "clockWidth", "clockFont", "clockWeight", "clockSpacing", "clockEffect", "clockBackdrop", "dateFormat", "datePlace",
-    "tileColumns", "tileShape", "libraryGroupColumns", "libraryCorner", "dockHold", "holdTime", "keypadStyle", "keypadColor", "keypadAlpha", "keypadBorder", "keypadLetters", "folderShape", "folderAlpha", "folderGrid", "folderLook", "clockAllPages", "libraryIconScale", "searchBar",
+    "tileColumns", "tileShape", "libraryGroupColumns", "libraryCorner", "statusBar", "dockHold", "holdTime", "keypadStyle", "keypadColor", "keypadAlpha", "keypadBorder", "keypadLetters", "folderShape", "folderAlpha", "folderGrid", "folderLook", "clockAllPages", "libraryIconScale", "searchBar",
 )
 private val PRESET_KEYS = setOf(
     "themeMode", "accent", "fontStyle", "wallpaper", "wallId", "cAccent", "cBg", "cBg2", "cPanel", "cText", "cIcon", "cClock",
@@ -177,6 +177,7 @@ object LP {
 
     // app library, clones
     val libraryGroupColumns by int("libraryGroupColumns", 2, 2..3)
+    val statusBar by int("statusBar", 0, 0..2)      // phone's own, Vyom+ style, hidden
     val libraryCorner by int("libraryCorner", 32, 8..48)
     val dockHold by int("dockHold", 600, 300..3000)  // ms on the dock button before hidden apps
     val holdTime by int("holdTime", 400, 200..1200)  // ms before a touch on home counts as holding

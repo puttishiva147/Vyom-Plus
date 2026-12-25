@@ -89,26 +89,28 @@ private fun status(ctx: Context): Status {
 
 /** Our own status row, because the lock screen covers the phone's. */
 @Composable
-fun LockHeader(modifier: Modifier = Modifier) {
+fun LockHeader(modifier: Modifier = Modifier, ink: Color = Color.White, showTime: Boolean = false) {
     val ctx = LocalContext.current
     val (level, charging) = rememberPower()
     var now by remember { mutableStateOf(status(ctx)) }
     LaunchedEffect(Unit) { while (true) { delay(2000); now = status(ctx) } }
     Row(modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(if (now.airplane) "Airplane mode" else now.carrier, color = Color.White, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Text(
+            if (showTime) java.text.SimpleDateFormat(if (LP.h24) "HH:mm" else "h:mm", java.util.Locale.getDefault()).format(java.util.Date())
+            else if (now.airplane) "Airplane mode" else now.carrier, color = ink, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (now.ringer != AudioManager.RINGER_MODE_NORMAL) Text(if (now.ringer == AudioManager.RINGER_MODE_SILENT) "Silent" else "Vibrate", color = Color.White, fontSize = 11.sp)
-            if (now.airplane) Glyph("airplane")
-            if (now.bluetooth) Glyph("bluetooth")
-            if (now.wifi) Glyph("wifi")
-            if (now.data) Glyph("data")
-            Text((if (charging) "+" else "") + "$level%", color = if (level <= 15 && !charging) Color(0xFFFF6B5E) else Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            if (now.ringer != AudioManager.RINGER_MODE_NORMAL) Text(if (now.ringer == AudioManager.RINGER_MODE_SILENT) "Silent" else "Vibrate", color = ink, fontSize = 11.sp)
+            if (now.airplane) Glyph("airplane", ink)
+            if (now.bluetooth) Glyph("bluetooth", ink)
+            if (now.wifi) Glyph("wifi", ink)
+            if (now.data) Glyph("data", ink)
+            Text((if (charging) "+" else "") + "$level%", color = if (level <= 15 && !charging) Color(0xFFFF6B5E) else ink, fontSize = 12.sp, fontWeight = FontWeight.Medium)
         }
     }
 }
 
 @Composable
-private fun Glyph(kind: String) = Canvas(Modifier.size(15.dp)) { glyph(kind, Color.White) }
+private fun Glyph(kind: String, ink: Color) = Canvas(Modifier.size(15.dp)) { glyph(kind, ink) }
 
 private fun DrawScope.glyph(kind: String, ink: Color) {
     val s = size.width

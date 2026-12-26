@@ -52,6 +52,7 @@ private val SETTING_OPTIONS: List<Pair<String, Page>> by lazy {
     on(Page.GESTURES, "Assistive orb", "Floating ball", "Swipe up", "Swipe down", "Double tap", "Long press", "Two finger swipe", "Pinch", "Edge swipe", "Dock swipe", "Swipe sensitivity") +
     on(Page.PANEL, "Control centre tiles", "Tile columns", "Tile shape", "Media controls", "Brightness and volume sliders", "Battery details", "Control centre background", "Control centre transparency") +
     on(Page.PRIVACY, "App lock", "Folder lock", "Security PIN") +
+    on(Page.TRANSPARENCY, "Privacy Policy", "Terms of Service", "Data Vyom+ uses", "Third party services", "Permissions explained", "Delete my data", "Security information", "Privacy support") +
     on(Page.PROFILES, "Rename profile", "Switch profile") +
     on(Page.ACCESS, "Default home app", "Notification badges", "Vyom+ Navigation", "Brightness permission", "Do not disturb permission") +
     on(Page.BACKUP, "Export backup", "Restore from file")
@@ -83,6 +84,7 @@ private enum class Page(val section: String, val title: String, val summary: Str
     GESTURES("Controls", "Navigation and gestures", "Assistive orb, swipes, taps, edges", "orb assistive ball floating button gesture swipe up down left right double tap long press pinch edge dock sensitivity"),
     PANEL("Controls", "Quick settings", "Control centre tiles and look", "control centre center panel tiles quick settings media brightness volume transparency"),
     PRIVACY("System", "Privacy and security", "App lock, folder lock, PIN", "privacy security pin lock folder"),
+    TRANSPARENCY("System", "Privacy and Transparency", "Privacy policy, your data, permissions, delete data", "privacy policy terms data collection third party permissions delete clear security support transparency google"),
     PROFILES("System", "Profiles", "Three independent home screens", "profile branch work personal rename switch"),
     ACCESS("System", "Permissions", "Default home, badges, navigation", "default home permission notification badges accessibility brightness do not disturb"),
     BACKUP("System", "Backup and restore", "Save or restore your setup", "backup restore export import file"),
@@ -160,6 +162,7 @@ fun SettingsScreen(
                         if (!VyomPinVault.configured(ctx)) Link("Create security PIN", "Needed for locks and private apps", actions.hidden)
                         Note("These protect apps opened through Vyom+. Android still lets them be opened from Settings, notifications or another launcher.")
                     }
+                    Page.TRANSPARENCY -> PrivacyCentre()
                     Page.PROFILES -> ProfilesPage()
                     Page.ACCESS -> AccessPage()
                     Page.BACKUP -> BackupPage(repo)
@@ -679,7 +682,7 @@ private fun AccessPage() {
     fun status(title: String, on: Boolean, why: String, grant: () -> Unit) =
         Link(title, (if (on) "On · " else "Off · ") + why, grant)
     status("Default home app", remember(resumed) { isDefaultHome(ctx) }, "needed for app shortcuts") { requestDefaultHome(ctx) }
-    status("Notification badges", remember(resumed) { notificationListenerOn(ctx) }, "badge counts and media controls; text is never read") {
+    status("Notification badges", remember(resumed) { notificationListenerOn(ctx) }, "badges, media controls and lock screen notifications; kept on this phone") {
         open(ctx, Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
     }
     status("Vyom+ Navigation", navigation, "lock, recents, screenshot; only checks whether the lock keypad is open") { open(ctx, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
@@ -697,6 +700,7 @@ private fun BackupPage(repo: AppRepo) {
     var message by remember { mutableStateOf("") }
     var pending by remember { mutableStateOf<String?>(null) }
     var needPin by remember { mutableStateOf(false) }
+    var askExport by remember { mutableStateOf(false) }
 
     fun restore(raw: String) {
         message = if (LauncherBackup.restore(ctx, raw)) {
@@ -720,11 +724,16 @@ private fun BackupPage(repo: AppRepo) {
         } catch (e: Exception) { message = "Could not read that file." }
     }
     Card("This phone") {
-        VxButton("Export backup", Modifier.fillMaxWidth(), accent = true) { export.launch("vyomplus-backup.json") }
+        VxButton("Export backup", Modifier.fillMaxWidth(), accent = true) {
+            // The file lists hidden and locked apps, so it is not handed out without the PIN.
+            if (VyomPinVault.configured(ctx) && (LP.hidden.isNotEmpty() || LP.lockedApps.isNotEmpty())) askExport = true
+            else export.launch("vyomplus-backup.json")
+        }
         VxButton("Restore from file", Modifier.fillMaxWidth()) { import.launch("*/*") }
         if (message.isNotBlank()) Mono(message, Vx.Ivory, 11)
         Note("Covers pages, dock, folders, profiles and settings. Your PIN is not included. Widgets need to be added again after moving to another phone.")
     }
+    if (askExport) PinPrompt("Export backup", onDismiss = { askExport = false }) { askExport = false; export.launch("vyomplus-backup.json") }
     pending?.let { raw -> PinPrompt("Restore backup", onDismiss = { pending = null }) { pending = null; restore(raw) } }
     if (needPin) PinPrompt("Set a PIN for your locks", onDismiss = { needPin = false }) { needPin = false; message = "Restored. PIN saved." }
 }

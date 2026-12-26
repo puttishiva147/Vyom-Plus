@@ -165,7 +165,7 @@ class CloneAgentActivity : Activity() {
         val pkg = intent.getStringExtra("pkg").orEmpty()
         val label = intent.getStringExtra("label") ?: pkg
         when (intent.getStringExtra("op")) {
-            "install" -> ask("Clone $label?", "A second, separate copy is installed in the clone space. It starts signed out, with its own data.") { install(pkg) }
+            "install" -> ask("Clone $label?", "Package: $pkg\n\nA second, separate copy is installed in the clone space. It starts signed out, with its own data.") { install(pkg) }
             "uninstall" -> ask("Remove the clone of $pkg?", "The clone and its data are deleted. The original app is not touched.") { uninstall(pkg) }
             "wipe" -> ask("Delete the whole clone space?", "Every cloned app and its data are deleted. Original apps are not touched.") {
                 try { dpm.wipeData(0) } catch (e: Exception) { done("Could not delete: ${e.message}") }

@@ -139,6 +139,13 @@ object LockStore {
     private fun frontFile(ctx: Context) = File(ctx.filesDir, "lock_front.png")
     fun hasCutout(ctx: Context) = frontFile(ctx).exists()
 
+    /** Removes Vyom+'s copy of the chosen photo and the cut-out made from it. */
+    fun deletePhoto(ctx: Context) {
+        photoFile(ctx).delete(); frontFile(ctx).delete()
+        ready = null
+        save(ctx, load(ctx).copy(photo = false))
+    }
+
     /** Copies the chosen picture into the app, so it keeps working if the original moves. */
     fun importPhoto(ctx: Context, uri: Uri): Boolean = try {
         fun stream() = ctx.contentResolver.openInputStream(uri)

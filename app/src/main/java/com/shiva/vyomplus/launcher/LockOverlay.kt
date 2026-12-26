@@ -201,7 +201,10 @@ class LockOverlay(private val service: AccessibilityService, private val onGone:
                 (usual != null && service.packageManager.getLaunchIntentForPackage(usual)?.let(::start) == true)
             if (opened) goSoon(600) else { leaving = false; toast(service, "No camera app could be opened") }
         }
+        val usual = service.packageManager.resolveActivity(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA), 0)?.activityInfo?.packageName
         if (keyguard.isDeviceLocked) open(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA_SECURE)
+        // A locked camera app goes through the Vyom+ PIN like any other locked app.
+        else if (usual != null && usual in LP.lockedApps) gate { leaving = true; UnlockActivity.deliver(service, usual, null); goSoon(600) }
         else gate { open(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA) }
     }
 
@@ -289,16 +292,33 @@ class UnlockActivity : Activity() {
 
         /** A tapped notification goes to its own screen; otherwise, or if that fails, the app or panel opens. */
         fun deliver(ctx: Context, key: String?, then: PendingIntent?) {
-            val sent = then?.let { try { it.send(); true } catch (e: PendingIntent.CanceledException) { false } } == true
-            if (sent || key == null) return
-            val panel = when (key) {
+            // A locked app asks for the Vyom+ PIN first, however it was tapped.
+            val locked = key?.let { lockedTarget(ctx, it) }
+            if (locked != null) return PinGateActivity.start(ctx, locked, key, then)
+            openNow(ctx, key, then)
+        }
+
+        private fun panelAction(key: String) = when (key) {
                 "wifi" -> android.provider.Settings.ACTION_WIFI_SETTINGS
                 "bluetooth" -> android.provider.Settings.ACTION_BLUETOOTH_SETTINGS
                 "alarm" -> android.provider.AlarmClock.ACTION_SHOW_ALARMS
                 "phone" -> Intent.ACTION_DIAL
                 "settings" -> android.provider.Settings.ACTION_SETTINGS
                 else -> null
-            }
+        }
+
+        /** The locked app that opening [key] would show, or null. */
+        private fun lockedTarget(ctx: Context, key: String): String? {
+            if (key in LP.lockedApps) return key
+            val action = panelAction(key) ?: return null
+            val owner = Intent(action).resolveActivity(ctx.packageManager)?.packageName
+            return owner?.takeIf { it in LP.lockedApps }
+        }
+
+        fun openNow(ctx: Context, key: String?, then: PendingIntent?) {
+            val sent = then?.let { try { it.send(); true } catch (e: PendingIntent.CanceledException) { false } } == true
+            if (sent || key == null) return
+            val panel = panelAction(key)
             val opened = if (panel == null && isCloneKey(key)) AppRepo(ctx).launch(key) else try {
                 val intent = if (panel != null) Intent(panel) else ctx.packageManager.getLaunchIntentForPackage(key)
                 if (intent != null) ctx.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

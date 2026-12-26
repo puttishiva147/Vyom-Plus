@@ -67,3 +67,11 @@ fun matchesQuery(label: String, query: String): Boolean {
     val initials = label.split(Regex("[\\s\\-_.]+|(?<=[a-z])(?=[A-Z])")).mapNotNull { it.firstOrNull()?.lowercaseChar() }.joinToString("")
     return q.length > 1 && initials.startsWith(q)
 }
+
+/** The pause after [wrong] PINs in a row: none for the first four, then longer for every further five. */
+fun pinPauseMs(wrong: Int): Long = when {
+    wrong <= 0 || wrong % 5 != 0 -> 0L
+    wrong == 5 -> 30_000L
+    wrong == 10 -> 60_000L
+    else -> 300_000L
+}

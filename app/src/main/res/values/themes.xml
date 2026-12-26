@@ -15,4 +15,9 @@
         <item name="windowSplashScreenAnimatedIcon">@drawable/splash_logo</item>
         <item name="postSplashScreenTheme">@style/Theme.VyomPlus.Home</item>
     </style>
+    <!-- Only the PIN dialog shows; what was on screen stays behind it -->
+    <style name="Theme.VyomPlus.Gate" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+    </style>
 </resources>

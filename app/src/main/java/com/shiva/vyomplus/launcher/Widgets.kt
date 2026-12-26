@@ -6,10 +6,12 @@ import android.appwidget.AppWidgetProviderInfo
 import android.content.Context
 import kotlin.math.ceil
 
+const val WIDGET_HOST_ID = 0x5679
+
 /** Hosts real Android widgets (clock, weather, calendar, music... from any installed app). */
 class WidgetController(private val ctx: Context) {
     val manager: AppWidgetManager = AppWidgetManager.getInstance(ctx)
-    val host = AppWidgetHost(ctx, 0x5679)
+    val host = AppWidgetHost(ctx, WIDGET_HOST_ID)
 
     fun providers(): List<AppWidgetProviderInfo> =
         manager.installedProviders.sortedBy { label(it).lowercase() }

@@ -59,6 +59,9 @@ jobs:
           "$aapt2" dump permissions "$apk" | note "APK permissions"
           "$aapt2" dump xmltree --file AndroidManifest.xml "$apk" \
             | awk '/E: (activity|service|receiver|provider)/{t=$2} /:name\(/{split($0,a,"\""); if(t!=""){print t" "a[2]; t=""}} /:exported\(/{sub(/.*=/,""); print "   exported="$0}' | note "APK components"
+          if "$aapt2" dump xmltree --file AndroidManifest.xml "$apk" | grep -q TransportBackendDiscovery; then
+            echo "::error::Google's diagnostics upload backend is back in the APK"; exit 1
+          fi
           gradle :app:dependencies --configuration debugRuntimeClasspath --no-daemon -q \
             | grep -oE '[A-Za-z0-9._-]+:[A-Za-z0-9._-]+:[0-9][A-Za-z0-9._-]*' \
             | grep -vE '^(androidx\.|org\.jetbrains)' | sort -u | note "Non-AndroidX libraries"

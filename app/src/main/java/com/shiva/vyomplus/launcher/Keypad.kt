@@ -130,12 +130,29 @@ private fun Key(key: String, size: androidx.compose.ui.unit.Dp, onClick: () -> U
     }
 }
 
-/** Wrong PINs are counted while the launcher is running; after five, typing pauses for 30 seconds. */
+/**
+ * Wrong PINs are counted on the phone, so closing or restarting the launcher does not reset them. The pause is
+ * measured with the time since boot, which changing the clock cannot shorten.
+ */
 private object PinGuard {
-    var wrong = 0
-    var waitUntil = 0L
-    fun secondsLeft() = ((waitUntil - android.os.SystemClock.elapsedRealtime() + 999) / 1000).coerceAtLeast(0)
-    fun miss() { if (++wrong >= 5) { wrong = 0; waitUntil = android.os.SystemClock.elapsedRealtime() + 30_000 } }
+    private fun prefs(ctx: android.content.Context) = ctx.getSharedPreferences("vyomplus_security", android.content.Context.MODE_PRIVATE)
+
+    fun secondsLeft(ctx: android.content.Context): Long {
+        val p = prefs(ctx)
+        val length = p.getLong("pause_ms", 0)
+        if (length <= 0) return 0
+        val now = android.os.SystemClock.elapsedRealtime()
+        var from = p.getLong("pause_from", now)
+        // After a restart the clock starts again, and so does the pause.
+        if (now < from) { from = now; p.edit().putLong("pause_from", now).apply() }
+        return ((from + length - now + 999) / 1000).coerceAtLeast(0)
+    }
+    fun miss(ctx: android.content.Context) {
+        val wrong = prefs(ctx).getInt("wrong", 0) + 1
+        prefs(ctx).edit().putInt("wrong", wrong).putLong("pause_ms", pinPauseMs(wrong))
+            .putLong("pause_from", android.os.SystemClock.elapsedRealtime()).commit()
+    }
+    fun clear(ctx: android.content.Context) { prefs(ctx).edit().remove("wrong").remove("pause_ms").remove("pause_from").apply() }
 }
 
 /** The passcode pad shown on the Vyom+ lock screen itself. It lives in a service window, so no dialog. */
@@ -150,13 +167,13 @@ fun LockPinPad(onCancel: () -> Unit, onVerified: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     fun submit(typed: String) {
         if (busy) return
-        val wait = PinGuard.secondsLeft()
+        val wait = PinGuard.secondsLeft(ctx)
         if (wait > 0) { error = "Try again in $wait seconds"; pin = ""; return }
         busy = true
         scope.launch {
             val ok = withContext(Dispatchers.Default) { VyomPinVault.verify(ctx, typed) }
             busy = false
-            if (ok) { PinGuard.wrong = 0; onVerified() } else { PinGuard.miss(); pin = ""; error = "Incorrect PIN" }
+            if (ok) { PinGuard.clear(ctx); onVerified() } else { PinGuard.miss(ctx); pin = ""; error = "Incorrect PIN" }
         }
     }
     Box(Modifier.fillMaxSize().background(Vx.Graphite), contentAlignment = Alignment.Center) {
@@ -212,18 +229,21 @@ fun PinLockScreen(title: String, onDismiss: () -> Unit, onVerified: () -> Unit, 
             }
             return
         }
-        val wait = PinGuard.secondsLeft()
+        val wait = PinGuard.secondsLeft(ctx)
         if (wait > 0) { error = "Try again in $wait seconds"; pin = ""; return }
         busy = true
         // Hashing is deliberately slow, so it runs off the screen's thread and the last dot fills at once.
         scope.launch {
             val ok = withContext(Dispatchers.Default) { VyomPinVault.verify(ctx, typed) }
             busy = false
-            if (ok) { PinGuard.wrong = 0; onVerified() } else { PinGuard.miss(); pin = ""; error = "Incorrect PIN" }
+            if (ok) { PinGuard.clear(ctx); onVerified() } else { PinGuard.miss(ctx); pin = ""; error = "Incorrect PIN" }
         }
     }
 
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false, securePolicy = androidx.compose.ui.window.SecureFlagPolicy.SecureOn),
+    ) {
         val accent = LocalAccent.current
         val glow = accent.copy(alpha = .18f)
         val dots = Vx.Ivory.copy(alpha = .05f)

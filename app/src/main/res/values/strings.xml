@@ -1,5 +1,5 @@
 <resources>
     <string name="app_name">Vyom+</string>
     <string name="a11y_label">Vyom+ Navigation</string>
-    <string name="a11y_desc">Lets the Vyom+ home screen open the notification shade, quick settings, recent apps, lock the screen, take screenshots and show the power menu. It also shows the Vyom Orb floating button and the Vyom+ lock screen if you turn them on. The only thing it looks at on screen is whether the phone\'s lock keypad is open, so the Vyom+ lock screen can return when the keypad is closed. Nothing is saved or sent.</string>
+    <string name="a11y_desc">Lets the Vyom+ home screen open the notification shade, quick settings, recent apps, lock the screen, take screenshots and show the power menu. It also shows the Vyom Orb floating button and the Vyom+ lock screen if you turn them on. It notices which app comes to the front, so the lock screen can make way for calls, alarms and the assistant. The only screen content it reads is the phone\'s own lock, to see whether its keypad is open. Nothing is saved or sent.</string>
 </resources>

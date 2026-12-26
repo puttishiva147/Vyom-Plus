@@ -32,6 +32,8 @@ object VyomClient {
         val url = URL(p.base + path)
         val c = (wifi?.invoke()?.openConnection(url) ?: url.openConnection()) as HttpURLConnection
         c.requestMethod = method
+        // A redirect could send the request, and the pairing code, somewhere outside the home network.
+        c.instanceFollowRedirects = false
         c.connectTimeout = 3000
         c.readTimeout = readTimeout
         c.setRequestProperty("X-Vyom-Key", p.token)

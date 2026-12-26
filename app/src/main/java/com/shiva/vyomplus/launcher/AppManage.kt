@@ -89,7 +89,8 @@ fun ClonedAppsPage(repo: AppRepo, apps: List<AppInfo>) {
     if (clones.isEmpty()) Mono("No cloned apps yet. Clone one from App cloning.", Vx.Dim, 12)
     clones.forEach { app ->
         AppRow(repo, app, "Separate data from the original") {
-            VxButton("Open", Modifier.weight(1f), accent = true) { if (!repo.launch(app.pkg)) toast(ctx, "Cannot open") }
+            VxButton("Open", Modifier.weight(1f), accent = true) { if (app.pkg in LP.lockedApps) PinGateActivity.start(ctx, app.pkg, app.pkg, null)
+                else if (!repo.launch(app.pkg)) toast(ctx, "Cannot open") }
             VxButton("Manage", Modifier.weight(1f)) { appInfo(ctx, app.pkg) }
             VxButton("Remove", Modifier.weight(1f)) { Cloning.remove(ctx, app.pkg) }
         }

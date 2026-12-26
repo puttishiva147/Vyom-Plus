@@ -111,3 +111,10 @@ QR scanning uses Google Play services' code scanner (`play-services-code-scanner
 
 - The Vyom+ lock screen is now drawn by the accessibility service over the system lock, so it covers the system clock. Swiping up opens the phone's own PIN or fingerprint.
 - Full-screen lock editor: add clocks, date, text, battery and shortcuts; drag to move, pinch to resize; move and zoom the wallpaper; 20 clock designs and 6 ready themes.
+
+## 0.13.0 (privacy)
+
+- Settings, Privacy and Transparency: policy, terms, data used, third parties, permissions, security, delete data.
+- Google's diagnostics upload from the ML Kit libraries is switched off; the build fails if it returns.
+- TV Connect accepts only real private IPv4 addresses and follows no redirects; the pairing code is encrypted.
+- Locked apps ask for the PIN from the lock screen too; wrong PIN pauses survive restarts.

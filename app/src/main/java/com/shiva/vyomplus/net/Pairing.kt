@@ -28,8 +28,11 @@ data class Pairing(val host: String, val port: Int, val token: String) {
 
         /** Never talk to anything outside the home network: VYOM's server is plain HTTP. */
         fun isPrivateHost(h: String): Boolean {
-            val p = h.split(".").mapNotNull { it.toIntOrNull() }
-            if (p.size != 4 || p.any { it !in 0..255 }) return false
+            // Exactly four numbers: "192.168.1.1.example.com" is a public host name, not an address.
+            val parts = h.split(".")
+            if (parts.size != 4 || parts.any { s -> s.isEmpty() || s.length > 3 || !s.all { it in '0'..'9' } }) return false
+            val p = parts.map { it.toInt() }
+            if (p.any { it > 255 }) return false
             return p[0] == 10 || (p[0] == 172 && p[1] in 16..31) ||
                 (p[0] == 192 && p[1] == 168) || (p[0] == 169 && p[1] == 254)
         }
@@ -41,12 +44,15 @@ class PairingStore(ctx: Context) {
 
     fun load(): Pairing? {
         val h = sp.getString("host", null) ?: return null
-        val t = sp.getString("token", null) ?: return null
+        val stored = sp.getString("token", null) ?: return null
+        val t = SecretBox.open(stored) ?: return null
+        // A code saved by an earlier version was plain text; store it encrypted from now on.
+        if (!SecretBox.sealed(stored)) sp.edit().putString("token", SecretBox.seal(t)).apply()
         return Pairing.build(h, sp.getInt("port", 8765), t)
     }
 
     fun save(p: Pairing) {
-        sp.edit().putString("host", p.host).putInt("port", p.port).putString("token", p.token).apply()
+        sp.edit().putString("host", p.host).putInt("port", p.port).putString("token", SecretBox.seal(p.token)).apply()
     }
 
     fun clear() {

@@ -3,9 +3,6 @@ package com.shiva.vyomplus
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import android.content.Context
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
 import com.shiva.vyomplus.net.Pairing
 import com.shiva.vyomplus.net.PairingStore
 import com.shiva.vyomplus.net.VyomClient
@@ -31,6 +28,8 @@ data class UiState(
     val conn: Conn = Conn.Unpaired,
     val tvInput: Boolean = false,
     val tvApi: Int = 0,
+    /** 0 means the TV app is too old to open apps, search, play or switch off by voice. */
+    val tvVoice: Int = 0,
     val events: Events = Events.Unknown,
     val error: String? = null,
 )
@@ -55,14 +54,7 @@ class VyomViewModel(private val app: Application) : AndroidViewModel(app) {
     private var sy = 0f
 
     init {
-        val net = app.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        VyomClient.wifi = wifi@{
-            val active = net.activeNetwork?.let { net.getNetworkCapabilities(it) }
-            // A VPN or Wi-Fi default is left alone.
-            if (active?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) != true || active.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return@wifi null
-            @Suppress("DEPRECATION")
-            net.allNetworks.firstOrNull { net.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true }
-        }
+        VyomClient.useWifi(app)
         startLoop()
         viewModelScope.launch(Dispatchers.IO) {
             var tick = 0
@@ -152,6 +144,7 @@ class VyomViewModel(private val app: Application) : AndroidViewModel(app) {
                                 conn = Conn.Connected,
                                 tvInput = j?.optBoolean("service", false) ?: false,
                                 tvApi = j?.optInt("api", 0) ?: 0,
+                                tvVoice = j?.optInt("voice", 0) ?: 0,
                                 error = null,
                             )
                         }
@@ -259,6 +252,9 @@ class VyomViewModel(private val app: Application) : AndroidViewModel(app) {
     /** [done] receives null on success, otherwise the reason, so voice can say what happened. */
     fun send(c: TvCommand, done: (String?) -> Unit = {}) {
         val p = _ui.value.pairing ?: return done("No TV is paired. Open the PAIR tab.")
+        // An old TV app answers "done" to requests it does not know, so they are stopped here.
+        val needsNewTv = c.t in setOf("open", "search", "media", "off") || (c.t == "vol" && "n" in c.args)
+        if (needsNewTv && _ui.value.conn == Conn.Connected && _ui.value.tvVoice == 0) return done("Update the Vyom app on the TV first.")
         val o = JSONObject().put("t", c.t)
         c.args.forEach { (k, v) -> o.put(k, v) }
         viewModelScope.launch { done(withContext(Dispatchers.IO) { post(p, o, c.label) }) }

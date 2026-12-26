@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+  <ImageView android:id="@+id/back_panel" android:layout_width="match_parent" android:layout_height="match_parent"
+      android:scaleType="fitXY" android:src="@drawable/tv_panel_dark" android:importantForAccessibility="no" />
+  <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:padding="6dp">
+    <LinearLayout android:id="@+id/row_top" style="@style/TvRow">
+        <TextView android:id="@+id/k_back" style="@style/TvKey" android:text="↩" android:contentDescription="back" />
+        <TextView android:id="@+id/k_up" style="@style/TvKey" android:text="▲" android:contentDescription="up" />
+        <TextView android:id="@+id/k_home" style="@style/TvKey" android:text="⌂" android:contentDescription="home" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/row_mid" style="@style/TvRow">
+        <TextView android:id="@+id/k_left" style="@style/TvKey" android:text="◀" android:contentDescription="left" />
+        <TextView android:id="@+id/k_ok" style="@style/TvKey" android:text="OK" android:contentDescription="ok" />
+        <TextView android:id="@+id/k_right" style="@style/TvKey" android:text="▶" android:contentDescription="right" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/row_low" style="@style/TvRow">
+        <TextView android:id="@+id/k_play" style="@style/TvKey" android:text="⏯" android:contentDescription="play" />
+        <TextView android:id="@+id/k_down" style="@style/TvKey" android:text="▼" android:contentDescription="down" />
+        <TextView android:id="@+id/k_voice" style="@style/TvKey" android:text="🎤" android:contentDescription="voice" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/row_vol" style="@style/TvRow">
+        <TextView android:id="@+id/k_voldown" style="@style/TvKey" android:text="VOL −" android:contentDescription="voldown" />
+        <TextView android:id="@+id/k_mute" style="@style/TvKey" android:text="MUTE" android:contentDescription="mute" />
+        <TextView android:id="@+id/k_volup" style="@style/TvKey" android:text="VOL +" android:contentDescription="volup" />
+        <TextView android:id="@+id/k_off" style="@style/TvKey" android:text="⏻" android:contentDescription="off" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/row_bar" style="@style/TvRow">
+        <TextView android:id="@+id/k_bback" style="@style/TvKey" android:text="↩" android:contentDescription="bback" />
+        <TextView android:id="@+id/k_bhome" style="@style/TvKey" android:text="⌂" android:contentDescription="bhome" />
+        <TextView android:id="@+id/k_bvoldown" style="@style/TvKey" android:text="−" android:contentDescription="bvoldown" />
+        <TextView android:id="@+id/k_bvolup" style="@style/TvKey" android:text="+" android:contentDescription="bvolup" />
+        <TextView android:id="@+id/k_bvoice" style="@style/TvKey" android:text="🎤" android:contentDescription="bvoice" />
+    </LinearLayout>
+  </LinearLayout>
+</FrameLayout>

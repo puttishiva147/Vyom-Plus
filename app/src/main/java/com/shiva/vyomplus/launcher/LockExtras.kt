@@ -23,6 +23,10 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -178,27 +182,38 @@ private fun track(ctx: Context): Track? = try {
 } catch (e: SecurityException) { null } // notification access has not been given
 
 @Composable
-private fun Player() {
+private fun rememberTrack(): Track? {
     val ctx = LocalContext.current
     var now by remember { mutableStateOf(track(ctx)) }
     LaunchedEffect(Unit) { while (true) { delay(800); now = track(ctx) } }
-    val t = now ?: return
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Glass).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (t.art != null) Image(t.art.asImageBitmap(), null, Modifier.size(46.dp).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop)
-        Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-            Text(t.title, color = Color.White, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
-            Text(t.artist, color = Color.White.copy(alpha = .7f), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    return now
+}
+
+@Composable
+private fun Player(t: Track) {
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(30.dp)).background(Color(0xD9101014)).border(1.dp, Color.White.copy(alpha = .14f), RoundedCornerShape(30.dp))
+            .padding(horizontal = 18.dp, vertical = 14.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (t.art != null) Image(t.art.asImageBitmap(), null, Modifier.size(72.dp).clip(RoundedCornerShape(18.dp)), contentScale = ContentScale.Crop)
+            Column(Modifier.weight(1f).padding(start = if (t.art != null) 14.dp else 0.dp)) {
+                Text(t.title, color = Color.White, fontSize = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
+                Text(t.artist, color = Color.White.copy(alpha = .7f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
-        MediaButton("previous") { t.controller.transportControls.skipToPrevious() }
-        MediaButton(if (t.playing) "pause" else "play") { if (t.playing) t.controller.transportControls.pause() else t.controller.transportControls.play() }
-        MediaButton("next") { t.controller.transportControls.skipToNext() }
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+            MediaButton("previous") { t.controller.transportControls.skipToPrevious() }
+            MediaButton(if (t.playing) "pause" else "play") { if (t.playing) t.controller.transportControls.pause() else t.controller.transportControls.play() }
+            MediaButton("next") { t.controller.transportControls.skipToNext() }
+        }
     }
 }
 
 @Composable
 private fun MediaButton(kind: String, onClick: () -> Unit) {
-    Box(Modifier.size(42.dp).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.size(18.dp)) {
+    Box(Modifier.size(52.dp).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.size(22.dp)) {
             val s = size.width
             fun triangle(from: Float, to: Float) = drawPath(Path().apply { moveTo(from, s * .1f); lineTo(to, s / 2); lineTo(from, s * .9f); close() }, Color.White)
             fun bar(x: Float) = drawRect(Color.White, Offset(x, s * .1f), Size(s * .18f, s * .8f))
@@ -214,12 +229,21 @@ private fun MediaButton(kind: String, onClick: () -> Unit) {
 
 /** @param mode 1 shows only which app, 2 shows the message too. Hidden apps never appear; locked apps never show text. */
 @Composable
-private fun Notes(repo: AppRepo, mode: Int, onOpen: (String, PendingIntent?) -> Unit) {
+private fun Notes(repo: AppRepo, mode: Int, room: androidx.compose.ui.unit.Dp, onOpen: (String, PendingIntent?) -> Unit) {
     val all by NotifCounts.notes.collectAsState()
     val apps by repo.apps.collectAsState()
     val shown = all.filter { it.pkg !in LP.hidden }
     var expanded by remember { mutableStateOf<String?>(null) }
-    shown.take(3).forEach { note -> key(note.key) {
+    if (shown.isEmpty()) return
+    val list = rememberLazyListState()
+    // Newest first, at the top; a new arrival brings the list back up.
+    LaunchedEffect(shown.first().key) { list.scrollToItem(0) }
+    if (shown.size > 2) Text("${shown.size} notifications", color = Color.White.copy(alpha = .85f), fontSize = 11.sp, fontWeight = FontWeight.Medium)
+    LazyColumn(
+        Modifier.fillMaxWidth().heightIn(max = room), state = list, verticalArrangement = Arrangement.spacedBy(6.dp),
+        // With everything already in view, a swipe here still unlocks.
+        userScrollEnabled = list.canScrollForward || list.canScrollBackward,
+    ) { items(shown, key = { it.key }) { note ->
         val name = apps.firstOrNull { it.pkg == note.pkg }?.let { repo.label(it) } ?: note.app
         val private = mode == 1 || note.private || note.pkg in LP.lockedApps
         val open = expanded == note.key
@@ -228,19 +252,19 @@ private fun Notes(repo: AppRepo, mode: Int, onOpen: (String, PendingIntent?) -> 
         Column(
             Modifier.fillMaxWidth()
                 .graphicsLayer { translationX = slid; alpha = 1f - (kotlin.math.abs(slid) / size.width.coerceAtLeast(1f)).coerceIn(0f, .85f) }
-                .clip(RoundedCornerShape(20.dp)).background(Glass)
+                .clip(RoundedCornerShape(16.dp)).background(Glass)
                 .pointerInput(note.key) {
                     detectHorizontalDragGestures(
                         onDragEnd = { if (kotlin.math.abs(slid) > size.width * .3f) NotifListener.dismiss(note.key) else slid = 0f },
                         onDragCancel = { slid = 0f },
                     ) { change, amount -> change.consume(); slid += amount }
                 }
-                .clickable { expanded = if (open) null else note.key }.padding(10.dp),
+                .clickable { expanded = if (open) null else note.key }.padding(horizontal = 12.dp, vertical = 8.dp),
         ) { Row(verticalAlignment = Alignment.CenterVertically) {
-            AppIcon(repo, note.pkg, 34.dp)
+            AppIcon(repo, note.pkg, 28.dp)
             Column(Modifier.weight(1f).padding(start = 10.dp)) {
                 Text(if (private || note.title.isBlank()) name else note.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(if (private) "New notification" else note.text, color = Color.White.copy(alpha = .78f), fontSize = 12.sp, maxLines = if (open) 8 else 2, overflow = TextOverflow.Ellipsis)
+                Text(if (private) "New notification" else note.text, color = Color.White.copy(alpha = .78f), fontSize = 12.sp, maxLines = if (open) 8 else 1, overflow = TextOverflow.Ellipsis)
             }
         }
             if (open) Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
@@ -249,7 +273,6 @@ private fun Notes(repo: AppRepo, mode: Int, onOpen: (String, PendingIntent?) -> 
             }
         }
     } }
-    if (shown.size > 3) Text("+${shown.size - 3} more", color = Color.White.copy(alpha = .8f), fontSize = 11.sp)
 }
 
 @Composable
@@ -260,7 +283,7 @@ private fun NoteAction(label: String, onClick: () -> Unit) {
 
 /** A large liquid ring that fills to the battery level while the phone is on charge. */
 @Composable
-private fun Charging() {
+private fun Charging(across: androidx.compose.ui.unit.Dp) {
     val (level, plugged) = rememberPower()
     if (!plugged) return
     // Driven by the frame clock, so it moves even when the phone has animations turned down.
@@ -268,7 +291,7 @@ private fun Charging() {
     LaunchedEffect(Unit) { while (true) withFrameMillis { time = it } }
     val green = Color(0xFF7CF58A)
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(132.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(across), contentAlignment = Alignment.Center) {
             Canvas(Modifier.fillMaxSize()) {
                 val r = size.width / 2
                 val beat = (time % 1800) / 1800f
@@ -325,13 +348,18 @@ private fun FingerButton(onClick: () -> Unit) {
 fun BoxScope.LockLive(repo: AppRepo, height: androidx.compose.ui.unit.Dp, onOpen: (String, PendingIntent?) -> Unit, onUnlock: () -> Unit) {
     val ctx = LocalContext.current
     val notes = LockStore.option(ctx, "notes", 2)
+    val playing = if (LockStore.option(ctx, "music", 1) == 1) rememberTrack() else null
+    val (_, plugged) = rememberPower()
+    val charging = plugged && LockStore.option(ctx, "charging", 1) == 1
+    // The list gets what the player and the charging ring leave free, so nothing is pushed off or squeezed.
+    val room = height * (.36f - (if (playing != null) .12f else 0f) - (if (charging) .08f else 0f))
     Column(
         Modifier.align(Alignment.BottomCenter).padding(horizontal = 18.dp).padding(bottom = height * .14f),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (LockStore.option(ctx, "music", 1) == 1) Player()
-        if (notes != 0) Notes(repo, notes, onOpen)
-        if (LockStore.option(ctx, "charging", 1) == 1) Charging()
+        playing?.let { Player(it) }
+        if (notes != 0) Notes(repo, notes, room, onOpen)
+        if (charging) Charging(if (playing != null || notes != 0 && NotifCounts.notes.collectAsState().value.isNotEmpty()) 88.dp else 132.dp)
         if (LockStore.option(ctx, "finger", 0) == 1) FingerButton(onUnlock)
     }
 }

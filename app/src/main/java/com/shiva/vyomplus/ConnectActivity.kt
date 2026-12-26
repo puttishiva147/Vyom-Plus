@@ -27,14 +27,17 @@ class ConnectActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { VyomPlusTheme { Root(vm) } }
+        val voice = intent.getBooleanExtra(VOICE, false)
+        setContent { VyomPlusTheme { Root(vm, voice) } }
     }
+
+    companion object { const val VOICE = "voice" }
 }
 
 @Composable
-private fun Root(vm: VyomViewModel) {
+private fun Root(vm: VyomViewModel, voice: Boolean) {
     val ui by vm.ui.collectAsState()
-    var tab by remember { mutableStateOf(if (ui.pairing == null) Tab.Pair else Tab.Remote) }
+    var tab by remember { mutableStateOf(if (ui.pairing == null) Tab.Pair else if (voice) Tab.Voice else Tab.Remote) }
 
     val notif = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
     LaunchedEffect(Unit) { if (Build.VERSION.SDK_INT >= 33) notif.launch(Manifest.permission.POST_NOTIFICATIONS) }
@@ -64,7 +67,7 @@ private fun Root(vm: VyomViewModel) {
             when (tab) {
                 Tab.Remote -> RemoteScreen(vm)
                 Tab.Keys -> KeysScreen(vm)
-                Tab.Voice -> VoiceScreen(vm)
+                Tab.Voice -> VoiceScreen(vm, listenNow = voice)
                 Tab.Activity -> Box(Modifier.verticalScroll(rememberScrollState())) { ActivityScreen(vm) }
                 Tab.Pair -> PairScreen(vm)
             }

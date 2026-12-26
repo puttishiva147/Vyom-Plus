@@ -123,7 +123,7 @@ fun LockStudio(repo: AppRepo, apps: List<AppInfo>) {
         pick("Charging animation", "charging", 1, onOff)
         pick("Status icons on top", "header", 1, onOff)
         pick("Fingerprint button", "finger", 0, onOff)
-        pick("Shortcut design", "shortcutLook", 0, listOf("Colour tile", "Dot ring", "Dark tile", "Icon only"))
+        pick("Shortcut design", "shortcutLook", 0, listOf("Glass", "Dot ring", "Dark tile", "Icon only"))
         pick("Double-tap to sleep", "doubletap", 1, onOff)
         pick("Show as soon as screen goes off", "instant", 1, onOff)
         pick("Swipe needed to unlock", "swipe", 25, listOf("Short", "Medium", "Long"), listOf(12, 25, 40))

@@ -36,3 +36,35 @@ class VoiceCommandsTest {
         assertEquals(false, matchesQuery("Camera", "xyz"))
     }
 }
+
+class VoiceRequestTest {
+    private fun one(s: String) = com.shiva.vyomplus.VoiceCommands.parse(s)
+    private fun check(s: String, t: String, vararg args: Pair<String, Any>) {
+        org.junit.Assert.assertEquals(s, t, one(s)?.t)
+        args.forEach { org.junit.Assert.assertEquals(s, it.second, one(s)?.args?.get(it.first)) }
+    }
+
+    @org.junit.Test fun appsSearchPowerAndVolume() {
+        check("open YouTube", "open", "q" to "youtube")
+        check("netflix kholo", "open", "q" to "netflix")
+        check("यूट्यूब खोलो", "open", "q" to "youtube")
+        check("home kholo", "global", "a" to "home")
+        check("youtube par arijit songs chalao", "search", "q" to "arijit songs", "site" to "youtube")
+        check("search weather today", "search", "q" to "weather today", "site" to "google")
+        check("search", "vyom", "a" to "spotlight")
+        check("TV band karo", "off")
+        check("power off", "off")
+        check("volume 40", "vol", "d" to "set", "n" to 40)
+        check("volume full karo", "vol", "d" to "set", "n" to 100)
+        check("volume 5 badhao", "vol", "d" to "up", "n" to 5)
+        check("volume kam karo", "vol", "d" to "down")
+        check("pause karo", "media", "a" to "pause")
+        check("type hello", "text", "s" to "hello")
+    }
+
+    @org.junit.Test fun twoRequestsInOneSentence() {
+        val both = com.shiva.vyomplus.VoiceCommands.parseAll("youtube kholo aur volume badhao")
+        org.junit.Assert.assertEquals(listOf("open", "vol"), both.map { it.t })
+        org.junit.Assert.assertEquals(1, com.shiva.vyomplus.VoiceCommands.parseAll("search tom and jerry").size)
+    }
+}

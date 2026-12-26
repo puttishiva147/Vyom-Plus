@@ -329,12 +329,7 @@ private fun Segments(text: String, height: Dp, ink: Color) {
     }
 }
 
-private val TILES = mapOf(
-    "torch" to (Color(0xFFFFD24A) to Color(0xFFFF8A00)), "camera" to (Color(0xFFB06CFF) to Color(0xFF5B3DF5)),
-    "wifi" to (Color(0xFF4FC3FF) to Color(0xFF1971F0)), "bluetooth" to (Color(0xFF7C8CFF) to Color(0xFF3346C8)),
-    "alarm" to (Color(0xFFFF8A65) to Color(0xFFE53965)), "phone" to (Color(0xFF5EE27A) to Color(0xFF0FA958)),
-    "settings" to (Color(0xFF9AA5B1) to Color(0xFF4A5563)),
-)
+private val BUILT_IN = setOf("torch", "camera", "wifi", "bluetooth", "alarm", "phone", "settings")
 
 @Composable
 private fun Shortcut(key: String, size: Dp, tint: Color, torchOn: Boolean, preview: Boolean, onShortcut: (String) -> Unit) {
@@ -342,20 +337,18 @@ private fun Shortcut(key: String, size: Dp, tint: Color, torchOn: Boolean, previ
     val on = key == "torch" && torchOn
     val look = LockStore.option(ctx, "shortcutLook", 0)
     val accent = LP.accentColor
-    val shape = if (look == 1) CircleShape else RoundedCornerShape(size * .34f)
-    val colours = TILES[key]
-    // The colourful look: a lit gradient per action, turning white while the torch is on.
-    val glossy = look == 0 && colours != null
+    // Plain and even: the same quiet glass circle for every shortcut, white while the torch is on.
+    val shape = CircleShape
+    val builtIn = key in BUILT_IN
     val fill = when {
-        glossy && on -> Brush.verticalGradient(listOf(Color.White, Color(0xFFFFF3D0)))
-        glossy -> Brush.verticalGradient(listOf(colours!!.first, colours.second))
-        on -> androidx.compose.ui.graphics.SolidColor(accent)
-        look == 3 || (look == 0 && colours == null) -> androidx.compose.ui.graphics.SolidColor(Color.Transparent)
-        else -> androidx.compose.ui.graphics.SolidColor(Color(0xCC0B0B0C))
+        on -> Color.White
+        look == 3 -> Color.Transparent
+        look == 2 -> Color(0xE60B0B0C)
+        else -> Color(0x73101014)
     }
     Box(
         Modifier.size(size).clip(shape).background(fill)
-            .then(if (glossy) Modifier.border(1.dp, Color.White.copy(alpha = .3f), shape) else Modifier)
+            .then(if (look == 0) Modifier.border(1.dp, Color.White.copy(alpha = .22f), shape) else Modifier)
             .drawBehind {
                 val r = this.size.minDimension / 2
                 // Dot ring: the Vyom+ orbit drawn around the glyph.
@@ -368,12 +361,11 @@ private fun Shortcut(key: String, size: Dp, tint: Color, torchOn: Boolean, previ
         contentAlignment = Alignment.Center,
     ) {
         val ink = when {
-            glossy && on -> Color(0xFFFF8A00)
-            glossy -> Color.White
             on -> Color.Black
+            look == 0 -> Color.White
             else -> tint
         }
-        if (colours != null) LockIcon(key, ink, size * .5f)
+        if (builtIn) LockIcon(key, ink, size * .42f)
         else {
             val icon = remember(key) {
                 try {
@@ -383,7 +375,7 @@ private fun Shortcut(key: String, size: Dp, tint: Color, torchOn: Boolean, previ
                 } catch (e: Exception) { null }
             }
             // An app keeps its own icon, filling the tile.
-            if (icon != null) Image(icon, null, Modifier.size(if (look == 0) size else size * .66f).clip(if (look == 0) shape else CircleShape))
+            if (icon != null) Image(icon, null, Modifier.size(size * .62f).clip(CircleShape))
             else VIcon("apps", ink, size * .45f)
         }
     }

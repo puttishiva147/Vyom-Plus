@@ -1,6 +1,7 @@
 package com.shiva.vyomplus.net
 
 import android.net.Network
+import android.net.NetworkCapabilities
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -14,6 +15,18 @@ object VyomClient {
 
     /** Wi-Fi network to use when the phone's default network is something else (Wi-Fi without internet). */
     @Volatile var wifi: (() -> Network?)? = null
+
+    /** Sends through Wi-Fi when the phone's default network is mobile data, which cannot reach the TV. */
+    fun useWifi(context: android.content.Context) {
+        val net = context.applicationContext.getSystemService(android.net.ConnectivityManager::class.java)
+        wifi = wifi@{
+            val active = net.activeNetwork?.let { net.getNetworkCapabilities(it) }
+            // A VPN or Wi-Fi default is left alone.
+            if (active?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) != true || active.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return@wifi null
+            @Suppress("DEPRECATION")
+            net.allNetworks.firstOrNull { net.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true }
+        }
+    }
 
     private fun open(p: Pairing, path: String, method: String, readTimeout: Int): HttpURLConnection {
         val url = URL(p.base + path)

@@ -25,6 +25,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
@@ -92,13 +94,13 @@ fun RemoteScreen(vm: VyomViewModel) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             VxButton("SPOTLIGHT", Modifier.weight(1f)) { vm.send("vyom", "a" to "spotlight", label = "Spotlight") }
             VxButton("TERMINAL", Modifier.weight(1f)) { vm.send("vyom", "a" to "terminal", label = "Terminal") }
+            VxButton("TV OFF", Modifier.weight(1f)) { vm.send(TvCommand("off", emptyMap(), "Power off")) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             VxButton("TV ALERTS", Modifier.weight(1f)) { vm.send("global", "a" to "notifications", label = "TV notifications") }
             VxButton("POWER", Modifier.weight(1f)) { vm.send("global", "a" to "power", label = "Power menu") }
             VxButton("SHOT", Modifier.weight(1f)) { vm.send("global", "a" to "screenshot", label = "Screenshot") }
         }
-        Mono("Arrow keys and OK need Android 13+ on the TV. The cursor works on every version.", Vx.Dim, 11)
     }
 }
 
@@ -138,17 +140,18 @@ fun KeysScreen(vm: VyomViewModel) {
 // ---------------------------------------------------------------- voice
 
 @Composable
-fun VoiceScreen(vm: VyomViewModel) {
+fun VoiceScreen(vm: VyomViewModel, listenNow: Boolean = false) {
     val ctx = LocalContext.current
     var commandMode by remember { mutableStateOf(true) }
     var lang by remember { mutableStateOf("en-IN") }
     var listening by remember { mutableStateOf(false) }
     var heard by remember { mutableStateOf("") }
     var note by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
 
     fun handle(alternatives: List<String>) {
         // Any of the recogniser's guesses may be the one that is a command.
-        val command = if (commandMode) alternatives.firstNotNullOfOrNull { t -> VoiceCommands.parse(t)?.let { t to it } } else null
+        val command = if (commandMode) alternatives.firstNotNullOfOrNull { t -> VoiceCommands.parseAll(t).takeIf { it.isNotEmpty() }?.let { t to it } } else null
         heard = command?.first ?: alternatives.first()
         when {
             !commandMode -> {
@@ -156,8 +159,14 @@ fun VoiceScreen(vm: VyomViewModel) {
                 vm.send(TvCommand("text", mapOf("s" to heard), "Typed text")) { note = it ?: "Typed on TV" }
             }
             command != null -> {
-                note = "Sending: ${command.second.label}"
-                vm.send(command.second) { note = it?.let { why -> "${command.second.label} failed: $why" } ?: "Done: ${command.second.label}" }
+                note = "Sending: " + command.second.joinToString { it.label }
+                scope.launch {
+                    command.second.forEachIndexed { i, c ->
+                        // An app that was just opened gets a moment before the next request.
+                        if (i > 0) delay(if (command.second[i - 1].t == "open") 2000 else 400)
+                        vm.send(c) { note = it?.let { why -> "${c.label} failed: $why" } ?: "Done: ${c.label}" }
+                    }
+                }
             }
             else -> note = "Not a command. Switch to TYPE to dictate."
         }
@@ -201,7 +210,10 @@ fun VoiceScreen(vm: VyomViewModel) {
         else launcher.launch(Manifest.permission.RECORD_AUDIO)
     }
 
-    Column(Modifier.padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    // Opened from the home screen's microphone: start listening without another tap.
+    LaunchedEffect(Unit) { if (listenNow) toggle() }
+
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             VxButton("COMMAND", active = commandMode) { commandMode = true }
             VxButton("TYPE", active = !commandMode) { commandMode = false }
@@ -221,7 +233,7 @@ fun VoiceScreen(vm: VyomViewModel) {
             Mono(heard.ifBlank { "..." }, Vx.Ivory, 15)
             note?.let { Mono(it, Vx.Ember, 12) }
         }
-        Mono("COMMAND: home, back, volume badhao, mute, scroll down, पीछे, search, up/down/left/right, ok.\nTYPE: whatever you say is typed into the focused field on the TV.", Vx.Dim, 11)
+        Mono("COMMAND: youtube kholo, youtube par arijit songs, search weather, play, pause, next, volume 40, volume badhao, mute, TV band karo, home, back, up/down/left/right, ok. Join two with \"aur\".\nTYPE: whatever you say is typed into the focused field on the TV.", Vx.Dim, 11)
     }
 }
 

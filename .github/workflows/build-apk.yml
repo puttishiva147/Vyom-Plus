@@ -49,6 +49,20 @@ jobs:
         run: |
           grep -E '^e: |FAILED|AAPT: error|What went wrong' -A1 build.log | head -40 | sed 's/^/::error::/'
 
+      # Facts for the privacy audit: what the finished APK really asks for and contains.
+      - name: Privacy facts
+        run: |
+          set -o pipefail
+          note() { sed 's/%/%25/g' | head -c 60000 | sed -z 's/\n/%0A/g' | { printf '::notice title=%s::' "$1"; cat; echo; }; }
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          aapt2=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
+          "$aapt2" dump permissions "$apk" | note "APK permissions"
+          "$aapt2" dump xmltree --file AndroidManifest.xml "$apk" \
+            | awk '/E: (activity|service|receiver|provider)/{t=$2} /:name\(/{split($0,a,"\""); if(t!=""){print t" "a[2]; t=""}} /:exported\(/{sub(/.*=/,""); print "   exported="$0}' | note "APK components"
+          gradle :app:dependencies --configuration debugRuntimeClasspath --no-daemon -q \
+            | grep -oE '[A-Za-z0-9._-]+:[A-Za-z0-9._-]+:[0-9][A-Za-z0-9._-]*' \
+            | grep -vE '^(androidx\.|org\.jetbrains)' | sort -u | note "Non-AndroidX libraries"
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:

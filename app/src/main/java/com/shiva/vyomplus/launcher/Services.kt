@@ -240,7 +240,10 @@ class VyomPlusA11y : AccessibilityService() {
     }
 }
 
-class LockNote(val key: String, val pkg: String, val app: String, val title: String, val text: String, val open: PendingIntent?, val private: Boolean)
+class LockNote(
+    val key: String, val pkg: String, val app: String, val title: String, val text: String, val open: PendingIntent?, val private: Boolean,
+    val ongoing: Boolean = false, val buttons: List<NoteButton> = emptyList(), val progress: Float? = null,
+)
 
 /** Unread counts for icon badges, and the latest notifications for the lock screen. Nothing is stored or sent anywhere. */
 object NotifCounts {
@@ -248,9 +251,17 @@ object NotifCounts {
     /** Newest first; only used by the lock screen. */
     val notes = MutableStateFlow<List<LockNote>>(emptyList())
 
+    /** Playing on this phone or on a TV, from the notifications that control it. */
+    val media = MutableStateFlow<List<LockMedia>>(emptyList())
+
+    /** An ongoing notification is shown when there is something to see or press, not for mere background work. */
+    private fun worthShowing(n: Notification) = !n.actions.isNullOrEmpty() ||
+        n.extras.getInt(Notification.EXTRA_PROGRESS_MAX) > 0 || n.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER) ||
+        n.category == Notification.CATEGORY_NAVIGATION || n.category == Notification.CATEGORY_CALL
+
     private fun read(ctx: Context, active: Array<StatusBarNotification>?): List<LockNote> =
         active.orEmpty().filter {
-            !it.isOngoing && it.notification.flags and Notification.FLAG_GROUP_SUMMARY == 0 &&
+            (!it.isOngoing || worthShowing(it.notification)) && !isMedia(it.notification) && it.notification.flags and Notification.FLAG_GROUP_SUMMARY == 0 &&
                 it.notification.visibility != Notification.VISIBILITY_SECRET
         }.sortedByDescending { it.postTime }.take(20).map {
             val n = it.notification
@@ -259,12 +270,15 @@ object NotifCounts {
                 try { ctx.packageManager.getApplicationLabel(ctx.packageManager.getApplicationInfo(it.packageName, 0)).toString() } catch (e: Exception) { it.packageName },
                 n.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty(),
                 n.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty(),
-                n.contentIntent, false,
+                n.contentIntent, false, it.isOngoing, noteButtons(ctx, n, 3),
+                n.extras.getInt(Notification.EXTRA_PROGRESS_MAX).takeIf { max -> max > 0 }
+                    ?.let { max -> (n.extras.getInt(Notification.EXTRA_PROGRESS).toFloat() / max).coerceIn(0f, 1f) },
             )
         }
 
     internal fun publishNotes(ctx: Context, active: Array<StatusBarNotification>?) {
         notes.value = try { read(ctx, active) } catch (e: RuntimeException) { return }
+        media.value = try { readMedia(ctx, active) } catch (e: RuntimeException) { emptyList() }
     }
 
     internal fun aggregate(active: Array<StatusBarNotification>?): Map<String, Int> {
@@ -333,6 +347,7 @@ class NotifListener : NotificationListenerService() {
         mainHandler.removeCallbacks(refreshTask)
         NotifCounts.counts.value = emptyMap()
         NotifCounts.notes.value = emptyList()
+        NotifCounts.media.value = emptyList()
         super.onListenerDisconnected()
     }
 

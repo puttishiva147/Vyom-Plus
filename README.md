@@ -118,3 +118,4 @@ QR scanning uses Google Play services' code scanner (`play-services-code-scanner
 - Google's diagnostics upload from the ML Kit libraries is switched off; the build fails if it returns.
 - TV Connect accepts only real private IPv4 addresses and follows no redirects; the pairing code is encrypted.
 - Locked apps ask for the PIN from the lock screen too; wrong PIN pauses survive restarts.
+- 0.13.1: the lock screen shows Cast and TV controls, ongoing notifications and notification buttons.

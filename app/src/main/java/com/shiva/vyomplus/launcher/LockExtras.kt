@@ -41,6 +41,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -227,6 +228,47 @@ private fun MediaButton(kind: String, onClick: () -> Unit) {
     }
 }
 
+/** Runs a notification's button, going through the unlock first when it needs one. */
+private fun press(button: NoteButton, pkg: String, onOpen: (String, PendingIntent?) -> Unit) {
+    if (button.locked || pkg in LP.lockedApps) onOpen(pkg, button.intent)
+    else try { button.intent.send() } catch (e: PendingIntent.CanceledException) {}
+}
+
+/** A player with the notification's own buttons: phone apps, and Cast or TV sessions. */
+@Composable
+private fun MediaCard(repo: AppRepo, m: LockMedia, onOpen: (String, PendingIntent?) -> Unit) {
+    val apps by repo.apps.collectAsState()
+    val private = m.pkg in LP.lockedApps
+    val app = apps.firstOrNull { it.pkg == m.pkg }?.let { repo.label(it) }
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Color(0xD9101014)).border(1.dp, Color.White.copy(alpha = .14f), RoundedCornerShape(26.dp))
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+    ) {
+        Row(Modifier.clickable { onOpen(m.pkg, m.open) }, verticalAlignment = Alignment.CenterVertically) {
+            if (m.art != null && !private) Image(m.art.asImageBitmap(), null, Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)), contentScale = ContentScale.Crop)
+            else AppIcon(repo, m.pkg, 40.dp)
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                Text(if (private || m.title.isBlank()) app ?: "Playing" else m.title, color = Color.White, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
+                if (!private && m.sub.isNotBlank()) Text(m.sub, color = Color.White.copy(alpha = .7f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+            m.buttons.forEach { button ->
+                Box(Modifier.size(46.dp).clip(CircleShape).clickable { press(button, m.pkg, onOpen) }, contentAlignment = Alignment.Center) {
+                    if (button.icon != null) Image(button.icon.asImageBitmap(), button.label, Modifier.size(24.dp), colorFilter = ColorFilter.tint(Color.White))
+                    else Text(button.label.take(8), color = Color.White, fontSize = 11.sp, maxLines = 1)
+                }
+            }
+            // Some players list no buttons; the session itself can still be controlled.
+            if (m.buttons.isEmpty()) m.controller?.let { c ->
+                MediaButton("previous") { c.transportControls.skipToPrevious() }
+                MediaButton("play") { if (c.playbackState?.state == PlaybackState.STATE_PLAYING) c.transportControls.pause() else c.transportControls.play() }
+                MediaButton("next") { c.transportControls.skipToNext() }
+            }
+        }
+    }
+}
+
 /** @param mode 1 shows only which app, 2 shows the message too. Hidden apps never appear; locked apps never show text. */
 @Composable
 private fun Notes(repo: AppRepo, mode: Int, room: androidx.compose.ui.unit.Dp, onOpen: (String, PendingIntent?) -> Unit) {
@@ -248,12 +290,14 @@ private fun Notes(repo: AppRepo, mode: Int, room: androidx.compose.ui.unit.Dp, o
         val private = mode == 1 || note.private || note.pkg in LP.lockedApps
         val open = expanded == note.key
         var slid by remember { mutableFloatStateOf(0f) }
+        // Something still going on cannot be cleared, so it does not slide.
         // Swipe sideways to clear it; tap to read it here, so the phone's own lock is not brought up by accident.
         Column(
             Modifier.fillMaxWidth()
                 .graphicsLayer { translationX = slid; alpha = 1f - (kotlin.math.abs(slid) / size.width.coerceAtLeast(1f)).coerceIn(0f, .85f) }
                 .clip(RoundedCornerShape(16.dp)).background(Glass)
-                .pointerInput(note.key) {
+                .pointerInput(note.key, note.ongoing) {
+                    if (note.ongoing) return@pointerInput
                     detectHorizontalDragGestures(
                         onDragEnd = { if (kotlin.math.abs(slid) > size.width * .3f) NotifListener.dismiss(note.key) else slid = 0f },
                         onDragCancel = { slid = 0f },
@@ -267,8 +311,17 @@ private fun Notes(repo: AppRepo, mode: Int, room: androidx.compose.ui.unit.Dp, o
                 Text(if (private) "New notification" else note.text, color = Color.White.copy(alpha = .78f), fontSize = 12.sp, maxLines = if (open) 8 else 1, overflow = TextOverflow.Ellipsis)
             }
         }
+            if (!private) note.progress?.let { done ->
+                Box(Modifier.fillMaxWidth().padding(top = 6.dp).height(3.dp).background(Color.White.copy(alpha = .2f))) {
+                    Box(Modifier.fillMaxWidth(done).fillMaxHeight().background(Color.White))
+                }
+            }
+            // Buttons of things in progress (a timer, a call, directions) show at once; others after a tap.
+            if (!private && note.buttons.isNotEmpty() && (open || note.ongoing)) Row(
+                Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            ) { note.buttons.forEach { button -> NoteAction(button.label) { press(button, note.pkg, onOpen) } } }
             if (open) Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-                NoteAction("Clear") { NotifListener.dismiss(note.key) }
+                if (!note.ongoing) NoteAction("Clear") { NotifListener.dismiss(note.key) }
                 NoteAction("Open (unlock)") { onOpen(note.pkg, note.open) }
             }
         }
@@ -348,18 +401,24 @@ private fun FingerButton(onClick: () -> Unit) {
 fun BoxScope.LockLive(repo: AppRepo, height: androidx.compose.ui.unit.Dp, onOpen: (String, PendingIntent?) -> Unit, onUnlock: () -> Unit) {
     val ctx = LocalContext.current
     val notes = LockStore.option(ctx, "notes", 2)
-    val playing = if (LockStore.option(ctx, "music", 1) == 1) rememberTrack() else null
+    val music = LockStore.option(ctx, "music", 1) == 1
+    val all by NotifCounts.media.collectAsState()
+    val cards = if (music) all.filter { it.pkg !in LP.hidden }.take(2) else emptyList()
+    // A player without a media notification is still found through its session.
+    val playing = if (music && cards.isEmpty()) rememberTrack() else null
     val (_, plugged) = rememberPower()
     val charging = plugged && LockStore.option(ctx, "charging", 1) == 1
     // The list gets what the player and the charging ring leave free, so nothing is pushed off or squeezed.
-    val room = height * (.36f - (if (playing != null) .12f else 0f) - (if (charging) .08f else 0f))
+    val players = if (cards.isNotEmpty()) cards.size else if (playing != null) 1 else 0
+    val room = height * (.36f - .12f * players - (if (charging) .08f else 0f))
     Column(
         Modifier.align(Alignment.BottomCenter).padding(horizontal = 18.dp).padding(bottom = height * .14f),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        cards.forEach { MediaCard(repo, it, onOpen) }
         playing?.let { Player(it) }
         if (notes != 0) Notes(repo, notes, room, onOpen)
-        if (charging) Charging(if (playing != null || notes != 0 && NotifCounts.notes.collectAsState().value.isNotEmpty()) 88.dp else 132.dp)
+        if (charging) Charging(if (players > 0 || notes != 0 && NotifCounts.notes.collectAsState().value.isNotEmpty()) 88.dp else 132.dp)
         if (LockStore.option(ctx, "finger", 0) == 1) FingerButton(onUnlock)
     }
 }

@@ -47,7 +47,7 @@ val DATA_USED = Doc(
         "Hidden and locked apps" to "Their package names. Stays on the phone; included in a backup, so export asks for your PIN.",
         "PIN" to "Only a salted PBKDF2 hash. The PIN itself is never stored. Not in backups.",
         "Fingerprint" to "Android checks it and tells Vyom+ yes or no. Vyom+ never sees the fingerprint. Any fingerprint enrolled on the phone is accepted.",
-        "Notifications (if allowed)" to "App, title and text, for badges and the lock screen. Held in memory, not saved, not sent. Locked apps show no text; hidden apps are left out.",
+        "Notifications (if allowed)" to "App, title, text and buttons, for badges, the lock screen and its players (including TV and Cast controls). Held in memory, not saved, not sent. Locked apps show no text; hidden apps are left out.",
         "Music playing (if allowed)" to "Title, artist and picture for the player controls. Not saved or sent.",
         "Phone lock keypad (if allowed)" to "The accessibility service looks at the phone's lock screen only to see whether its keypad is open, and at which app is in front. Nothing is recorded.",
         "Microphone" to "Only after you tap it. Audio goes to your phone's speech service; Vyom+ gets the words and does not save them.",

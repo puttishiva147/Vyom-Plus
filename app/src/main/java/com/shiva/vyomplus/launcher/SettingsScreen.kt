@@ -686,7 +686,25 @@ private fun AccessPage() {
     status("Notification badges", remember(resumed) { notificationListenerOn(ctx) }, "badges, media controls and lock screen notifications; kept on this phone") {
         open(ctx, Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
     }
-    status("Vyom+ Navigation", navigation, "lock, recents, screenshot; only checks whether the lock keypad is open") { open(ctx, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+    val stopped = remember(resumed, navigation) { com.shiva.vyomplus.Health.navigationStopped(ctx) }
+    Link("Vyom+ Navigation", when {
+        stopped -> "Stopped by the phone · turn it off and on again"
+        navigation -> "On · lock, recents, screenshot; only checks whether the lock keypad is open"
+        else -> "Off · lock, recents, screenshot; only checks whether the lock keypad is open"
+    }) { open(ctx, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+    var keep by remember { mutableStateOf(com.shiva.vyomplus.KeepAlive.wanted(ctx)) }
+    status("Keep Vyom+ running", keep, "quiet notification so the phone is less likely to close the lock screen and ball; tap to change") {
+        keep = !keep
+        com.shiva.vyomplus.KeepAlive.set(ctx, keep)
+    }
+    Link("Allow in battery settings", "Set Vyom+ to unrestricted, and turn on Auto launch in App info") {
+        open(ctx, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}")))
+    }
+    Link("Copy problem report", "Why Vyom+ last stopped; stays on this phone until you paste it") {
+        ctx.getSystemService(android.content.ClipboardManager::class.java)
+            .setPrimaryClip(android.content.ClipData.newPlainText("Vyom+ report", com.shiva.vyomplus.Health.report(ctx)))
+        toast(ctx, "Report copied. Paste it in the chat.")
+    }
     status("Brightness and rotation", remember(resumed) { Settings.System.canWrite(ctx) }, "used by the control centre") {
         open(ctx, Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:${ctx.packageName}")))
     }

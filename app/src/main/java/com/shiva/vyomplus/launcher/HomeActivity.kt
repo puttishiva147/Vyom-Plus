@@ -166,7 +166,16 @@ class HomeActivity : FragmentActivity() {
 
     override fun onStart() { super.onStart(); widgets.host.startListening() }
     override fun onStop() { widgets.host.stopListening(); super.onStop() }
-    override fun onResume() { super.onResume(); HomeSignal.resume++ }
+    private var warned = false
+    override fun onResume() {
+        super.onResume()
+        HomeSignal.resume++
+        com.shiva.vyomplus.KeepAlive.sync(this)
+        if (!warned && com.shiva.vyomplus.Health.navigationStopped(this)) {
+            warned = true
+            toast(this, "The phone stopped Vyom+ Navigation. In Settings > Accessibility, turn it off and on again.")
+        }
+    }
     override fun onDestroy() {
         getSystemService(LauncherApps::class.java)?.unregisterCallback(profileApps); unregisterReceiver(pkgReceiver); super.onDestroy() }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); HomeSignal.tick++ }

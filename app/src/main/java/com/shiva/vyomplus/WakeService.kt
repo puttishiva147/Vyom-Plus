@@ -118,7 +118,7 @@ class WakeService : Service() {
             var problem: String? = null
             commands.forEachIndexed { i, c ->
                 if (i > 0) Thread.sleep(if (commands[i - 1].t == "open") 2500 else 400)
-                if (problem == null) problem = TvLink.run(app, c)
+                if (problem == null) problem = try { TvLink.run(app, c) } catch (e: Exception) { Health.note(app, "hey tv", e); tr("The TV is not answering") }
             }
             val result = problem ?: commands.joinToString { it.label }
             main.post { if (running) show(result); Toast.makeText(app, result, Toast.LENGTH_SHORT).show() }

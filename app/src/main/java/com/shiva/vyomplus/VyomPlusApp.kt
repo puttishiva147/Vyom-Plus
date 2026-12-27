@@ -5,6 +5,7 @@ import android.app.Application
 class VyomPlusApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        Health.watch(this)
         Lang.load(this)
         Notifier.ensureChannel(this)
         com.shiva.vyomplus.launcher.LP.init(this)

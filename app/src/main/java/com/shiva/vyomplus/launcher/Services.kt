@@ -37,6 +37,7 @@ class VyomPlusA11y : AccessibilityService() {
         listening = true
         syncOrb()
         LockOverlay.prepare(this)
+        com.shiva.vyomplus.KeepAlive.sync(this)
     }
 
     private var listening = false
@@ -169,18 +170,26 @@ class VyomPlusA11y : AccessibilityService() {
     /** Brings the orb back after a lock, even where the phone skips the unlock broadcast. */
     private fun restoreOrb() {
         if (!LP.orb || lock != null || getSystemService(KeyguardManager::class.java).isKeyguardLocked) return
-        val current = orb ?: Orb(this).also { orb = it }
-        if (!current.shown) current.show()
+        guarded("orb") {
+            val current = orb ?: Orb(this).also { orb = it }
+            if (!current.shown) current.show()
+        }
+    }
+
+    private inline fun guarded(where: String, work: () -> Unit) {
+        try { work() } catch (e: Exception) { com.shiva.vyomplus.Health.note(this, where, e) }
     }
 
     /** Shows, hides or redraws the floating orb to match the settings. */
     fun syncOrb() {
-        orb?.hide()
-        orb = if (LP.orb) Orb(this).also { it.show() } else null
+        guarded("orb") {
+            orb?.hide()
+            orb = if (LP.orb) Orb(this).also { it.show() } else null
+        }
     }
 
     private val screenEvents = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) {
+        override fun onReceive(context: Context, intent: Intent) = guarded("screen") {
             when (intent.action) {
                 Intent.ACTION_SCREEN_OFF -> {
                     stopWatching()
@@ -218,7 +227,9 @@ class VyomPlusA11y : AccessibilityService() {
         if (listening) { unregisterReceiver(screenEvents); listening = false }
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) = guarded("event") { handle(event) }
+
+    private fun handle(event: AccessibilityEvent?) {
         restoreOrb()
         // A call or alarm screen must never be left underneath the lock screen.
         val from = event?.packageName?.toString() ?: return
@@ -237,6 +248,7 @@ class VyomPlusA11y : AccessibilityService() {
         release()
         instance = null
         enabled.value = false
+        stopService(Intent(this, com.shiva.vyomplus.KeepAlive::class.java))
         return super.onUnbind(intent)
     }
 

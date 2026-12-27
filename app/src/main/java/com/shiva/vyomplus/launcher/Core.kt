@@ -118,7 +118,7 @@ fun openShade(ctx: Context) {
 }
 
 fun a11y(ctx: Context, action: Int, what: String) {
-    if (!VyomPlusA11y.act(action)) toast(ctx, "$what needs Vyom+ Navigation (Settings > Access)")
+    if (!VyomPlusA11y.act(action)) toast(ctx, if (com.shiva.vyomplus.Health.navigationStopped(ctx)) "Vyom+ Navigation was stopped by the phone. Turn it off and on again in Accessibility." else "$what needs Vyom+ Navigation (Settings > Access)")
 }
 
 /** Flashlight, with live on/off state. */

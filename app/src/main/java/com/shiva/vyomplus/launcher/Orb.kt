@@ -50,12 +50,13 @@ class Orb(private val service: AccessibilityService) {
         val p = params(size, size)
         p.x = if (store.getBoolean("right", true)) screen.widthPixels - size else 0
         p.y = (store.getFloat("y", .45f) * screen.heightPixels).toInt()
-        button = ButtonView(service, p).also { windows.addView(it, p) }
+        button = try { ButtonView(service, p).also { windows.addView(it, p) } }
+        catch (e: Exception) { com.shiva.vyomplus.Health.note(service, "orb", e); null }
     }
 
     fun hide() {
         closeMenu()
-        button?.let { windows.removeView(it) }
+        button?.let { try { windows.removeView(it) } catch (e: Exception) {} }
         button = null
         torch.stop()
     }
@@ -64,11 +65,12 @@ class Orb(private val service: AccessibilityService) {
         closeMenu()
         val p = params(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT)
         button?.visibility = View.INVISIBLE
-        menu = MenuView(service).also { windows.addView(it, p) }
+        menu = try { MenuView(service).also { windows.addView(it, p) } }
+        catch (e: Exception) { button?.visibility = View.VISIBLE; null }
     }
 
     private fun closeMenu() {
-        menu?.let { windows.removeView(it) }
+        menu?.let { try { windows.removeView(it) } catch (e: Exception) {} }
         menu = null
         button?.visibility = View.VISIBLE
     }

@@ -34,6 +34,8 @@ object VyomClient {
         c.requestMethod = method
         // A redirect could send the request, and the pairing code, somewhere outside the home network.
         c.instanceFollowRedirects = false
+        // A reused connection the TV has meanwhile closed makes a command fail now and then.
+        c.setRequestProperty("Connection", "close")
         c.connectTimeout = 3000
         c.readTimeout = readTimeout
         if (withKey) c.setRequestProperty("X-Vyom-Key", p.token)

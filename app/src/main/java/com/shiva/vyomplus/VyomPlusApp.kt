@@ -5,6 +5,7 @@ import android.app.Application
 class VyomPlusApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        Lang.load(this)
         Notifier.ensureChannel(this)
         com.shiva.vyomplus.launcher.LP.init(this)
         com.shiva.vyomplus.launcher.Cloning.onAppStart(this)

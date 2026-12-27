@@ -21,7 +21,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.shiva.vyomplus.ui.*
 
-private enum class Tab(val label: String, val icon: String) { Remote("Remote", "remote"), Voice("Bolo", "mic"), Keys("Keyboard", "keys"), Pair("TV", "tv") }
+private enum class Tab(val label: String, val icon: String) { Remote("Remote", "remote"), Voice("Voice", "mic"), Keys("Keyboard", "keys"), Pair("TV", "tv") }
 
 class ConnectActivity : ComponentActivity() {
     private val vm: VyomViewModel by viewModels()
@@ -32,6 +32,9 @@ class ConnectActivity : ComponentActivity() {
         val voice = intent.getBooleanExtra(VOICE, false)
         setContent { VyomPlusTheme { Root(vm, voice) } }
     }
+
+    override fun onStart() { super.onStart(); vm.keepAlive(true) }
+    override fun onStop() { vm.keepAlive(false); super.onStop() }
 
     companion object { const val VOICE = "voice" }
 }
@@ -45,7 +48,7 @@ private fun Root(vm: VyomViewModel, voice: Boolean) {
     LaunchedEffect(Unit) { if (Build.VERSION.SDK_INT >= 33) notif.launch(Manifest.permission.POST_NOTIFICATIONS) }
 
     Column(Modifier.fillMaxSize().background(Vx.Graphite).statusBarsPadding().navigationBarsPadding().imePadding()) {
-        val on = ui.google != null || ui.conn == Conn.Connected
+        val on = if (ui.google != null) ui.googleOnline else ui.conn == Conn.Connected
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             val act = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
             Box(Modifier.size(44.dp).clip(CircleShape).clickable { act?.finish() }, contentAlignment = Alignment.Center) { Ico("back") }
@@ -54,7 +57,7 @@ private fun Root(vm: VyomViewModel, voice: Boolean) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(7.dp).clip(CircleShape).background(if (on) Color(0xFF3DDC84) else Vx.Ember))
                     Spacer(Modifier.width(6.dp))
-                    Say(if (ui.google != null) "Paired" else connLabel(ui.conn), 12, Vx.Dim)
+                    Say(if (ui.google == null) connLabel(ui.conn) else if (ui.googleOnline) tr("Connected") else tr("Connecting…"), 12, Vx.Dim)
                 }
             }
         }
@@ -62,10 +65,10 @@ private fun Root(vm: VyomViewModel, voice: Boolean) {
             tab == Tab.Pair -> null
             // A Google TV needs nothing from the VYOM app, so only a failed command is reported.
             ui.google != null -> ui.error
-            ui.pairing == null -> "TV juda nahi hai. Neeche TV tab kholo."
-            ui.conn == Conn.Rejected -> "TV ne code mana kar diya. TV tab mein QR dobara scan karo."
-            ui.conn != Conn.Connected -> "TV nahi mil raha. TV on ho aur dono same Wi-Fi par hon."
-            !ui.tvInput -> "Saare button ke liye TV tab mein apna Google TV jodo."
+            ui.pairing == null -> tr("No TV connected. Open the TV tab below.")
+            ui.conn == Conn.Rejected -> tr("The TV rejected the code. Scan the QR again in the TV tab.")
+            ui.conn != Conn.Connected -> tr("The TV is not answering. Check it is on and on the same Wi-Fi.")
+            !ui.tvInput -> tr("For all buttons, connect your Google TV in the TV tab.")
             else -> ui.error
         }
         problem?.let {
@@ -85,7 +88,7 @@ private fun Root(vm: VyomViewModel, voice: Boolean) {
                     Box(Modifier.clip(CircleShape).background(if (t == tab) Vx.Ember.copy(alpha = .22f) else Color.Transparent).padding(horizontal = 18.dp, vertical = 4.dp)) {
                         Ico(t.icon, if (t == tab) Vx.Ember else Vx.Dim, 22.dp)
                     }
-                    Say(t.label, 11, if (t == tab) Vx.Ivory else Vx.Dim)
+                    Say(tr(t.label), 11, if (t == tab) Vx.Ivory else Vx.Dim)
                 }
             }
         }

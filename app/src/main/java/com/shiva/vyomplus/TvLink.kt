@@ -26,7 +26,7 @@ object TvLink {
         val vyom = PairingStore(context).load()
         VyomClient.useWifi(context)
         if (!google) {
-            if (vyom == null) return "Pehle PAIR tab mein TV jodo"
+            if (vyom == null) return tr("Connect your TV in the TV tab first")
             // The VYOM app can show results for "play" but cannot start them.
             if (c.t != "play") return http(context, vyom, c)
             val query = c.args.getValue("q").toString()
@@ -34,7 +34,7 @@ object TvLink {
             val version = runCatching { JSONObject(VyomClient.get(vyom, "/s").body ?: "{}").optInt("voice") }.getOrDefault(0)
             if (version >= 2) firstVideo(query)?.let { return http(context, vyom, TvCommand("url", mapOf("u" to "https://www.youtube.com/watch?v=$it"), c.label)) }
             return http(context, vyom, TvCommand("search", mapOf("q" to query, "site" to "youtube"), c.label))
-                ?: "Sirf search dikha paya. Video seedha chalane ke liye TV tab mein Google TV jodo."
+                ?: tr("Only showed the search. Connect Google TV in the TV tab to start videos.")
         }
         fun arg(name: String) = c.args[name]?.toString().orEmpty()
         fun press(code: Int, times: Int = 1): String? {
@@ -61,7 +61,7 @@ object TvLink {
                         // The TV reports its level once connected; the difference is pressed out.
                         GtvRemote.send(context, GtvProto.pong(0))
                         val max = GtvRemote.volumeMax
-                        if (max <= 0 || GtvRemote.volume < 0) "TV ne volume level nahi bataya. Volume up/down bolo."
+                        if (max <= 0 || GtvRemote.volume < 0) tr("The TV did not report its volume. Say volume up or down.")
                         else {
                             val steps = (max * times.coerceIn(0, 100) + 50) / 100 - GtvRemote.volume
                             press(if (steps > 0) 24 else 25, kotlin.math.abs(steps))
@@ -74,7 +74,7 @@ object TvLink {
             "off" -> press(223)
             "text" -> {
                 val codes = arg("s").map { GtvProto.keyFor(it) }
-                if (codes.any { it == null }) "Sirf English letters aur numbers type ho sakte hain"
+                if (codes.any { it == null }) tr("Only English letters and numbers can be typed")
                 else { codes.forEach { code -> press(code!!)?.let { return it } }; null }
             }
             "open" -> {
@@ -86,7 +86,7 @@ object TvLink {
                     "hotstar", "jiohotstar", "disneyhotstar" -> link("https://www.hotstar.com")
                     "spotify" -> link("spotify://")
                     "settings", "setting" -> press(176)
-                    else -> viaVyom("Ye app naam se nahi khulta. YouTube, Netflix, Prime, Hotstar, Spotify bolo.")
+                    else -> viaVyom(tr("This app cannot be opened by name. Try YouTube, Netflix, Prime, Hotstar or Spotify."))
                 }
             }
             "search" -> link((if (arg("site") == "youtube") "https://www.youtube.com/results?search_query=" else "https://www.google.com/search?q=") + Uri.encode(arg("q")))
@@ -94,9 +94,9 @@ object TvLink {
                 val id = firstVideo(arg("q"))
                 if (id != null) link("https://www.youtube.com/watch?v=$id")
                 else link("https://www.youtube.com/results?search_query=" + Uri.encode(arg("q")))
-                    ?: "Video nahi mil paya, YouTube par list dikhayi hai"
+                    ?: tr("No video found, showing the list on YouTube")
             }
-            else -> viaVyom("Iske liye TV par Vyom app pair karni hogi")
+            else -> viaVyom(tr("This needs the Vyom TV app paired"))
         }
     }
 
@@ -132,7 +132,7 @@ object TvLink {
         var r = VyomClient.post(p, "/e", body.toString())
         // Nothing answered at the old address: the TV may have a new one.
         if (r.code == -1) Finder.vyom(context, p)?.let { r = VyomClient.post(it, "/e", body.toString()) }
-        if (!r.ok) return if (r.code == 404) "Pairing code purana ho gaya, QR dobara scan karo" else "TV nahi mil raha"
+        if (!r.ok) return if (r.code == 404) tr("The pairing code has expired, scan the QR again") else tr("The TV is not answering")
         val said = runCatching { JSONObject(r.body ?: "{}") }.getOrNull()
         return if (said != null && !said.optBoolean("ok", true)) said.optString("msg", "TV ne mana kar diya") else null
     }

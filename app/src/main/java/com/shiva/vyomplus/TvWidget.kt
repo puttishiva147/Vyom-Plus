@@ -33,7 +33,7 @@ class TvWidget : AppWidgetProvider() {
         val app = context.applicationContext
         val result = goAsync()
         Thread {
-            val problem = try { TvLink.run(app, command) } catch (e: Exception) { "TV nahi mil raha" }
+            val problem = try { TvLink.run(app, command) } catch (e: Exception) { tr("The TV is not answering") }
             if (problem != null) Handler(Looper.getMainLooper()).post { Toast.makeText(app, problem, Toast.LENGTH_SHORT).show() }
             result.finish()
         }.start()

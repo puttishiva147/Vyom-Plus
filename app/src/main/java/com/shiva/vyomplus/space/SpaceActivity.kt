@@ -1,5 +1,6 @@
 package com.shiva.vyomplus.space
 
+import com.shiva.vyomplus.tr
 import android.graphics.BitmapFactory
 import android.os.Bundle
 import android.view.WindowManager
@@ -84,14 +85,14 @@ private fun Space(activity: SpaceActivity) {
 
     fun work(job: () -> String?) {
         scope.launch {
-            message = "Ruko…"
-            message = withContext(Dispatchers.IO) { try { job() } catch (e: Exception) { "Nahi ho paya: ${e.message}" } }
+            message = tr("Please wait…")
+            message = withContext(Dispatchers.IO) { try { job() } catch (e: Exception) { tr("That did not work") } }
             version++
         }
     }
     LaunchedEffect(version) {
         withContext(Dispatchers.IO) { runCatching { store.items() } }
-            .onSuccess { items = it }.onFailure { message = "Space khul nahi paya" }
+            .onSuccess { items = it }.onFailure { message = tr("Could not open the Space") }
     }
 
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -101,7 +102,7 @@ private fun Space(activity: SpaceActivity) {
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         activity.picking = false
         val item = saving
-        if (uri != null && item != null) work { store.export(item.id, uri) ?: "Copy save ho gayi" }
+        if (uri != null && item != null) work { store.export(item.id, uri) ?: tr("Copy saved") }
     }
     fun choose(types: Array<String>) { activity.picking = true; pick.launch(types) }
 
@@ -120,10 +121,10 @@ private fun Space(activity: SpaceActivity) {
         BackHandler { done() }
         Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Field(title, "Title", Modifier.fillMaxWidth(), 20) { title = it }
-            Field(text, "Yahan likho…", Modifier.fillMaxWidth().weight(1f), 16) { text = it }
+            Field(text, tr("Write here…"), Modifier.fillMaxWidth().weight(1f), 16) { text = it }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                VxButton("SAVE", Modifier.weight(1f), accent = true) { done() }
-                if (n.id != null) VxButton("DELETE", Modifier.weight(1f)) { val id = n.id; note = null; work { store.delete(id); null } }
+                VxButton(tr("SAVE"), Modifier.weight(1f), accent = true) { done() }
+                if (n.id != null) VxButton(tr("DELETE"), Modifier.weight(1f)) { val id = n.id; note = null; work { store.delete(id); null } }
             }
         }
         return
@@ -148,11 +149,11 @@ private fun Space(activity: SpaceActivity) {
                             }.getOrNull()
                         }
                     }
-                    picture?.let { Image(it.asImageBitmap(), item.name, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) } ?: Say("Khul rahi hai…", 14, Vx.Dim)
-                } else Say("Is file ko dekhne ke liye pehle copy save karo.", 14, Vx.Dim, center = true)
+                    picture?.let { Image(it.asImageBitmap(), item.name, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) } ?: Say(tr("Opening…"), 14, Vx.Dim)
+                } else Say(tr("Save a copy to view this file."), 14, Vx.Dim, center = true)
             }
-            VxButton("COPY BAHAR SAVE KARO", Modifier.fillMaxWidth()) { saving = item; activity.picking = true; export.launch(item.name) }
-            VxButton(if (sure) "PAKKA? DOBARA DABAO" else "DELETE", Modifier.fillMaxWidth(), accent = sure) {
+            VxButton(tr("SAVE A COPY"), Modifier.fillMaxWidth()) { saving = item; activity.picking = true; export.launch(item.name) }
+            VxButton(tr(if (sure) "SURE? TAP AGAIN" else "DELETE"), Modifier.fillMaxWidth(), accent = sure) {
                 if (!sure) sure = true else { viewing = null; work { store.delete(item.id); null } }
             }
             message?.let { Say(it, 13, Vx.Ember) }
@@ -164,28 +165,28 @@ private fun Space(activity: SpaceActivity) {
         val ink = Vx.Ivory.toArgb()
         val picture = remember(signed, ink) { Signature.picture(ctx, 800, ink).asImageBitmap() }
         Image(picture, "Signature, tap to change", Modifier.fillMaxWidth().aspectRatio(Signature.SHAPE).clickable { signing = true })
-        Say("${Signature.name(ctx).let { if (it.isBlank()) "My Space" else "$it's Space" }} · ${items.size} cheezein", 13, Vx.Dim, center = true, modifier = Modifier.fillMaxWidth())
+        Say("${Signature.name(ctx).let { if (it.isBlank()) "My Space" else "$it's Space" }} · " + tr("%s items").format(items.size), 13, Vx.Dim, center = true, modifier = Modifier.fillMaxWidth())
         Row(Modifier.padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            VxButton("+ NOTE", Modifier.weight(1f), accent = true) { note = Note(null, "", "") }
-            VxButton("+ PHOTO", Modifier.weight(1f)) { choose(arrayOf("image/*")) }
-            VxButton("+ FILE", Modifier.weight(1f)) { choose(arrayOf("*/*")) }
+            VxButton(tr("+ NOTE"), Modifier.weight(1f), accent = true) { note = Note(null, "", "") }
+            VxButton(tr("+ PHOTO"), Modifier.weight(1f)) { choose(arrayOf("image/*")) }
+            VxButton(tr("+ FILE"), Modifier.weight(1f)) { choose(arrayOf("*/*")) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf("all" to "SAB", "note" to "NOTES", "photo" to "PHOTOS", "file" to "FILES").forEach { (kind, label) ->
+            listOf("all" to tr("ALL"), "note" to tr("NOTES"), "photo" to tr("PHOTOS"), "file" to tr("FILES")).forEach { (kind, label) ->
                 VxButton(label, Modifier.weight(1f), active = filter == kind) { filter = kind }
             }
         }
         message?.let { Say(it, 13, Vx.Ember, modifier = Modifier.padding(top = 8.dp)) }
         LazyColumn(Modifier.weight(1f).padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val shown = items.filter { filter == "all" || it.kind == filter }
-            if (shown.isEmpty()) item { Say("Yahan abhi kuch nahi hai.", 14, Vx.Dim, center = true, modifier = Modifier.fillMaxWidth().padding(30.dp)) }
+            if (shown.isEmpty()) item { Say(tr("Nothing here yet."), 14, Vx.Dim, center = true, modifier = Modifier.fillMaxWidth().padding(30.dp)) }
             items(shown, key = { it.id }) { item ->
                 Row(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Vx.Panel).clickable {
                         message = null
                         if (item.kind == "note") scope.launch {
                             withContext(Dispatchers.IO) { runCatching { String(store.read(item.id), Charsets.UTF_8) } }
-                                .onSuccess { note = Note(item.id, item.name, it) }.onFailure { message = "Note khul nahi paya" }
+                                .onSuccess { note = Note(item.id, item.name, it) }.onFailure { message = tr("Could not open the note") }
                         } else viewing = item
                     }.padding(16.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -197,7 +198,7 @@ private fun Space(activity: SpaceActivity) {
                 }
             }
         }
-        Say("Sab kuch isi phone par encrypted hai. Vyom+ uninstall karne ya data clear karne par hamesha ke liye mit jayega.", 11, Vx.Dim, center = true, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
+        Say(tr("Everything is encrypted on this phone. Uninstalling Vyom+ or clearing its data deletes it for good."), 11, Vx.Dim, center = true, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
     }
 }
 
@@ -218,9 +219,9 @@ private fun SignPad(onClose: () -> Unit) {
     val strokes = remember { mutableStateListOf<List<Pair<Float, Float>>>().apply { addAll(Signature.strokes(ctx)) } }
     var current by remember { mutableStateOf<List<Pair<Float, Float>>>(emptyList()) }
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Say("Apna naam aur signature", 20, bold = true)
-        Field(name, "Tumhara naam", Modifier.fillMaxWidth(), 18) { name = it.take(30) }
-        Say("Neeche ungli se sign karo. Khali chhodoge to naam handwriting style mein dikhega.", 13, Vx.Dim)
+        Say(tr("Your name and signature"), 20, bold = true)
+        Field(name, tr("Your name"), Modifier.fillMaxWidth(), 18) { name = it.take(30) }
+        Say(tr("Sign below with your finger. Leave it empty to show your name in handwriting."), 13, Vx.Dim)
         val ink = Vx.Ivory
         Canvas(
             Modifier.fillMaxWidth().aspectRatio(Signature.SHAPE).clip(RoundedCornerShape(18.dp)).background(Vx.Panel)
@@ -250,8 +251,8 @@ private fun SignPad(onClose: () -> Unit) {
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            VxButton("SAAF KARO", Modifier.weight(1f)) { strokes.clear() }
-            VxButton("SAVE", Modifier.weight(1f), accent = true) { Signature.save(ctx, name, strokes.toList()); onClose() }
+            VxButton(tr("CLEAR"), Modifier.weight(1f)) { strokes.clear() }
+            VxButton(tr("SAVE"), Modifier.weight(1f), accent = true) { Signature.save(ctx, name, strokes.toList()); onClose() }
         }
     }
 }

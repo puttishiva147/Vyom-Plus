@@ -129,7 +129,7 @@ private fun Segments(options: List<String>, selected: Int, modifier: Modifier = 
     Row(modifier.clip(CircleShape).background(Vx.Panel).padding(4.dp)) {
         options.forEachIndexed { i, label ->
             Box(Modifier.weight(1f).clip(CircleShape).background(if (i == selected) Vx.Ember else Color.Transparent).clickable { pick(i) }.padding(vertical = 9.dp), contentAlignment = Alignment.Center) {
-                Say(label, 13, if (i == selected) onColor(Vx.Ember) else Vx.Dim, bold = i == selected, lines = 1)
+                Say(tr(label), 13, if (i == selected) onColor(Vx.Ember) else Vx.Dim, bold = i == selected, lines = 1)
             }
         }
     }
@@ -257,7 +257,7 @@ private fun TouchPad(vm: VyomViewModel, pointer: Boolean, key: (String) -> Unit)
             },
         contentAlignment = Alignment.Center,
     ) {
-        Say(if (pointer) "Ungli ghumao: cursor\nTap: click" else "Swipe karo: upar, neeche, left, right\nTap: OK", 14, Vx.Dim, center = true)
+        Say(tr(if (pointer) "Move your finger: cursor\nTap: click" else "Swipe: up, down, left, right\nTap: OK"), 14, Vx.Dim, center = true)
     }
 }
 
@@ -269,8 +269,8 @@ fun KeysScreen(vm: VyomViewModel) {
     var text by remember { mutableStateOf("") }
     Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Card {
-            Say("TV par type karo", 18, bold = true)
-            Say("TV par search box kholo, phir yahan likho.", 13, Vx.Dim)
+            Say(tr("Type on the TV"), 18, bold = true)
+            Say(tr("Open a search box on the TV, then type here."), 13, Vx.Dim)
             BasicTextField(
                 value = text,
                 onValueChange = { n ->
@@ -282,10 +282,10 @@ fun KeysScreen(vm: VyomViewModel) {
                 cursorBrush = SolidColor(Vx.Ember),
                 modifier = Modifier.fillMaxWidth().height(120.dp).clip(RoundedCornerShape(16.dp)).background(Vx.Ghost).padding(16.dp),
             )
-            Wide("Enter / Search", accent = true) { vm.send("key", "k" to "enter", label = "Enter"); text = "" }
+            Wide(tr("Enter / Search"), accent = true) { vm.send("key", "k" to "enter", label = "Enter"); text = "" }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Wide("Delete", Modifier.weight(1f)) { vm.send("key", "k" to "backspace", label = "Backspace"); text = text.dropLast(1) }
-                Wide("Saaf karo", Modifier.weight(1f)) { text = "" }
+                Wide(tr("Delete"), Modifier.weight(1f)) { vm.send("key", "k" to "backspace", label = "Backspace"); text = text.dropLast(1) }
+                Wide(tr("Clear"), Modifier.weight(1f)) { text = "" }
             }
         }
         if (ui.pairing != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -315,13 +315,13 @@ fun VoiceScreen(vm: VyomViewModel) {
         val said = alternatives.map { VoiceCommands.afterWake(it)?.takeIf { rest -> rest.isNotEmpty() } ?: it }
         if (typing) {
             heard = said.first()
-            vm.send(TvCommand("text", mapOf("s" to heard), "Typed text")) { note = it ?: "TV par likh diya" }
+            vm.send(TvCommand("text", mapOf("s" to heard), "Typed text")) { note = it ?: tr("Typed on the TV") }
             return
         }
         // Any of the recogniser's guesses may be the one that is a command.
         val command = said.firstNotNullOfOrNull { t -> VoiceCommands.parseAll(t).takeIf { it.isNotEmpty() }?.let { t to it } }
         heard = command?.first ?: said.first()
-        if (command == null) { note = "Ye command samajh nahi aaya"; return }
+        if (command == null) { note = tr("Command not understood"); return }
         note = command.second.joinToString { it.label } + "…"
         scope.launch {
             command.second.forEachIndexed { i, c ->
@@ -339,7 +339,7 @@ fun VoiceScreen(vm: VyomViewModel) {
     }
     fun allowed(p: String) = ContextCompat.checkSelfPermission(ctx, p) == PackageManager.PERMISSION_GRANTED
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) voice.start(lang) else note = "Mic allow karo, tabhi sun paunga"
+        if (granted) voice.start(lang) else note = tr("Allow the microphone so I can hear you")
     }
     val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
     fun listen() {
@@ -363,7 +363,7 @@ fun VoiceScreen(vm: VyomViewModel) {
 
     val pulse by animateFloatAsState(if (listening) level else 0f, label = "level")
     Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Segments(listOf("Command", "Type karo"), if (typing) 1 else 0, Modifier.fillMaxWidth()) { typing = it == 1 }
+        Segments(listOf(tr("Command"), tr("Type")), if (typing) 1 else 0, Modifier.fillMaxWidth()) { typing = it == 1 }
         Box(Modifier.size(190.dp), contentAlignment = Alignment.Center) {
             if (listening) Box(Modifier.size((140 + 50 * pulse).dp).clip(CircleShape).background(Vx.Ember.copy(alpha = .25f)))
             Box(
@@ -372,7 +372,7 @@ fun VoiceScreen(vm: VyomViewModel) {
                 contentAlignment = Alignment.Center,
             ) { Ico("mic", if (listening) onColor(Vx.Ember) else Vx.Ivory, 52.dp) }
         }
-        Say(if (listening) "Sun raha hoon… bolte raho" else "Band hai. Mic dabao.", 17, bold = true)
+        Say(tr(if (listening) "Listening… keep speaking" else "Off. Tap the mic."), 17, bold = true)
         if (heard.isNotBlank() || note != null) Card {
             if (heard.isNotBlank()) Say("“$heard”", 18, center = true, modifier = Modifier.fillMaxWidth())
             note?.let { Say(it, 14, Vx.Ember, center = true, modifier = Modifier.fillMaxWidth()) }
@@ -381,7 +381,7 @@ fun VoiceScreen(vm: VyomViewModel) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Say("Hey TV", 17, bold = true)
-                    Say("App band ho tab bhi sunega. Battery zyada lagti hai.", 12, Vx.Dim)
+                    Say(tr("Listens even when the app is closed. Uses more battery."), 12, Vx.Dim)
                 }
                 Switch(
                     checked = waking,
@@ -392,32 +392,32 @@ fun VoiceScreen(vm: VyomViewModel) {
                         else {
                             if (Build.VERSION.SDK_INT >= 33 && !allowed(Manifest.permission.POST_NOTIFICATIONS)) notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
                             waking = WakeService.start(ctx)
-                            if (!waking) note = "Is phone par hands-free chalu nahi ho paya"
+                            if (!waking) note = tr("Hands-free could not start on this phone")
                         }
                     },
                 )
             }
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Say("Bhasha", 14, Vx.Dim, modifier = Modifier.weight(1f))
+            Say(tr("Voice language"), 14, Vx.Dim, modifier = Modifier.weight(1f))
             Segments(listOf("English", "हिन्दी"), if (lang == "hi-IN") 1 else 0, Modifier.width(200.dp)) {
                 lang = if (it == 1) "hi-IN" else "en-IN"
                 if (listening) voice.start(lang)
             }
         }
         Card {
-            Say("Aise bolo", 15, bold = true)
-            Say("“play Arijit Singh song”\n“Netflix kholo”\n“volume badhao” · “volume 40”\n“pause” · “next” · “home” · “back”\n“TV band karo”", 14, Vx.Dim)
+            Say(tr("Try saying"), 15, bold = true)
+            Say(tr("“play Arijit Singh song”\n“open Netflix”\n“volume up” · “volume 40”\n“pause” · “next” · “home” · “back”\n“turn off the TV”"), 14, Vx.Dim)
         }
     }
 }
 
 fun connLabel(c: Conn) = when (c) {
-    Conn.Unpaired -> "Juda nahi"
-    Conn.Connecting -> "Jud raha hai"
-    Conn.Connected -> "Juda hua"
-    Conn.Reconnecting -> "Dobara jud raha hai"
-    Conn.Rejected -> "Code galat"
+    Conn.Unpaired -> tr("Not connected")
+    Conn.Connecting -> tr("Connecting")
+    Conn.Connected -> tr("Connected")
+    Conn.Reconnecting -> tr("Reconnecting")
+    Conn.Rejected -> tr("Wrong code")
 }
 
 // ---------------------------------------------------------------- TV (pairing)
@@ -429,6 +429,11 @@ fun PairScreen(vm: VyomViewModel) {
         GooglePairing(vm)
         ui.error?.let { Card { Say(it, 14, Vx.Ember) } }
         VyomAppPairing(vm)
+        val ctx = LocalContext.current
+        Card {
+            Say(tr("App language"), 15, bold = true)
+            Segments(listOf("English", "हिन्दी"), if (Lang.hindi) 1 else 0, Modifier.fillMaxWidth()) { Lang.choose(ctx, it == 1) }
+        }
     }
 }
 
@@ -482,13 +487,13 @@ private fun GooglePairing(vm: VyomViewModel) {
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Box(Modifier.size(84.dp).clip(CircleShape).background(Vx.Ghost), contentAlignment = Alignment.Center) { Ico("tv", Vx.Ember, 44.dp) }
                     Say(ui.googleName ?: "Google TV", 22, bold = true)
-                    Say("Paired · $paired", 13, Color(0xFF3DDC84))
+                    Say(tr("Paired · %s").format(paired), 13, Color(0xFF3DDC84))
                 }
-                Wide("TV hatao") { vm.forgetGoogle() }
+                Wide(tr("Remove TV")) { vm.forgetGoogle() }
             }
             ui.codeWanted -> {
-                Say("TV par code dikh raha hai", 19, bold = true)
-                Say("Wahi 6 letter/number yahan likho.", 13, Vx.Dim)
+                Say(tr("A code is showing on the TV"), 19, bold = true)
+                Say(tr("Type those 6 characters here."), 13, Vx.Dim)
                 BasicTextField(
                     code, { code = it.filter(Char::isLetterOrDigit).take(6).uppercase() }, singleLine = true, cursorBrush = SolidColor(Vx.Ember),
                     textStyle = TextStyle(color = Color.Transparent),
@@ -504,12 +509,12 @@ private fun GooglePairing(vm: VyomViewModel) {
                         Box(Modifier.size(1.dp)) { inner() }
                     },
                 )
-                Wide(if (ui.busy) "Ruko…" else "Jodo", accent = true) { if (!ui.busy) vm.finishGoogle(code) }
-                Wide("Wapas") { code = ""; vm.cancelCode() }
+                Wide(tr(if (ui.busy) "Please wait…" else "Connect"), accent = true) { if (!ui.busy) vm.finishGoogle(code) }
+                Wide(tr("Back")) { code = ""; vm.cancelCode() }
             }
             else -> {
-                Say("Apna TV jodo", 20, bold = true)
-                Say("1. TV on karo, phone aur TV same Wi-Fi par\n2. Neeche apna TV dabao\n3. TV par jo code aaye wo likho", 13, Vx.Dim)
+                Say(tr("Connect your TV"), 20, bold = true)
+                Say(tr("1. Turn the TV on; use the same Wi-Fi\n2. Tap your TV below\n3. Type the code the TV shows"), 13, Vx.Dim)
                 found.forEach { (address, name) ->
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Vx.Ghost).clickable { if (!ui.busy) vm.startGoogle(address, name) }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Ico("tv", Vx.Ember, 28.dp)
@@ -517,12 +522,12 @@ private fun GooglePairing(vm: VyomViewModel) {
                         Ico("right", Vx.Dim, 20.dp)
                     }
                 }
-                if (found.isEmpty()) Say("TV dhoond raha hai…", 14, Vx.Ember)
-                if (ui.busy) Say("Jud raha hai…", 14, Vx.Ember)
+                if (found.isEmpty()) Say(tr("Looking for TVs…"), 14, Vx.Ember)
+                if (ui.busy) Say(tr("Connecting…"), 14, Vx.Ember)
                 if (byAddress) {
-                    Field(host, "TV ka IP, jaise 192.168.1.5") { host = it }
-                    Wide("IP se jodo", accent = true) { if (!ui.busy) vm.startGoogle(host) }
-                } else Say("TV list mein nahi hai? IP likho", 13, Vx.Ember, modifier = Modifier.clickable { byAddress = true }.padding(vertical = 4.dp))
+                    Field(host, tr("TV IP, like 192.168.1.5")) { host = it }
+                    Wide(tr("Connect by IP"), accent = true) { if (!ui.busy) vm.startGoogle(host) }
+                } else Say(tr("TV not in the list? Enter its IP"), 13, Vx.Ember, modifier = Modifier.clickable { byAddress = true }.padding(vertical = 4.dp))
             }
         }
     }
@@ -540,26 +545,26 @@ private fun VyomAppPairing(vm: VyomViewModel) {
     Card {
         Row(Modifier.clickable { open = !open }, verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Say("Vyom TV app (zaroori nahi)", 15, bold = true)
-                Say(ui.pairing?.let { "${connLabel(ui.conn)} · ${it.host}" } ?: "Sirf mouse cursor ke liye", 12, Vx.Dim)
+                Say(tr("Vyom TV app (optional)"), 15, bold = true)
+                Say(ui.pairing?.let { "${connLabel(ui.conn)} · ${it.host}" } ?: tr("Only for the mouse cursor"), 12, Vx.Dim)
             }
             Ico(if (open) "up" else "down", Vx.Dim, 20.dp)
         }
         if (open) {
-            Say("TV par: VYOM menu > Pair phone. Phir QR scan karo.", 13, Vx.Dim)
-            Wide("QR scan karo", accent = true) {
+            Say(tr("On the TV: VYOM menu > Pair phone. Then scan the QR."), 13, Vx.Dim)
+            Wide(tr("Scan QR"), accent = true) {
                 val opts = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
                 GmsBarcodeScanning.getClient(ctx, opts).startScan()
                     .addOnSuccessListener { b -> b.rawValue?.let { vm.pairFromUrl(it) } }
-                    .addOnFailureListener { vm.showError("QR scanner abhi nahi khula. Thodi der baad try karo, ya neeche IP aur code likho.") }
+                    .addOnFailureListener { vm.showError(tr("The QR scanner did not open. Try again soon, or enter the IP and code below.")) }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Field(host, "TV IP", Modifier.weight(2f)) { host = it }
                 Field(port, "port", Modifier.weight(1f)) { port = it }
             }
-            Field(code, "TV wala code") { code = it }
-            Wide("Jodo") { vm.pairManual(host, port, code) }
-            if (ui.pairing != null) Wide("Vyom app hatao") { vm.forget() }
+            Field(code, tr("Code from the TV")) { code = it }
+            Wide(tr("Connect")) { vm.pairManual(host, port, code) }
+            if (ui.pairing != null) Wide(tr("Remove Vyom app")) { vm.forget() }
         }
     }
 }

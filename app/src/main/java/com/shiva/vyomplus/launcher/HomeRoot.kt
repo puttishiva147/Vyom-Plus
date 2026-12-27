@@ -2,6 +2,7 @@
 
 package com.shiva.vyomplus.launcher
 
+import com.shiva.vyomplus.tr
 import androidx.compose.ui.geometry.Size
 import android.accessibilityservice.AccessibilityService
 import android.appwidget.AppWidgetProviderInfo
@@ -888,7 +889,7 @@ private fun HostedWidget(widgets: WidgetController, item: Item, onRemove: () -> 
                 modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(18.dp)),
                 factory = { c ->
                     try { widgets.host.createView(c, id, info) }
-                    catch (e: Exception) { android.widget.TextView(c).apply { text = "Widget load nahi hua"; setTextColor(android.graphics.Color.GRAY) } }
+                    catch (e: Exception) { android.widget.TextView(c).apply { text = tr("Widget could not load"); setTextColor(android.graphics.Color.GRAY) } }
                 },
                 update = { view ->
                     // Tells the provider its real size so it can switch layouts.

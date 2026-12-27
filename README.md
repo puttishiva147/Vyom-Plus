@@ -124,3 +124,4 @@ QR scanning uses Google Play services' code scanner (`play-services-code-scanner
 - 0.15.1: the lock screen no longer comes back over a slow unlock; less work while the PIN is typed.
 - 0.16.0 (with VYOM TV 1.3.0): a paired TV is found again after its address changes; "play ..." also works through the VYOM app.
 - 0.17.0: My Space, an encrypted place for notes, photos and files behind the PIN, with your signature and a signature widget.
+- 0.18.0: steadier TV connection (dead links are detected and reopened); TV and My Space screens in English with a Hindi option.

@@ -1,5 +1,6 @@
 package com.shiva.vyomplus.net
 
+import com.shiva.vyomplus.tr
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
@@ -124,13 +125,13 @@ class GtvPairing(private val host: String) {
     fun finish(context: Context, code: String) {
         val s = socket ?: error("Start pairing first")
         val typed = code.trim().lowercase()
-        require(typed.length == 6 && typed.all { it in "0123456789abcdef" }) { "Code 6 characters ka hota hai (0-9, A-F)" }
+        require(typed.length == 6 && typed.all { it in "0123456789abcdef" }) { tr("The code has 6 characters (0-9, A-F)") }
         fun unsigned(n: java.math.BigInteger) = n.toByteArray().let { if (it.size > 1 && it[0] == 0.toByte()) it.copyOfRange(1, it.size) else it }
         val mine = identity().second.publicKey as RSAPublicKey
         val theirs = s.session.peerCertificates[0].publicKey as RSAPublicKey
         val last = ByteArray(2) { typed.substring(2 + it * 2, 4 + it * 2).toInt(16).toByte() }
         val secret = sha256(unsigned(mine.modulus), unsigned(mine.publicExponent), unsigned(theirs.modulus), unsigned(theirs.publicExponent), last)
-        require((secret[0].toInt() and 0xFF) == typed.substring(0, 2).toInt(16)) { "Code galat hai, TV wala code dobara dekho" }
+        require((secret[0].toInt() and 0xFF) == typed.substring(0, 2).toInt(16)) { tr("Wrong code, check the code on the TV") }
         exchange(GtvProto.pairingSecret(secret))
         GtvStore(context).save(host, fingerprint(s))
         close()
@@ -142,7 +143,9 @@ class GtvPairing(private val host: String) {
 /** The command connection, shared by the remote screen, voice and the home screen widget. */
 object GtvRemote {
     @Volatile private var socket: SSLSocket? = null
-    @Volatile private var ready = CountDownLatch(1)
+    /** When the TV was last heard from (System.nanoTime), 0 before anything arrives. It pings every few seconds. */
+    @Volatile private var heard = 0L
+    private fun quiet() = System.nanoTime() - heard > 12_000_000_000L
     /** The TV's volume, when it has told us. */
     @Volatile var volume = -1; private set
     @Volatile var volumeMax = 0; private set
@@ -153,11 +156,12 @@ object GtvRemote {
     }
 
     private fun connect(context: Context): SSLSocket {
-        socket?.takeIf { !it.isClosed }?.let { return it }
+        // A connection that has gone silent is dead even though writing to it would seem to work.
+        socket?.let { if (!it.isClosed && !quiet()) return it else close() }
         val store = GtvStore(context)
-        val host = store.host() ?: error("Google TV pair nahi hai")
+        val host = store.host() ?: error(tr("Google TV is not connected"))
         fun reach(address: String) = tls(address, 6466).let { if (fingerprint(it) == store.certificate()) it else { it.close(); null } }
-        val s = try { reach(host) ?: error("TV badal gaya hai. Dobara pair karo.") }
+        val s = try { reach(host) ?: error(tr("This TV has changed. Connect it again.")) }
         catch (e: java.io.IOException) {
             // The router may have given the TV a new address: look for the same certificate.
             Finder.googleHosts(context).filter { it != host }.firstNotNullOfOrNull { address ->
@@ -167,12 +171,13 @@ object GtvRemote {
         // The TV pings every few seconds; silence means the connection is dead.
         s.soTimeout = 20_000
         val latch = CountDownLatch(1)
-        ready = latch
+        heard = 0L
         socket = s
         Thread {
             try {
                 while (true) {
                     val message = GtvProto.parse(s.inputStream.message() ?: break)
+                    heard = System.nanoTime()
                     fun part(field: Int) = (message[field] as? ByteArray)?.let(GtvProto::parse)
                     if (message.containsKey(1)) write(s, GtvProto.configureReply())
                     if (message.containsKey(2)) write(s, GtvProto.setActive())
@@ -187,14 +192,19 @@ object GtvRemote {
             try { s.close() } catch (e: Exception) {}
             if (socket === s) socket = null
         }.apply { isDaemon = true }.start()
-        latch.await(3, TimeUnit.SECONDS)
+        latch.await(5, TimeUnit.SECONDS)
+        if (heard == 0L || s.isClosed) { s.close(); throw java.io.IOException("The TV did not get ready") }
         return s
     }
+
+    /** Keeps the line open while the remote is on screen. Returns whether the TV is there. */
+    @Synchronized
+    fun ensure(context: Context): Boolean = try { !connect(context).isClosed } catch (e: Exception) { close(); false }
 
     /** Blocking; returns what went wrong, or null. A dropped connection is reopened once. */
     @Synchronized
     fun send(context: Context, message: ByteArray): String? {
-        var problem = "TV nahi mil raha. TV on ho aur same Wi-Fi par ho."
+        var problem = tr("The TV is not answering. Check it is on and on the same Wi-Fi.")
         repeat(2) {
             try {
                 val s = connect(context)
@@ -202,7 +212,7 @@ object GtvRemote {
                 write(s, message)
                 return null
             } catch (e: javax.net.ssl.SSLException) {
-                problem = "TV ne phone ko nahi pehchana. Dobara pair karo."; close()
+                problem = tr("The TV did not recognise the phone. Connect again."); close()
             } catch (e: IllegalStateException) {
                 e.message?.takeIf { it != "closed" }?.let { problem = it }; close()
             } catch (e: Exception) { close() }

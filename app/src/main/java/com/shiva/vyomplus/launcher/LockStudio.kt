@@ -2,6 +2,7 @@ package com.shiva.vyomplus.launcher
 
 /* The Settings page for the Vyom+ lock screen and its full-screen editor. */
 
+import com.shiva.vyomplus.tr
 import android.content.Intent
 import android.provider.Settings
 import androidx.compose.foundation.Image
@@ -74,7 +75,7 @@ fun LockStudio(repo: AppRepo, apps: List<AppInfo>) {
             VxButton("Give Vyom+ Navigation permission", Modifier.fillMaxWidth(), accent = config.enabled) { openNavigation() }
             Mono("If it is greyed out: App info, three dots, Allow restricted settings.", Vx.Dim, 10)
         }
-        Mono("Lock screen kuch der baad hat jaye: phone Vyom+ ko band kar raha hai. Neeche se Vyom+ ko \"Don't optimise\" karo aur App info mein Auto launch on karo.", Vx.Dim, 10)
+        Mono(tr("If the lock screen disappears after a while, the phone is closing Vyom+. Set Vyom+ to \"Don't optimise\" below and turn on Auto launch in App info."), Vx.Dim, 10)
         VxButton("Battery optimisation settings", Modifier.fillMaxWidth()) { open(ctx, Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
         Mono("It covers the phone's clock with yours. Only one password is asked: the phone's own when the phone is locked.", Vx.Dim, 10)
     }

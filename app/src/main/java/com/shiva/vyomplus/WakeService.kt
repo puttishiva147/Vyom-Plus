@@ -36,8 +36,8 @@ class WakeService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == STOP) { stopSelf(); return START_NOT_STICKY }
         try {
-            if (Build.VERSION.SDK_INT >= 30) startForeground(ID, note("Bolo: \"hey TV, ...\""), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
-            else startForeground(ID, note("Bolo: \"hey TV, ...\""))
+            if (Build.VERSION.SDK_INT >= 30) startForeground(ID, note(tr("Say: \"hey TV, ...\"")), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+            else startForeground(ID, note(tr("Say: \"hey TV, ...\"")))
         } catch (e: Exception) { stopSelf(); return START_NOT_STICKY }
         running = true
         if (recognizer == null) {
@@ -53,7 +53,7 @@ class WakeService : Service() {
         manager.createNotificationChannel(NotificationChannel(CHANNEL, "Hands-free voice", NotificationManager.IMPORTANCE_LOW))
         val stop = PendingIntent.getService(this, 0, Intent(this, WakeService::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE)
         return NotificationCompat.Builder(this, CHANNEL).setSmallIcon(android.R.drawable.ic_btn_speak_now)
-            .setContentTitle("Vyom+ sun raha hai").setContentText(text).setOngoing(true).addAction(0, "Band karo", stop).build()
+            .setContentTitle(tr("Vyom+ is listening")).setContentText(text).setOngoing(true).addAction(0, tr("Turn off"), stop).build()
     }
 
     private fun show(text: String) = getSystemService(NotificationManager::class.java).notify(ID, note(text))
@@ -69,7 +69,7 @@ class WakeService : Service() {
             }
             override fun onError(error: Int) {
                 // No language pack on the phone itself: fall back to the normal recogniser and say so.
-                if (onDevice && (error == 12 || error == 13)) { onDevice = false; make(); show("Phone par offline voice nahi hai, speech service use ho rahi hai") }
+                if (onDevice && (error == 12 || error == 13)) { onDevice = false; make(); show(tr("No offline voice on this phone; using the speech service")) }
                 if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) stopSelf()
                 else later(if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) 250 else 2000)
             }
@@ -107,12 +107,12 @@ class WakeService : Service() {
         val said = when { after != null -> listOf(after); armed -> options; else -> return }
         if (after == "") {
             armedUntil = System.currentTimeMillis() + 8000
-            Toast.makeText(this, "Haan bolo", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, tr("Yes?"), Toast.LENGTH_SHORT).show()
             return
         }
         armedUntil = 0
         val commands = said.firstNotNullOfOrNull { text -> VoiceCommands.parseAll(text).takeIf { it.isNotEmpty() } }
-        if (commands == null) { show("Samajh nahi aaya: ${said.first()}"); return }
+        if (commands == null) { show(tr("Did not understand: %s").format(said.first())); return }
         val app = applicationContext
         Thread {
             var problem: String? = null

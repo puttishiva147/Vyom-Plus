@@ -1,5 +1,6 @@
 package com.shiva.vyomplus.space
 
+import com.shiva.vyomplus.tr
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -88,14 +89,14 @@ class SpaceStore(private val ctx: Context) {
         }
         val type = ctx.contentResolver.getType(uri).orEmpty()
         val bytes = ctx.contentResolver.openInputStream(uri)!!.use { capped(it) }
-        if (bytes == null) "$name bahut badi hai (limit ${LIMIT / 1024 / 1024} MB)" else {
+        if (bytes == null) tr("%s is too big (limit %s MB)").format(name, LIMIT / 1024 / 1024) else {
             val all = items()
             val id = newId()
             write(File(folder, id), bytes)
             save(all + SpaceItem(id, if (type.startsWith("image/")) "photo" else "file", name, type, System.currentTimeMillis(), bytes.size.toLong()))
             null
         }
-    } catch (e: Exception) { "Add nahi hua: ${e.message}" } catch (e: OutOfMemoryError) { "File bahut badi hai" }
+    } catch (e: Exception) { tr("Could not add it") } catch (e: OutOfMemoryError) { tr("The file is too big") }
 
     private fun capped(input: InputStream): ByteArray? {
         val out = ByteArrayOutputStream()
@@ -112,7 +113,7 @@ class SpaceStore(private val ctx: Context) {
     fun export(id: String, to: Uri): String? = try {
         ctx.contentResolver.openOutputStream(to)!!.use { it.write(read(id)) }
         null
-    } catch (e: Exception) { "Copy save nahi hua" }
+    } catch (e: Exception) { tr("Could not save the copy") }
 
     @Synchronized
     fun delete(id: String) {

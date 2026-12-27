@@ -34,7 +34,7 @@ class VoiceController(
 
     fun start(language: String) {
         lang = language
-        if (!SpeechRecognizer.isRecognitionAvailable(ctx)) { onState(false, "Is phone par speech service nahi hai. Google app on karo."); return }
+        if (!SpeechRecognizer.isRecognitionAvailable(ctx)) { onState(false, tr("No speech service on this phone. Turn on the Google app.")); return }
         stop()
         on = true
         failures = 0
@@ -60,7 +60,7 @@ class VoiceController(
                     .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
                     .putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang),
             )
-        } catch (e: Exception) { end("Mic chalu nahi hua") }
+        } catch (e: Exception) { end(tr("The microphone did not start")) }
     }
 
     private val listener = object : RecognitionListener {
@@ -73,10 +73,10 @@ class VoiceController(
         override fun onError(error: Int) {
             if (!on) return
             if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) { failures = 0; later(150); return }
-            if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) { end("Mic ki permission nahi hai"); return }
+            if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) { end(tr("Microphone permission is missing")); return }
             // Busy or dropped service: start afresh, and give up only if it keeps failing.
             rec?.destroy(); rec = null
-            if (++failures >= 5) end("Speech service jawab nahi de rahi (error $error). Internet check karke orb dabao.") else later(1200)
+            if (++failures >= 5) end(tr("The speech service is not answering (error %s). Check the internet and tap the mic.").format(error)) else later(1200)
         }
         override fun onResults(results: Bundle?) {
             if (!on) return

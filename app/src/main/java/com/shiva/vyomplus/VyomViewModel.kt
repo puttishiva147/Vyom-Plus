@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.shiva.vyomplus.net.Finder
 import com.shiva.vyomplus.net.GtvPairing
+import com.shiva.vyomplus.net.GtvRemote
 import com.shiva.vyomplus.net.GtvStore
 import com.shiva.vyomplus.net.Pairing
 import com.shiva.vyomplus.net.PairingStore
@@ -41,6 +42,8 @@ data class UiState(
     /** A code is showing on the TV and is being waited for. */
     val codeWanted: Boolean = false,
     val busy: Boolean = false,
+    /** The paired Google TV is answering right now. */
+    val googleOnline: Boolean = false,
 )
 
 data class LogEntry(val time: String, val text: String)
@@ -105,7 +108,7 @@ class VyomViewModel(private val app: Application) : AndroidViewModel(app) {
     fun pairManual(host: String, port: String, token: String): Boolean {
         val p = Pairing.build(host.replace(" ", ""), port.trim().toIntOrNull() ?: 8765, token.replace(" ", "").lowercase())
         if (p == null) {
-            _ui.update { it.copy(error = "IP, port ya code galat hai. TV wala IP daalo (jaise 192.168.1.5).") }
+            _ui.update { it.copy(error = tr("Wrong IP, port or code. Enter the TV's IP, like 192.168.1.5.")) }
             return false
         }
         pair(p)
@@ -169,7 +172,7 @@ class VyomViewModel(private val app: Application) : AndroidViewModel(app) {
                     }
                     r.code == 404 -> {
                         // VYOM answers 404 for a missing/old key
-                        _ui.update { it.copy(conn = Conn.Rejected, error = "Code galat ya purana hai. TV ka QR dobara scan karo.") }
+                        _ui.update { it.copy(conn = Conn.Rejected, error = tr("The code is wrong or old. Scan the QR on the TV again.")) }
                         delay(5000)
                     }
                     else -> {
@@ -263,8 +266,13 @@ class VyomViewModel(private val app: Application) : AndroidViewModel(app) {
 
     /** [done] receives null on success, otherwise the reason, so voice can say what happened. */
     fun send(c: TvCommand, done: (String?) -> Unit = {}) {
+        val asked = System.nanoTime()
         viewModelScope.launch {
-            val problem = withContext(outbox) { TvLink.run(app, c) }
+            // A button pressed long ago must not fire late, after the connection comes back.
+            val problem = withContext(outbox) {
+                if (System.nanoTime() - asked > 6_000_000_000L && c.t in setOf("key", "global", "vol", "media")) tr("Skipped: the TV was not answering")
+                else TvLink.run(app, c)
+            }
             _ui.update { it.copy(error = problem) }
             addLog(if (problem == null) c.label else "${c.label}: $problem")
             done(problem)
@@ -275,17 +283,32 @@ class VyomViewModel(private val app: Application) : AndroidViewModel(app) {
 
     private var googlePairing: GtvPairing? = null
 
+    private var aliveJob: Job? = null
+
+    /** While the screen is visible the Google TV connection is kept open and repaired. */
+    fun keepAlive(on: Boolean) {
+        aliveJob?.cancel()
+        if (!on) return
+        aliveJob = viewModelScope.launch(Dispatchers.IO) {
+            while (isActive) {
+                val there = GtvStore(app).host() != null && GtvRemote.ensure(app)
+                _ui.update { it.copy(googleOnline = there) }
+                delay(if (there) 4000 else 6000)
+            }
+        }
+    }
+
     private var pendingName = ""
 
     fun startGoogle(host: String, name: String = "") {
         pendingName = name
         val h = host.trim()
-        if (!Pairing.isPrivateHost(h)) return showError("TV ka IP daalo, jaise 192.168.1.5")
+        if (!Pairing.isPrivateHost(h)) return showError(tr("Enter the TV's IP, like 192.168.1.5"))
         _ui.update { it.copy(busy = true, error = null, codeWanted = false) }
         viewModelScope.launch {
             val problem = withContext(Dispatchers.IO) {
                 try { VyomClient.useWifi(app); googlePairing?.close(); googlePairing = GtvPairing(h).also { it.start() }; null }
-                catch (e: Exception) { "TV se jud nahi paya. TV on ho aur same Wi-Fi par ho. (${e.message})" }
+                catch (e: Exception) { tr("Could not connect. Check the TV is on and on the same Wi-Fi.") }
             }
             _ui.update { it.copy(busy = false, codeWanted = problem == null, error = problem) }
         }
@@ -296,7 +319,7 @@ class VyomViewModel(private val app: Application) : AndroidViewModel(app) {
         _ui.update { it.copy(busy = true, error = null) }
         viewModelScope.launch {
             val problem = withContext(Dispatchers.IO) {
-                try { pairing.finish(app, code); if (pendingName.isNotBlank()) GtvStore(app).rename(pendingName); null } catch (e: Exception) { e.message ?: "Pairing nahi hua" }
+                try { pairing.finish(app, code); if (pendingName.isNotBlank()) GtvStore(app).rename(pendingName); null } catch (e: Exception) { e.message ?: tr("Pairing did not work") }
             }
             _ui.update { it.copy(busy = false, codeWanted = problem != null, error = problem, google = GtvStore(app).host(), googleName = GtvStore(app).name()) }
         }

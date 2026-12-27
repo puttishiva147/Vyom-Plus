@@ -147,6 +147,20 @@
         </receiver>
 
         <activity
+            android:name=".space.SpaceActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:label="My Space"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|keyboardHidden|uiMode" />
+
+        <receiver android:name=".space.SignatureWidget" android:exported="false" android:label="My Signature">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_signature_info" />
+        </receiver>
+
+        <activity
             android:name=".TvWidgetSettings"
             android:exported="true"
             android:label="TV remote widget">

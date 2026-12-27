@@ -118,6 +118,7 @@ private fun controls(ctx: Context, torch: Torch, canWrite: Boolean, changed: () 
         Control("cast", "Cast", null) { system(Settings.ACTION_CAST_SETTINGS) },
         Control("nfc", "NFC", null) { system(Settings.ACTION_NFC_SETTINGS) },
         Control("settings", "Vyom settings", null, openSettings),
+        Control("space", "My Space", null) { open(ctx, Intent(ctx, com.shiva.vyomplus.space.SpaceActivity::class.java)); close() },
         Control("tv", "TV Connect", null) { open(ctx, Intent(ctx, ConnectActivity::class.java)); close() },
     )
 }

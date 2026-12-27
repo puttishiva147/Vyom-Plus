@@ -129,6 +129,7 @@ fun SettingsScreen(
                             Mono(section, LocalAccent.current, 11, 1.5f, Modifier.padding(top = 8.dp))
                             entries.forEach { entry -> Link(entry.title, entry.summary) { page = entry } }
                         }
+                        Link("My Space", "Your signature, private notes, photos and files") { open(ctx, Intent(ctx, com.shiva.vyomplus.space.SpaceActivity::class.java)) }
                         Link("TV Connect", "Remote, keyboard and voice for your TV") { open(ctx, Intent(ctx, ConnectActivity::class.java)) }
                     }
                     Page.CLONE -> ClonePage(repo, apps)

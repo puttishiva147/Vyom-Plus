@@ -70,24 +70,27 @@ class VyomPlusA11y : AccessibilityService() {
 
     fun watchKeypad(onShown: () -> Unit) {
         var seen = false
-        var gone = 0
-        watchSystemLock(every = 70) { keyguard, keypad ->
+        var goneSince = 0L
+        // Looked at often until the keypad appears, then rarely: reading the screen slows the phone's own unlock.
+        watchSystemLock(every = { if (seen) 300L else 80L }) { keyguard, keypad ->
             // A correct PIN unlocks the phone before the keypad has finished leaving; that is not coming back.
             val stillLocked = !keyguard.isDeviceSecure || keyguard.isDeviceLocked
-            if (keypad) { if (!seen) onShown(); seen = true; gone = 0 }
-            else if (seen && stillLocked && keyguard.isKeyguardLocked) gone++
-            else gone = 0
-            gone >= 8 // a little over half a second
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (keypad) { if (!seen) onShown(); seen = true; goneSince = 0 }
+            else if (seen && stillLocked && keyguard.isKeyguardLocked) { if (goneSince == 0L) goneSince = now }
+            else goneSince = 0
+            // Some phones take well over a second to unlock after a correct PIN, so it has to stay gone for long.
+            goneSince != 0L && now - goneSince >= KEYPAD_GONE
         }
     }
 
     /** After the assistant, a call or an alarm has had the screen: the lock returns once the phone's own is showing again. */
     private fun returnAfterwards() {
         var clear = 0
-        watchSystemLock(every = 150) { _, keypad ->
+        watchSystemLock(every = { 300L }) { _, keypad ->
             val quiet = (getSystemService(Context.AUDIO_SERVICE) as AudioManager).mode == AudioManager.MODE_NORMAL
             clear = if (keypad || !quiet) 0 else clear + 1
-            clear >= 7
+            clear >= 6
         }
     }
 
@@ -95,7 +98,7 @@ class VyomPlusA11y : AccessibilityService() {
      * Looks at the phone's own lock while it is in front, until it is unlocked or the screen goes off. [back] says
      * when to put the Vyom+ lock over it again. Other apps in front are never looked at or covered.
      */
-    private fun watchSystemLock(every: Long, back: (KeyguardManager, Boolean) -> Boolean) {
+    private fun watchSystemLock(every: () -> Long, back: (KeyguardManager, Boolean) -> Boolean) {
         stopWatching()
         val keyguard = getSystemService(KeyguardManager::class.java)
         val power = getSystemService(android.os.PowerManager::class.java)
@@ -108,9 +111,12 @@ class VyomPlusA11y : AccessibilityService() {
                 val root = try { rootInActiveWindow } catch (e: RuntimeException) { null }
                 val from = root?.packageName?.toString().orEmpty()
                 if (root != null && (from == "com.android.systemui" || from.contains("keyguard"))) {
-                    if (back(keyguard, keypadShowing(root))) { stopWatching(); showLock(); return }
+                    if (back(keyguard, keypadShowing(root))) {
+                        // Asked once more at the last moment: never put a lock over a phone that has just opened.
+                        if (keyguard.isKeyguardLocked && (!keyguard.isDeviceSecure || keyguard.isDeviceLocked)) { stopWatching(); showLock(); return }
+                    }
                 }
-                handler.postDelayed(this, every)
+                handler.postDelayed(this, every())
             }
         }.also { handler.postDelayed(it, 40) }
     }
@@ -235,6 +241,7 @@ class VyomPlusA11y : AccessibilityService() {
     }
 
     companion object {
+        private const val KEYPAD_GONE = 1800L
         private val URGENT = Regex("dialer|incallui|telecom|deskclock|alarm|\\.clock")
         @Volatile var instance: VyomPlusA11y? = null
         val enabled = MutableStateFlow(false)

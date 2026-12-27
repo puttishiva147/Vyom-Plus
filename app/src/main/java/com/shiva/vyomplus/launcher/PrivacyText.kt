@@ -50,7 +50,7 @@ val DATA_USED = Doc(
         "Notifications (if allowed)" to "App, title, text and buttons, for badges, the lock screen and its players (including TV and Cast controls). Held in memory, not saved, not sent. Locked apps show no text; hidden apps are left out.",
         "Music playing (if allowed)" to "Title, artist and picture for the player controls. Not saved or sent.",
         "Phone lock keypad (if allowed)" to "The accessibility service looks at the phone's lock screen only to see whether its keypad is open, and at which app is in front. Nothing is recorded.",
-        "Microphone" to "Only after you tap it, or while you have switched on hands-free \"hey TV\" (a notification stays up; on-phone recognition is used where available, otherwise your speech service hears it). Audio goes to your phone's speech service; Vyom+ gets the words and does not save them.",
+        "Microphone" to "While the TV voice tab is open on screen (it keeps listening until you tap the mic off or leave), or while you have switched on hands-free \"hey TV\" (a notification stays up; on-phone recognition is used where available, otherwise your speech service hears it). Audio goes to your phone's speech service; Vyom+ gets the words and does not save them.",
         "Camera" to "Vyom+ has no camera permission. The QR scanner belongs to Google Play services and hands back only the code's text.",
         "Photos and files" to "Only what you pick: wallpaper, icons, lock screen photo, font, backup file.",
         "TV pairing" to "The TV's local address, the VYOM pairing code (encrypted), and for Google TV a key held in the Android Keystore and the TV's certificate fingerprint.",
@@ -76,7 +76,7 @@ val PERMISSIONS = Doc(
     "Permissions explained", "Why each permission is there",
     listOf(
         "Internet, network and Wi-Fi state" to "To reach your TV on the home Wi-Fi and show the Wi-Fi state.",
-        "Microphone" to "Voice commands for the TV. Asked when you first tap the mic.",
+        "Microphone" to "Voice commands for the TV. Asked when you first open the voice tab.",
         "Foreground service (microphone)" to "Keeps hands-free \"hey TV\" listening while you have it on.",
         "Show notifications" to "TV connection and TV alerts.",
         "Status bar" to "To pull down the notification shade with a gesture.",

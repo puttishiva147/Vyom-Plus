@@ -11,6 +11,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -19,7 +21,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.shiva.vyomplus.ui.*
 
-private enum class Tab(val label: String) { Remote("REMOTE"), Keys("KEYS"), Voice("VOICE"), Pair("PAIR") }
+private enum class Tab(val label: String, val icon: String) { Remote("Remote", "remote"), Voice("Bolo", "mic"), Keys("Keyboard", "keys"), Pair("TV", "tv") }
 
 class ConnectActivity : ComponentActivity() {
     private val vm: VyomViewModel by viewModels()
@@ -43,42 +45,48 @@ private fun Root(vm: VyomViewModel, voice: Boolean) {
     LaunchedEffect(Unit) { if (Build.VERSION.SDK_INT >= 33) notif.launch(Manifest.permission.POST_NOTIFICATIONS) }
 
     Column(Modifier.fillMaxSize().background(Vx.Graphite).statusBarsPadding().navigationBarsPadding().imePadding()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        val on = ui.google != null || ui.conn == Conn.Connected
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             val act = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
-            Box(Modifier.clickable { act?.finish() }) { DotLogo(30) }
-            Spacer(Modifier.width(10.dp))
-            Mono("VYOM+", Vx.Ivory, 16, 4f)
-            Spacer(Modifier.weight(1f))
-            val on = ui.google != null || ui.conn == Conn.Connected
-            Box(Modifier.size(8.dp).clip(androidx.compose.foundation.shape.CircleShape).background(if (on) Color(0xFF3DDC84) else Vx.Ember))
-            Spacer(Modifier.width(6.dp))
-            Mono(if (ui.google != null) "GOOGLE TV" else connLabel(ui.conn), if (on) Vx.Ivory else Vx.Ember, 11, 1.5f)
+            Box(Modifier.size(44.dp).clip(CircleShape).clickable { act?.finish() }, contentAlignment = Alignment.Center) { Ico("back") }
+            Column(Modifier.weight(1f).padding(start = 6.dp).clickable { tab = Tab.Pair }) {
+                Say(ui.googleName ?: if (ui.google != null) "Google TV" else "TV Remote", 19, bold = true, lines = 1)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(7.dp).clip(CircleShape).background(if (on) Color(0xFF3DDC84) else Vx.Ember))
+                    Spacer(Modifier.width(6.dp))
+                    Say(if (ui.google != null) "Paired" else connLabel(ui.conn), 12, Vx.Dim)
+                }
+            }
         }
         val problem = when {
             tab == Tab.Pair -> null
             // A Google TV needs nothing from the VYOM app, so only a failed command is reported.
             ui.google != null -> ui.error
-            ui.pairing == null -> "TV juda nahi hai. PAIR tab kholo."
-            ui.conn == Conn.Rejected -> "TV ne code mana kar diya. PAIR tab mein QR dobara scan karo."
-            ui.conn != Conn.Connected -> "TV nahi mil raha. TV on ho aur dono same Wi-Fi par hon. (${ui.pairing?.host})"
-            !ui.tvInput -> "Vyom app se arrows nahi chalenge. PAIR tab mein \"Google TV Remote\" jodo, sab button chalenge."
+            ui.pairing == null -> "TV juda nahi hai. Neeche TV tab kholo."
+            ui.conn == Conn.Rejected -> "TV ne code mana kar diya. TV tab mein QR dobara scan karo."
+            ui.conn != Conn.Connected -> "TV nahi mil raha. TV on ho aur dono same Wi-Fi par hon."
+            !ui.tvInput -> "Saare button ke liye TV tab mein apna Google TV jodo."
             else -> ui.error
         }
-        problem?.let { Box(Modifier.fillMaxWidth().background(Vx.Panel).padding(horizontal = 14.dp, vertical = 10.dp)) { Mono(it, Vx.Ember, 12) } }
+        problem?.let {
+            Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(RoundedCornerShape(16.dp)).background(Vx.Panel).clickable { tab = Tab.Pair }.padding(12.dp)) { Say(it, 13, Vx.Ember) }
+        }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (tab) {
                 Tab.Remote -> RemoteScreen(vm) { tab = Tab.Voice }
                 Tab.Keys -> KeysScreen(vm)
-                Tab.Voice -> VoiceScreen(vm, listenNow = voice)
+                Tab.Voice -> VoiceScreen(vm)
                 Tab.Pair -> PairScreen(vm)
             }
         }
-        Row(Modifier.fillMaxWidth().background(Vx.Panel).border(1.dp, Vx.Edge)) {
+        Row(Modifier.fillMaxWidth().background(Vx.Panel).padding(vertical = 6.dp)) {
             Tab.values().forEach { t ->
-                Box(
-                    Modifier.weight(1f).clickable { tab = t }.padding(vertical = 14.dp),
-                    contentAlignment = Alignment.Center,
-                ) { Mono(t.label, if (t == tab) Vx.Ember else Vx.Dim, 10, 1.5f) }
+                Column(Modifier.weight(1f).clickable { tab = t }.padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.clip(CircleShape).background(if (t == tab) Vx.Ember.copy(alpha = .22f) else Color.Transparent).padding(horizontal = 18.dp, vertical = 4.dp)) {
+                        Ico(t.icon, if (t == tab) Vx.Ember else Vx.Dim, 22.dp)
+                    }
+                    Say(t.label, 11, if (t == tab) Vx.Ivory else Vx.Dim)
+                }
             }
         }
     }

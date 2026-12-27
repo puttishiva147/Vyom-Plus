@@ -25,6 +25,8 @@ object VoiceCommands {
 
     /** Several requests in one breath ("youtube kholo aur volume badhao"); empty when it is not a command. */
     fun parseAll(raw: String): List<TvCommand> {
+        // "open YouTube and play ..." is one request: play it.
+        youtubePlay(clean(raw))?.let { return listOf(it) }
         val parts = clean(raw).split(Regex(plain(" (aur|and|phir|then|और|फिर) ")))
         if (parts.size > 1) {
             val each = parts.map { parse(it) }
@@ -51,6 +53,16 @@ object VoiceCommands {
     }
 
     private fun media(a: String, l: String) = TvCommand("media", mapOf("a" to a), l)
+
+    private fun youtubePlay(s: String): TvCommand? {
+        fun match(pattern: String) = Regex(plain(pattern)).matchEntire(s)?.groupValues
+        val youtube = "(?:youtube|यूट्यूब)"
+        val join = "(?: aur| and| then| phir| fir| और| फिर)?"
+        match("(?:open )?$youtube(?: kholo| khol ke| khol kar| open karo| खोलो)?$join (?:play|search(?: for)?) (.+)")?.let { return play(it[1]) }
+        match("(?:open )?$youtube (?:kholo|khol ke|khol kar|open karo|खोलो)$join (?:par |pe |पर )?(.+?) (?:chalao|chala do|bajao|play karo|sunao|lagao|search karo|चलाओ|बजाओ|सुनाओ|लगाओ)")
+            ?.let { return play(it[1]) }
+        return null
+    }
 
     /** Sentences that carry a name or a number: apps, searches, typing, power, playback and volume levels. */
     private fun rich(s: String): TvCommand? {
@@ -122,7 +134,7 @@ object VoiceCommands {
     /** Returns null when the sentence is not a known command (caller may type it instead). */
     fun parse(raw: String): TvCommand? {
         val s = clean(raw)
-        return rich(s) ?: simple(s)
+        return youtubePlay(s) ?: rich(s) ?: simple(s)
     }
 
     private fun simple(s: String): TvCommand? {

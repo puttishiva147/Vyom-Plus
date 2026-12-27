@@ -36,6 +36,7 @@ data class UiState(
     val error: String? = null,
     /** Address of the Google TV paired for direct remote control. */
     val google: String? = null,
+    val googleName: String? = null,
     /** A code is showing on the TV and is being waited for. */
     val codeWanted: Boolean = false,
     val busy: Boolean = false,
@@ -45,7 +46,7 @@ data class LogEntry(val time: String, val text: String)
 
 class VyomViewModel(private val app: Application) : AndroidViewModel(app) {
     private val store = PairingStore(app)
-    private val _ui = MutableStateFlow(UiState(pairing = store.load(), google = GtvStore(app).host()))
+    private val _ui = MutableStateFlow(UiState(pairing = store.load(), google = GtvStore(app).host(), googleName = GtvStore(app).name()))
     val ui: StateFlow<UiState> = _ui
     private val _log = MutableStateFlow<List<LogEntry>>(emptyList())
     val log: StateFlow<List<LogEntry>> = _log
@@ -121,7 +122,7 @@ class VyomViewModel(private val app: Application) : AndroidViewModel(app) {
         loopJob?.cancel()
         eventsJob?.cancel()
         store.clear()
-        _ui.value = UiState(google = GtvStore(app).host())
+        _ui.value = UiState(google = GtvStore(app).host(), googleName = GtvStore(app).name())
         addLog("Pairing removed")
     }
 
@@ -268,7 +269,10 @@ class VyomViewModel(private val app: Application) : AndroidViewModel(app) {
 
     private var googlePairing: GtvPairing? = null
 
-    fun startGoogle(host: String) {
+    private var pendingName = ""
+
+    fun startGoogle(host: String, name: String = "") {
+        pendingName = name
         val h = host.trim()
         if (!Pairing.isPrivateHost(h)) return showError("TV ka IP daalo, jaise 192.168.1.5")
         _ui.update { it.copy(busy = true, error = null, codeWanted = false) }
@@ -286,16 +290,18 @@ class VyomViewModel(private val app: Application) : AndroidViewModel(app) {
         _ui.update { it.copy(busy = true, error = null) }
         viewModelScope.launch {
             val problem = withContext(Dispatchers.IO) {
-                try { pairing.finish(app, code); null } catch (e: Exception) { e.message ?: "Pairing nahi hua" }
+                try { pairing.finish(app, code); if (pendingName.isNotBlank()) GtvStore(app).rename(pendingName); null } catch (e: Exception) { e.message ?: "Pairing nahi hua" }
             }
-            _ui.update { it.copy(busy = false, codeWanted = problem != null, error = problem, google = GtvStore(app).host()) }
+            _ui.update { it.copy(busy = false, codeWanted = problem != null, error = problem, google = GtvStore(app).host(), googleName = GtvStore(app).name()) }
         }
     }
 
     fun forgetGoogle() {
         GtvStore(app).clear()
-        _ui.update { it.copy(google = null, codeWanted = false, error = null) }
+        _ui.update { it.copy(google = null, googleName = null, codeWanted = false, error = null) }
     }
+
+    fun cancelCode() { googlePairing?.close(); _ui.update { it.copy(codeWanted = false, error = null) } }
 
     fun move(dx: Float, dy: Float) = synchronized(lock) { ax += dx; ay += dy }
 

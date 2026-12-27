@@ -25,6 +25,8 @@ class GtvStore(ctx: Context) {
     private val sp = ctx.applicationContext.getSharedPreferences("vyomplus_gtv", Context.MODE_PRIVATE)
     fun host(): String? = sp.getString("host", null)?.takeIf { Pairing.isPrivateHost(it) }
     fun certificate(): String? = sp.getString("cert", null)
+    fun name(): String? = sp.getString("name", null)
+    fun rename(name: String) { sp.edit().putString("name", name).apply() }
     fun save(host: String, certificate: String) { sp.edit().putString("host", host).putString("cert", certificate).apply() }
     fun clear() { sp.edit().clear().apply(); GtvRemote.close() }
 }

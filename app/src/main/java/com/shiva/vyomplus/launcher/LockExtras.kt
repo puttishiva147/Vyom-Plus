@@ -172,11 +172,14 @@ private class Track(val title: String, val artist: String, val art: Bitmap?, val
 
 private fun track(ctx: Context): Track? = try {
     val sessions = ctx.getSystemService(MediaSessionManager::class.java).getActiveSessions(ComponentName(ctx, NotifListener::class.java))
-    val c = sessions.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING } ?: sessions.firstOrNull { it.metadata != null }
+    // A TV or speaker session counts even when it says little about what is playing.
+    fun remote(m: MediaController) = m.playbackInfo?.playbackType == MediaController.PlaybackInfo.PLAYBACK_TYPE_REMOTE
+    val c = sessions.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }
+        ?: sessions.firstOrNull { remote(it) && it.playbackState != null } ?: sessions.firstOrNull { it.metadata != null }
     val data = c?.metadata
     val title = data?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: data?.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE)
-    if (c == null || title.isNullOrBlank()) null else Track(
-        title, data?.getString(MediaMetadata.METADATA_KEY_ARTIST).orEmpty(),
+    if (c == null || title.isNullOrBlank() && !remote(c) && c.playbackState?.state != PlaybackState.STATE_PLAYING) null else Track(
+        title?.ifBlank { null } ?: if (remote(c)) "Playing on TV" else "Playing", data?.getString(MediaMetadata.METADATA_KEY_ARTIST).orEmpty(),
         data?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: data?.getBitmap(MediaMetadata.METADATA_KEY_ART),
         c.playbackState?.state == PlaybackState.STATE_PLAYING, c,
     )
@@ -403,6 +406,8 @@ fun BoxScope.LockLive(repo: AppRepo, height: androidx.compose.ui.unit.Dp, onOpen
     val notes = LockStore.option(ctx, "notes", 2)
     val music = LockStore.option(ctx, "music", 1) == 1
     val all by NotifCounts.media.collectAsState()
+    // The system may have dropped the notification connection while the phone slept; ask for it again.
+    LaunchedEffect(Unit) { NotifListener.reconnect(ctx) }
     val cards = if (music) all.filter { it.pkg !in LP.hidden }.take(2) else emptyList()
     // A player without a media notification is still found through its session.
     val playing = if (music && cards.isEmpty()) rememberTrack() else null

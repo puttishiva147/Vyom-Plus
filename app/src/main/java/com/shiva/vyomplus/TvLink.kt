@@ -27,7 +27,9 @@ object TvLink {
         if (!google) {
             if (vyom == null) return "Pehle PAIR tab mein TV jodo"
             // The VYOM app can show results for "play" but cannot start them.
-            return http(vyom, if (c.t == "play") TvCommand("search", mapOf("q" to c.args.getValue("q"), "site" to "youtube"), c.label) else c)
+            if (c.t != "play") return http(vyom, c)
+            return http(vyom, TvCommand("search", mapOf("q" to c.args.getValue("q"), "site" to "youtube"), c.label))
+                ?: "Sirf search dikha paya. Video seedha chalane ke liye TV tab mein Google TV jodo."
         }
         fun arg(name: String) = c.args[name]?.toString().orEmpty()
         fun press(code: Int, times: Int = 1): String? {
@@ -85,7 +87,9 @@ object TvLink {
             "search" -> link((if (arg("site") == "youtube") "https://www.youtube.com/results?search_query=" else "https://www.google.com/search?q=") + Uri.encode(arg("q")))
             "play" -> {
                 val id = firstVideo(arg("q"))
-                link(if (id != null) "https://www.youtube.com/watch?v=$id" else "https://www.youtube.com/results?search_query=" + Uri.encode(arg("q")))
+                if (id != null) link("https://www.youtube.com/watch?v=$id")
+                else link("https://www.youtube.com/results?search_query=" + Uri.encode(arg("q")))
+                    ?: "Video nahi mil paya, YouTube par list dikhayi hai"
             }
             else -> viaVyom("Iske liye TV par Vyom app pair karni hogi")
         }
@@ -98,6 +102,8 @@ object TvLink {
         c.readTimeout = 4000
         c.setRequestProperty("User-Agent", "Mozilla/5.0 (X11; Linux x86_64) Chrome/120 Safari/537.36")
         c.setRequestProperty("Accept-Language", "en-IN,en")
+        // Without this some regions get a consent page in place of the results.
+        c.setRequestProperty("Cookie", "CONSENT=YES+1; SOCS=CAI")
         val page = c.inputStream.bufferedReader().use { r ->
             val text = StringBuilder()
             val chunk = CharArray(16_384)
@@ -108,7 +114,12 @@ object TvLink {
         firstVideoId(page)
     } catch (e: Exception) { null }
 
-    fun firstVideoId(page: String): String? = Regex("\"videoRenderer\":\\{\"videoId\":\"([A-Za-z0-9_-]{11})\"").find(page)?.groupValues?.get(1)
+    /** The first normal result; the looser patterns cover the other shapes the page comes in. */
+    fun firstVideoId(page: String): String? = listOf(
+        "\"videoRenderer\":\\{\"videoId\":\"([A-Za-z0-9_-]{11})\"",
+        "videoId(?:\"|\\\\x22):(?:\"|\\\\x22)([A-Za-z0-9_-]{11})",
+        "/watch\\?v=([A-Za-z0-9_-]{11})",
+    ).firstNotNullOfOrNull { Regex(it).find(page)?.groupValues?.get(1) }
 
     private fun http(p: Pairing, c: TvCommand): String? {
         val body = JSONObject().put("t", c.t)

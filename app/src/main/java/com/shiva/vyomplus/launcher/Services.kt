@@ -364,6 +364,13 @@ class NotifListener : NotificationListenerService() {
     companion object {
         @Volatile private var instance: NotifListener? = null
 
+        fun reconnect(context: Context) {
+            try {
+                instance?.scheduleRefresh()
+                    ?: NotificationListenerService.requestRebind(android.content.ComponentName(context, NotifListener::class.java))
+            } catch (e: RuntimeException) {}
+        }
+
         /** Swiped away on the lock screen: gone from the phone's list too. */
         fun dismiss(key: String) {
             NotifCounts.notes.value = NotifCounts.notes.value.filter { it.key != key }

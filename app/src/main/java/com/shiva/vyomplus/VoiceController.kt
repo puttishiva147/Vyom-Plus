@@ -2,71 +2,101 @@ package com.shiva.vyomplus
 
 import android.content.Context
 import android.content.Intent
+import android.media.AudioManager
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 
-/** Phone microphone -> text, using the phone's own speech recogniser. Call on the main thread. */
+/**
+ * Phone microphone -> text with the phone's own speech service, without its pop-up window. Once started it
+ * keeps listening, one sentence after another, until stopped. Call on the main thread.
+ */
 class VoiceController(
     private val ctx: Context,
     private val onPartial: (String) -> Unit,
     private val onFinal: (List<String>) -> Unit,
-    private val onState: (listening: Boolean, error: String?) -> Unit,
-    /** This phone's in-app recogniser failed; the system's own voice window should be used. */
-    private val onBroken: () -> Unit,
+    private val onLevel: (Float) -> Unit,
+    /** [on] is false once listening has ended for good; [problem] then says why, if anything went wrong. */
+    private val onState: (on: Boolean, problem: String?) -> Unit,
 ) {
     private var rec: SpeechRecognizer? = null
+    private var lang = "en-IN"
+    private var on = false
+    private var failures = 0
+    private var muted = false
+    private val main = Handler(Looper.getMainLooper())
+    private val again = Runnable { listen() }
+    private val audio = ctx.getSystemService(AudioManager::class.java)
 
-    fun start(lang: String) {
-        WakeService.holdUntil = android.os.SystemClock.elapsedRealtime() + 20_000
-        if (!SpeechRecognizer.isRecognitionAvailable(ctx)) {
-            onBroken()
-            return
-        }
+    fun start(language: String) {
+        lang = language
+        if (!SpeechRecognizer.isRecognitionAvailable(ctx)) { onState(false, "Is phone par speech service nahi hai. Google app on karo."); return }
         stop()
-        val r = SpeechRecognizer.createSpeechRecognizer(ctx)
-        r.setRecognitionListener(object : RecognitionListener {
-            override fun onReadyForSpeech(params: Bundle?) = onState(true, null)
-            override fun onBeginningOfSpeech() {}
-            override fun onRmsChanged(rmsdB: Float) {}
-            override fun onBufferReceived(buffer: ByteArray?) {}
-            override fun onEndOfSpeech() {}
-            override fun onEvent(eventType: Int, params: Bundle?) {}
-            override fun onError(error: Int) {
-                if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
-                    onState(false, "Did not catch that")
-                } else {
-                    // Busy service, missing permission in the speech app, unavailable language and so on.
-                    onState(false, "Opening the system voice window (error $error)")
-                    onBroken()
-                }
-            }
-            override fun onResults(results: Bundle?) {
-                val heard = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty()
-                onState(false, null)
-                if (heard.isNotEmpty()) onFinal(heard)
-            }
-            override fun onPartialResults(partialResults: Bundle?) {
-                val t = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-                if (!t.isNullOrBlank()) onPartial(t)
-            }
-        })
-        val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang)
-        rec = r
-        r.startListening(i)
+        on = true
+        failures = 0
+        // The service beeps at every restart; the phone is kept quiet unless something is playing on it.
+        if (!audio.isMusicActive && !audio.isStreamMute(AudioManager.STREAM_MUSIC)) { audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_MUTE, 0); muted = true }
+        onState(true, null)
+        listen()
     }
 
-    /** Stops the microphone but keeps the recogniser, so what was already said still arrives. */
-    fun finish() { rec?.stopListening() }
+    private fun end(problem: String) { stop(); onState(false, problem) }
+
+    private fun later(ms: Long) { main.removeCallbacks(again); main.postDelayed(again, ms) }
+
+    private fun listen() {
+        if (!on) return
+        WakeService.holdUntil = SystemClock.elapsedRealtime() + 20_000
+        val r = rec ?: SpeechRecognizer.createSpeechRecognizer(ctx).also { rec = it; it.setRecognitionListener(listener) }
+        try {
+            r.startListening(
+                Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                    .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                    .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
+                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang),
+            )
+        } catch (e: Exception) { end("Mic chalu nahi hua") }
+    }
+
+    private val listener = object : RecognitionListener {
+        override fun onReadyForSpeech(params: Bundle?) {}
+        override fun onBeginningOfSpeech() {}
+        override fun onRmsChanged(rmsdB: Float) = onLevel((rmsdB.coerceIn(0f, 10f)) / 10f)
+        override fun onBufferReceived(buffer: ByteArray?) {}
+        override fun onEndOfSpeech() = onLevel(0f)
+        override fun onEvent(eventType: Int, params: Bundle?) {}
+        override fun onError(error: Int) {
+            if (!on) return
+            if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) { failures = 0; later(150); return }
+            if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) { end("Mic ki permission nahi hai"); return }
+            // Busy or dropped service: start afresh, and give up only if it keeps failing.
+            rec?.destroy(); rec = null
+            if (++failures >= 5) end("Speech service jawab nahi de rahi (error $error). Internet check karke orb dabao.") else later(1200)
+        }
+        override fun onResults(results: Bundle?) {
+            if (!on) return
+            failures = 0
+            val heard = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty()
+            if (heard.isNotEmpty()) onFinal(heard)
+            later(150)
+        }
+        override fun onPartialResults(partialResults: Bundle?) {
+            val t = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+            if (!t.isNullOrBlank()) onPartial(t)
+        }
+    }
 
     fun stop() {
-        rec?.let {
-            try { it.stopListening(); it.destroy() } catch (e: Exception) { /* already gone */ }
-        }
+        on = false
+        main.removeCallbacks(again)
+        try { rec?.destroy() } catch (e: Exception) { /* already gone */ }
         rec = null
+        if (muted) { audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_UNMUTE, 0); muted = false }
+        WakeService.holdUntil = 0
     }
 }

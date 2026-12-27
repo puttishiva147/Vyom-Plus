@@ -50,7 +50,7 @@ private fun session(n: Notification): MediaSession.Token? = n.extras.getParcelab
 fun isMedia(n: Notification) = n.extras.containsKey(Notification.EXTRA_MEDIA_SESSION)
 
 fun readMedia(ctx: Context, active: Array<StatusBarNotification>?): List<LockMedia> =
-    active.orEmpty().filter { isMedia(it.notification) && it.notification.visibility != Notification.VISIBILITY_SECRET }
+    active.orEmpty().filter { isMedia(it.notification) }
         .sortedByDescending { it.postTime }.take(3).map {
             val n = it.notification
             val controller = try { session(n)?.let { token -> MediaController(ctx, token) } } catch (e: RuntimeException) { null }

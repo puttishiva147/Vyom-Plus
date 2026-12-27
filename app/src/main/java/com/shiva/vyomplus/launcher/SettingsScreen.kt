@@ -162,7 +162,7 @@ fun SettingsScreen(
                         // Hidden apps are deliberately not listed here; this only appears until a PIN exists.
                         if (!VyomPinVault.configured(ctx)) Link("Create security PIN", "Needed for locks and private apps", actions.hidden)
                         Note("These protect apps opened through Vyom+. Android still lets them be opened from Settings, notifications or another launcher.")
-                    }
+                    }.also { SignatureCard() }
                     Page.TRANSPARENCY -> PrivacyCentre()
                     Page.PROFILES -> ProfilesPage()
                     Page.ACCESS -> AccessPage()
@@ -181,6 +181,32 @@ private fun Card(title: String, content: @Composable ColumnScope.() -> Unit) {
     VxCard {
         Mono(title, LocalAccent.current, 11, 1.5f)
         content()
+    }
+}
+
+/** Set up, change or remove the signature password. Changing it always needs the PIN. */
+@Composable
+private fun SignatureCard() {
+    val ctx = LocalContext.current
+    var on by remember { mutableStateOf(SignatureVault.configured(ctx)) }
+    var asking by remember { mutableStateOf<String?>(null) }
+    var drawing by remember { mutableStateOf(false) }
+    Card("Signature password") {
+        Note("Unlock Vyom+ locks by signing with your finger. Your PIN still works. A signature is easier to copy than a PIN, so do not let others watch.")
+        if (drawing) SignatureSetup(onSaved = { drawing = false; on = true }, onCancel = { drawing = false })
+        else {
+            VxButton(if (on) "Change signature" else "Set up signature", Modifier.fillMaxWidth(), accent = true) {
+                if (VyomPinVault.configured(ctx)) asking = "set" else toast(ctx, "Create a PIN first")
+            }
+            if (on) VxButton("Turn off signature", Modifier.fillMaxWidth()) { asking = "off" }
+        }
+        Note("To use it on the Vyom+ lock screen, switch on the Vyom+ passcode in Lock screen settings. It does not replace your phone's own screen lock.")
+    }
+    asking?.let { what ->
+        PinPrompt("Confirm your PIN", onDismiss = { asking = null }, allowSignature = false) {
+            asking = null
+            if (what == "set") drawing = true else { SignatureVault.remove(ctx); on = false }
+        }
     }
 }
 
@@ -752,8 +778,8 @@ private fun BackupPage(repo: AppRepo) {
         if (message.isNotBlank()) Mono(message, Vx.Ivory, 11)
         Note("Covers pages, dock, folders, profiles and settings. Your PIN is not included. Widgets need to be added again after moving to another phone.")
     }
-    if (askExport) PinPrompt("Export backup", onDismiss = { askExport = false }) { askExport = false; export.launch("vyomplus-backup.json") }
-    pending?.let { raw -> PinPrompt("Restore backup", onDismiss = { pending = null }) { pending = null; restore(raw) } }
+    if (askExport) PinPrompt("Export backup", onDismiss = { askExport = false }, allowSignature = false) { askExport = false; export.launch("vyomplus-backup.json") }
+    pending?.let { raw -> PinPrompt("Restore backup", onDismiss = { pending = null }, allowSignature = false) { pending = null; restore(raw) } }
     if (needPin) PinPrompt("Set a PIN for your locks", onDismiss = { needPin = false }) { needPin = false; message = "Restored. PIN saved." }
 }
 

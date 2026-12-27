@@ -165,6 +165,13 @@ fun LockPinPad(onCancel: () -> Unit, onVerified: () -> Unit) {
     var pin by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    var signing by remember { mutableStateOf(SignatureVault.configured(ctx)) }
+    fun submitSignature(tried: SignatureMatch.Trace?) {
+        val wait = PinGuard.secondsLeft(ctx)
+        if (wait > 0) error = "Try again in $wait seconds"
+        else if (tried != null && SignatureVault.verify(ctx, tried)) { PinGuard.clear(ctx); onVerified() }
+        else { PinGuard.miss(ctx); error = "That did not match" }
+    }
     fun submit(typed: String) {
         if (busy) return
         val wait = PinGuard.secondsLeft(ctx)
@@ -178,14 +185,18 @@ fun LockPinPad(onCancel: () -> Unit, onVerified: () -> Unit) {
     }
     Box(Modifier.fillMaxSize().background(Vx.Graphite), contentAlignment = Alignment.Center) {
         Column(Modifier.padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            PinKeypad(
+            if (signing) {
+                SignatureUnlock("Unlock", error, onStart = { error = "" }, onTry = ::submitSignature)
+                Spacer(Modifier.height(10.dp))
+                SmallButton("Use passcode") { signing = false; error = "" }
+            } else PinKeypad(
                 value = pin,
                 onValueChange = { if (!busy) { pin = it; error = ""; if (it.length == length && !legacy) submit(it) } },
                 title = "Unlock",
                 subtitle = if (busy) "Checking…" else "Enter your Vyom+ passcode",
                 error = error, maxDigits = length,
             )
-            if (legacy) SmallButton("Unlock") { submit(pin) }
+            if (legacy && !signing) SmallButton("Unlock") { submit(pin) }
             Spacer(Modifier.height(14.dp))
             Text("Back", color = Vx.Dim, fontSize = 13.sp, fontFamily = Vx.font, modifier = Modifier.clickable(onClick = onCancel).padding(12.dp))
         }
@@ -197,7 +208,7 @@ fun LockPinPad(onCancel: () -> Unit, onVerified: () -> Unit) {
  * when asked for. With no PIN yet, it creates one.
  */
 @Composable
-fun PinLockScreen(title: String, onDismiss: () -> Unit, onVerified: () -> Unit, header: (@Composable () -> Unit)? = null) {
+fun PinLockScreen(title: String, onDismiss: () -> Unit, onVerified: () -> Unit, allowSignature: Boolean = true, header: (@Composable () -> Unit)? = null) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val configured = remember { VyomPinVault.configured(ctx) }
@@ -211,6 +222,14 @@ fun PinLockScreen(title: String, onDismiss: () -> Unit, onVerified: () -> Unit, 
     val legacy = configured && remember { !VyomPinVault.lengthKnown(ctx) }
     val fingerprint = rememberFingerprint(if (configured) onVerified else null) { pad = true }
     LaunchedEffect(Unit) { withFrameNanos { }; fingerprint?.invoke() }
+    var signing by remember { mutableStateOf(allowSignature && SignatureVault.configured(ctx)) }
+
+    fun submitSignature(tried: SignatureMatch.Trace?) {
+        val wait = PinGuard.secondsLeft(ctx)
+        if (wait > 0) error = "Try again in $wait seconds"
+        else if (tried != null && SignatureVault.verify(ctx, tried)) { PinGuard.clear(ctx); onVerified() }
+        else { PinGuard.miss(ctx); error = "That did not match" }
+    }
 
     fun submit(typed: String) {
         if (busy) return
@@ -264,9 +283,16 @@ fun PinLockScreen(title: String, onDismiss: () -> Unit, onVerified: () -> Unit, 
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 if (header != null) header()
-                else VyomFolderArt("security", accent, if (pad) 64.dp else 112.dp, RoundedCornerShape(30.dp))
+                else VyomFolderArt("security", accent, if (pad || signing) 64.dp else 112.dp, RoundedCornerShape(30.dp))
                 Spacer(Modifier.height(14.dp))
-                if (!pad) {
+                if (signing) {
+                    SignatureUnlock(title, error, onStart = { error = "" }, onTry = ::submitSignature)
+                    Spacer(Modifier.height(16.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (fingerprint != null) SmallButton("Fingerprint") { fingerprint() }
+                        SmallButton("Use passcode") { signing = false; pad = true; error = "" }
+                    }
+                } else if (!pad) {
                     Text(title, color = Vx.Ivory, fontSize = 20.sp, fontWeight = FontWeight.Light, fontFamily = Vx.font, textAlign = TextAlign.Center)
                     Spacer(Modifier.height(4.dp))
                     Text("Locked", color = Vx.Dim, fontSize = 12.sp, fontFamily = Vx.font)
@@ -311,7 +337,8 @@ private fun SmallButton(label: String, onClick: () -> Unit) {
 }
 
 @Composable
-fun PinPrompt(title: String, onDismiss: () -> Unit, onVerified: () -> Unit) = PinLockScreen(title, onDismiss, onVerified)
+fun PinPrompt(title: String, onDismiss: () -> Unit, allowSignature: Boolean = true, onVerified: () -> Unit) =
+    PinLockScreen(title, onDismiss, onVerified, allowSignature = allowSignature)
 
 @Composable
 fun ProtectedAppLaunchDialog(repo: AppRepo, app: AppInfo, onDismiss: () -> Unit, onLaunched: () -> Unit) {

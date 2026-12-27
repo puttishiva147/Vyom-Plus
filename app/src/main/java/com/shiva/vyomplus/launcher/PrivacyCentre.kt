@@ -117,7 +117,7 @@ private fun DeleteData() {
             dismissButton = { TextButton(onClick = { asking = null }) { Text("CANCEL") } },
         )
     }
-    checking?.let { item -> PinPrompt("Confirm delete", onDismiss = { checking = null }) { checking = null; erase(ctx, item); version++ } }
+    checking?.let { item -> PinPrompt("Confirm delete", onDismiss = { checking = null }, allowSignature = false) { checking = null; erase(ctx, item); version++ } }
 }
 
 private fun erase(ctx: Context, item: Erase) {

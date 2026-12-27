@@ -127,3 +127,4 @@ QR scanning uses Google Play services' code scanner (`play-services-code-scanner
 - 0.18.0: steadier TV connection (dead links are detected and reopened); TV and My Space screens in English with a Hindi option.
 - 0.19.0: guards around the navigation service, a keep-running notification, a problem report, and a clear message when the phone has stopped the service.
 - 0.19.1: lock screen player shows icon buttons and a TV picture for Cast sessions.
+- 0.20.0: optional signature password next to the PIN (Settings, Privacy and security).

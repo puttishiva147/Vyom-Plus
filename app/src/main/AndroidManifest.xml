@@ -25,6 +25,7 @@
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
     <queries>
+        <package android:name="com.google.android.gms" />
         <intent><action android:name="com.shiva.vyomplus.CLONE_AGENT" /></intent>
         <intent><action android:name="org.adw.launcher.THEMES" /></intent>
         <intent><action android:name="com.gau.go.launcherex.theme" /></intent>

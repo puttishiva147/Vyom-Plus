@@ -2,6 +2,8 @@ package com.shiva.vyomplus.launcher
 
 /* The live parts of the lock screen: status icons, music, notifications, charging and the unlock button. */
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.ComponentName
@@ -214,14 +216,42 @@ private fun Player(t: Track) {
     }
 }
 
+/** Which of our own icons stands for a player's button, judged by its name; null keeps the player's icon. */
+private fun mediaKind(label: String): String? {
+    val l = label.lowercase()
+    return when {
+        "remote" in l -> "remote"
+        "previous" in l || "rewind" in l -> "previous"
+        "pause" in l -> "pause"
+        l.startsWith("play") || l == "resume" -> "play"
+        "next" in l || "forward" in l || "skip" in l -> "next"
+        "stop" in l || "disconnect" in l -> "stop"
+        else -> null
+    }
+}
+
 @Composable
-private fun MediaButton(kind: String, onClick: () -> Unit) {
-    Box(Modifier.size(52.dp).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.size(22.dp)) {
+private fun MediaButton(kind: String, label: String = kind, onClick: () -> Unit) {
+    // Play and pause stand out, as on the phone's own player.
+    val main = kind == "play" || kind == "pause"
+    val ink = if (main) Color.Black else Color.White
+    Box(
+        Modifier.size(52.dp).clip(CircleShape).background(if (main) Color.White else Color.Transparent)
+            .semantics { contentDescription = label }.clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.size(if (main) 20.dp else 22.dp)) {
             val s = size.width
-            fun triangle(from: Float, to: Float) = drawPath(Path().apply { moveTo(from, s * .1f); lineTo(to, s / 2); lineTo(from, s * .9f); close() }, Color.White)
-            fun bar(x: Float) = drawRect(Color.White, Offset(x, s * .1f), Size(s * .18f, s * .8f))
+            fun triangle(from: Float, to: Float) = drawPath(Path().apply { moveTo(from, s * .1f); lineTo(to, s / 2); lineTo(from, s * .9f); close() }, ink)
+            fun bar(x: Float) = drawRect(ink, Offset(x, s * .1f), Size(s * .18f, s * .8f))
             when (kind) {
+                "stop" -> drawRect(ink, Offset(s * .15f, s * .15f), Size(s * .7f, s * .7f))
+                "remote" -> {
+                    drawRoundRect(ink, Offset(s * .27f, 0f), Size(s * .46f, s), androidx.compose.ui.geometry.CornerRadius(s * .18f), style = Stroke(s * .1f))
+                    drawCircle(ink, s * .11f, Offset(s / 2, s * .3f))
+                    drawCircle(ink, s * .05f, Offset(s / 2, s * .58f))
+                    drawCircle(ink, s * .05f, Offset(s / 2, s * .76f))
+                }
                 "play" -> triangle(s * .15f, s * .95f)
                 "pause" -> { bar(s * .18f); bar(s * .64f) }
                 "next" -> { triangle(s * .05f, s * .75f); bar(s * .78f) }
@@ -248,8 +278,15 @@ private fun MediaCard(repo: AppRepo, m: LockMedia, onOpen: (String, PendingInten
             .padding(horizontal = 14.dp, vertical = 10.dp),
     ) {
         Row(Modifier.clickable { onOpen(m.pkg, m.open) }, verticalAlignment = Alignment.CenterVertically) {
+            val onTv = m.controller?.playbackInfo?.playbackType == MediaController.PlaybackInfo.PLAYBACK_TYPE_REMOTE
             if (m.art != null && !private) Image(m.art.asImageBitmap(), null, Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)), contentScale = ContentScale.Crop)
-            else AppIcon(repo, m.pkg, 40.dp)
+            // Cast sessions come from a system service whose own icon says nothing; a screen does.
+            else if (onTv) Box(Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = .12f)), contentAlignment = Alignment.Center) {
+                Canvas(Modifier.size(28.dp, 22.dp)) {
+                    drawRoundRect(Color.White, Offset.Zero, Size(size.width, size.height * .76f), androidx.compose.ui.geometry.CornerRadius(size.height * .1f), style = Stroke(size.height * .1f))
+                    drawLine(Color.White, Offset(size.width * .28f, size.height * .95f), Offset(size.width * .72f, size.height * .95f), size.height * .1f, StrokeCap.Round)
+                }
+            } else AppIcon(repo, m.pkg, 40.dp)
             Column(Modifier.weight(1f).padding(start = 12.dp)) {
                 Text(if (private || m.title.isBlank()) app ?: "Playing" else m.title, color = Color.White, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
                 if (!private && m.sub.isNotBlank()) Text(m.sub, color = Color.White.copy(alpha = .7f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -257,7 +294,9 @@ private fun MediaCard(repo: AppRepo, m: LockMedia, onOpen: (String, PendingInten
         }
         Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
             m.buttons.forEach { button ->
-                Box(Modifier.size(46.dp).clip(CircleShape).clickable { press(button, m.pkg, onOpen) }, contentAlignment = Alignment.Center) {
+                val kind = mediaKind(button.label)
+                if (kind != null) MediaButton(kind, button.label) { press(button, m.pkg, onOpen) }
+                else Box(Modifier.size(46.dp).clip(CircleShape).clickable { press(button, m.pkg, onOpen) }, contentAlignment = Alignment.Center) {
                     if (button.icon != null) Image(button.icon.asImageBitmap(), button.label, Modifier.size(24.dp), colorFilter = ColorFilter.tint(Color.White))
                     else Text(button.label.take(8), color = Color.White, fontSize = 11.sp, maxLines = 1)
                 }

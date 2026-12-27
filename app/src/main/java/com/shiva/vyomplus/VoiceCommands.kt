@@ -29,7 +29,7 @@ object VoiceCommands {
         if (parts.size > 1) {
             val each = parts.map { parse(it) }
             // "search tom and jerry" is one search, so it is only split when every part is a command of its own.
-            if (each.all { it != null } && each.first()?.t != "search" && each.first()?.t != "text") return each.filterNotNull()
+            if (each.all { it != null } && each.first()?.t !in setOf("search", "text", "play")) return each.filterNotNull()
         }
         return listOfNotNull(parse(raw))
     }
@@ -61,7 +61,10 @@ object VoiceCommands {
         if (has(s, "power off", "switch off", "turn off", "shutdown", "shut down", "tv off", "tv band", "so jao", "sleep", "standby", "टीवी बंद", "टीवी ऑफ", "पावर ऑफ"))
             return TvCommand("off", emptyMap(), "Power off")
 
-        match("(?:youtube|यूट्यूब) (?:par|pe|पर) (.+?)(?: search karo| search| chalao| dikhao| lagao| play karo| सर्च करो| चलाओ| दिखाओ)?")
+        // With a verb like "chalao" the first result is played; otherwise the list is shown.
+        match("(?:youtube|यूट्यूब) (?:par|pe|पर) (.+?) (?:chalao|chala do|bajao|baja do|sunao|lagao|play karo|play|चलाओ|बजाओ|सुनाओ|लगाओ)")
+            ?.let { return play(it[1]) }
+        match("(?:youtube|यूट्यूब) (?:par|pe|पर) (.+?)(?: search karo| search| dikhao| सर्च करो| दिखाओ)?")
             ?.let { return search(it[1], true) }
         match("(?:search|find)(?: for)? (?!karo$)(.+)")?.let { return search(it[1], false) }
         match("(.+) (?:search karo|search kar do|search kijiye|सर्च करो|खोजो)")?.let { return search(it[1], false) }
@@ -92,13 +95,29 @@ object VoiceCommands {
             if (level != null) return TvCommand("vol", mapOf("d" to "set", "n" to level.coerceIn(0, 100)), "Volume ${level.coerceIn(0, 100)}%")
         }
 
-        val name = match("(?:open|launch|start) (.+)")?.get(1)
-            ?: match("(.+?) (?:kholo|khol do|kholiye|open karo|open kar do|chalao|chala do|chalu karo|lagao|खोलो|खोल दो|चलाओ|चालू करो|ओपन करो)")?.get(1)
-        // "home kholo" means the Home button, not an app called home.
-        if (name != null) return simple(name) ?: open(name)
-        match("play (.+)")?.let { return search(it[1], true) }
+        match("(?:play|bajao|sunao) (.+)")?.let { return play(it[1]) }
+        match("(?:open|launch|start) (.+)")?.let { return simple(it[1]) ?: open(it[1]) }
+        match("(.+?) (?:kholo|khol do|kholiye|open karo|open kar do|खोलो|खोल दो|ओपन करो)")?.let { return simple(it[1]) ?: open(it[1]) }
+        match("(.+?) (?:play karo|play kar do|bajao|baja do|sunao|suna do|बजाओ|सुनाओ|प्ले करो)")?.let { return simple(it[1]) ?: play(it[1]) }
+        // "netflix chalao" opens the app; "arijit singh ka gaana chalao" plays it.
+        match("(.+?) (?:chalao|chala do|chalu karo|lagao|laga do|चलाओ|चालू करो|लगाओ)")?.let {
+            val said = it[1]
+            val app = (appNames[said] ?: said).removeSuffix(" app")
+            return simple(said) ?: if (app in KNOWN_APPS || ' ' !in app) open(said) else play(said)
+        }
         return null
     }
+
+    private val KNOWN_APPS = setOf("youtube", "netflix", "prime video", "amazon prime", "hotstar", "jio hotstar", "disney hotstar", "spotify", "google chrome", "youtube music", "play store", "jio cinema", "sony liv", "zee5")
+
+    private fun play(query: String): TvCommand {
+        val q = query.trim().removeSuffix(" on youtube").removeSuffix(" youtube par").removeSuffix(" youtube pe").removePrefix("youtube par ").trim()
+        return TvCommand("play", mapOf("q" to q), "Play $q")
+    }
+
+    /** The words after "hey TV" or "hey Vyom"; null when the sentence does not start with the wake phrase. */
+    fun afterWake(raw: String): String? = Regex(plain("^(?:hey|hay|hi|ok|okay|हे|अरे) (?:tv|t v|teevee|vyom|viom|byom|vayom|टीवी|व्योम)(?: (.*))?$"))
+        .find(clean(raw))?.let { it.groupValues[1].trim() }
 
     /** Returns null when the sentence is not a known command (caller may type it instead). */
     fun parse(raw: String): TvCommand? {

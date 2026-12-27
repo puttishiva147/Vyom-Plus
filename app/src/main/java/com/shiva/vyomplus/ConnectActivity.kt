@@ -19,7 +19,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.shiva.vyomplus.ui.*
 
-private enum class Tab(val label: String) { Remote("REMOTE"), Keys("KEYS"), Voice("VOICE"), Activity("ACTIVITY"), Pair("PAIR") }
+private enum class Tab(val label: String) { Remote("REMOTE"), Keys("KEYS"), Voice("VOICE"), Pair("PAIR") }
 
 class ConnectActivity : ComponentActivity() {
     private val vm: VyomViewModel by viewModels()
@@ -37,7 +37,7 @@ class ConnectActivity : ComponentActivity() {
 @Composable
 private fun Root(vm: VyomViewModel, voice: Boolean) {
     val ui by vm.ui.collectAsState()
-    var tab by remember { mutableStateOf(if (ui.pairing == null) Tab.Pair else if (voice) Tab.Voice else Tab.Remote) }
+    var tab by remember { mutableStateOf(if (ui.pairing == null && ui.google == null) Tab.Pair else if (voice) Tab.Voice else Tab.Remote) }
 
     val notif = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
     LaunchedEffect(Unit) { if (Build.VERSION.SDK_INT >= 33) notif.launch(Manifest.permission.POST_NOTIFICATIONS) }
@@ -49,26 +49,27 @@ private fun Root(vm: VyomViewModel, voice: Boolean) {
             Spacer(Modifier.width(10.dp))
             Mono("VYOM+", Vx.Ivory, 16, 4f)
             Spacer(Modifier.weight(1f))
-            val on = ui.conn == Conn.Connected
+            val on = ui.google != null || ui.conn == Conn.Connected
             Box(Modifier.size(8.dp).clip(androidx.compose.foundation.shape.CircleShape).background(if (on) Color(0xFF3DDC84) else Vx.Ember))
             Spacer(Modifier.width(6.dp))
-            Mono(connLabel(ui.conn), if (on) Vx.Ivory else Vx.Ember, 11, 1.5f)
+            Mono(if (ui.google != null) "GOOGLE TV" else connLabel(ui.conn), if (on) Vx.Ivory else Vx.Ember, 11, 1.5f)
         }
         val problem = when {
-            tab == Tab.Pair || tab == Tab.Activity -> null
-            ui.pairing == null -> "TV juda nahi hai. PAIR tab mein jaake TV ka QR scan karo."
+            tab == Tab.Pair -> null
+            // A Google TV needs nothing from the VYOM app, so only a failed command is reported.
+            ui.google != null -> ui.error
+            ui.pairing == null -> "TV juda nahi hai. PAIR tab kholo."
             ui.conn == Conn.Rejected -> "TV ne code mana kar diya. PAIR tab mein QR dobara scan karo."
-            ui.conn != Conn.Connected -> "TV nahi mil raha. TV on ho, Vyom khula ho, aur dono same Wi-Fi par hon. (${ui.pairing?.host})"
-            !ui.tvInput -> "TV par 'Vyom Input' band hai. TV ki Settings > Accessibility mein ise on karo."
+            ui.conn != Conn.Connected -> "TV nahi mil raha. TV on ho aur dono same Wi-Fi par hon. (${ui.pairing?.host})"
+            !ui.tvInput -> "Vyom app se arrows nahi chalenge. PAIR tab mein \"Google TV Remote\" jodo, sab button chalenge."
             else -> ui.error
         }
         problem?.let { Box(Modifier.fillMaxWidth().background(Vx.Panel).padding(horizontal = 14.dp, vertical = 10.dp)) { Mono(it, Vx.Ember, 12) } }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (tab) {
-                Tab.Remote -> RemoteScreen(vm)
+                Tab.Remote -> RemoteScreen(vm) { tab = Tab.Voice }
                 Tab.Keys -> KeysScreen(vm)
                 Tab.Voice -> VoiceScreen(vm, listenNow = voice)
-                Tab.Activity -> Box(Modifier.verticalScroll(rememberScrollState())) { ActivityScreen(vm) }
                 Tab.Pair -> PairScreen(vm)
             }
         }

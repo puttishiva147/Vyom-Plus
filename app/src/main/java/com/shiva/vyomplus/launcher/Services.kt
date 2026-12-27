@@ -220,7 +220,9 @@ class VyomPlusA11y : AccessibilityService() {
         if (lock?.leaving == false && from == "com.android.systemui" && android.os.Build.VERSION.SDK_INT >= 31) performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
         // The assistant (power button held) and calls or alarms get the screen; the lock comes back after them.
         if (lock != null && lock?.leaving == false && from != packageName && getSystemService(android.os.PowerManager::class.java).isInteractive &&
-            (URGENT.containsMatchIn(from) || isAssistant(from))
+            (URGENT.containsMatchIn(from) || isAssistant(from)) &&
+            // Only when that app really is on screen: background notices from it must not take the lock screen away.
+            (try { rootInActiveWindow?.packageName?.toString() } catch (e: RuntimeException) { null }) == from
         ) { hideLock(); returnAfterwards() }
     }
     override fun onInterrupt() {}

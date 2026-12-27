@@ -19,6 +19,7 @@ class VoiceController(
     private var rec: SpeechRecognizer? = null
 
     fun start(lang: String) {
+        WakeService.holdUntil = android.os.SystemClock.elapsedRealtime() + 20_000
         if (!SpeechRecognizer.isRecognitionAvailable(ctx)) {
             onBroken()
             return

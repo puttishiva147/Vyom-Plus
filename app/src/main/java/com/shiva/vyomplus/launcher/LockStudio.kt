@@ -74,6 +74,8 @@ fun LockStudio(repo: AppRepo, apps: List<AppInfo>) {
             VxButton("Give Vyom+ Navigation permission", Modifier.fillMaxWidth(), accent = config.enabled) { openNavigation() }
             Mono("If it is greyed out: App info, three dots, Allow restricted settings.", Vx.Dim, 10)
         }
+        Mono("Lock screen kuch der baad hat jaye: phone Vyom+ ko band kar raha hai. Neeche se Vyom+ ko \"Don't optimise\" karo aur App info mein Auto launch on karo.", Vx.Dim, 10)
+        VxButton("Battery optimisation settings", Modifier.fillMaxWidth()) { open(ctx, Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
         Mono("It covers the phone's clock with yours. Only one password is asked: the phone's own when the phone is locked.", Vx.Dim, 10)
     }
     val askPin = LockStore.askPin(ctx)

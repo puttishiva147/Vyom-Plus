@@ -35,71 +35,91 @@ import com.shiva.vyomplus.*
 // ---------------------------------------------------------------- TV Connect
 
 @Composable
-fun RemoteScreen(vm: VyomViewModel) {
-    var dragMode by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(14.dp)
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(Modifier.fillMaxWidth().height(230.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(
-                Modifier.weight(1f).fillMaxHeight().clip(shape).background(Vx.Panel).border(1.dp, Vx.Edge, shape)
-                    .pointerInput(Unit) { detectTapGestures(onTap = { vm.send("tap", label = "Click") }, onLongPress = { vm.send("long", label = "Long press") }) }
-                    .pointerInput(dragMode) {
-                        detectDragGestures(
-                            onDragStart = { if (dragMode) vm.send("dragStart", label = "Drag start") },
-                            onDragEnd = { if (dragMode) vm.send("dragEnd", label = "Drag end") },
-                            onDragCancel = { if (dragMode) vm.send("dragEnd", label = "Drag end") },
-                        ) { change, d ->
-                            change.consume()
-                            vm.move(d.x * 1.8f, d.y * 1.8f)
+private fun Pad(label: String, modifier: Modifier, accent: Boolean = false, onClick: () -> Unit) {
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val shape = RoundedCornerShape(22.dp)
+    Box(
+        modifier.height(60.dp).clip(shape).background(if (accent) Vx.Ember else Vx.Panel).border(1.dp, Vx.Edge, shape)
+            .clickable { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); onClick() },
+        contentAlignment = Alignment.Center,
+    ) { androidx.compose.material3.Text(label, color = if (accent) onColor(Vx.Ember) else Vx.Ivory, fontSize = 17.sp) }
+}
+
+/** One big pad to swipe and tap, and large keys under it. */
+@Composable
+fun RemoteScreen(vm: VyomViewModel, onVoice: () -> Unit) {
+    val ui by vm.ui.collectAsState()
+    var mouse by remember { mutableStateOf(false) }
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    fun arrow(k: String) {
+        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+        vm.send("key", "k" to k, label = k.replaceFirstChar { it.uppercase() })
+    }
+    val shape = RoundedCornerShape(30.dp)
+    // The pointer needs the VYOM app; without it the pad only sends arrows.
+    val pointer = mouse && ui.pairing != null
+    Column(Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Box(
+            Modifier.weight(1f).fillMaxWidth().clip(shape).background(Vx.Panel).border(1.dp, Vx.Edge, shape)
+                .pointerInput(pointer) {
+                    detectTapGestures(
+                        onTap = { vm.send(if (pointer) "tap" else "key", "k" to "ok", label = "OK") },
+                        onLongPress = { vm.send("long", label = "Long press") },
+                    )
+                }
+                .pointerInput(pointer) {
+                    var x = 0f
+                    var y = 0f
+                    var moved = false
+                    val step = 56.dp.toPx()
+                    detectDragGestures(
+                        onDragStart = { x = 0f; y = 0f; moved = false },
+                        onDragEnd = {
+                            // A short flick still counts as one press.
+                            if (!pointer && !moved && maxOf(kotlin.math.abs(x), kotlin.math.abs(y)) > step / 4)
+                                arrow(if (kotlin.math.abs(x) > kotlin.math.abs(y)) (if (x > 0) "right" else "left") else (if (y > 0) "down" else "up"))
+                        },
+                    ) { change, d ->
+                        change.consume()
+                        if (pointer) vm.move(d.x * 1.8f, d.y * 1.8f) else {
+                            x += d.x; y += d.y
+                            if (maxOf(kotlin.math.abs(x), kotlin.math.abs(y)) >= step) {
+                                arrow(if (kotlin.math.abs(x) > kotlin.math.abs(y)) (if (x > 0) "right" else "left") else (if (y > 0) "down" else "up"))
+                                x = 0f; y = 0f; moved = true
+                            }
                         }
-                    },
-                contentAlignment = Alignment.Center,
-            ) { Mono("TOUCHPAD", Vx.Dim, 11, 3f) }
-            Box(
-                Modifier.width(44.dp).fillMaxHeight().clip(shape).background(Vx.Panel).border(1.dp, Vx.Edge, shape)
-                    .pointerInput(Unit) { detectVerticalDragGestures { change, d -> change.consume(); vm.scroll(-d * 3f) } },
-                contentAlignment = Alignment.Center,
-            ) { Mono("SCROLL", Vx.Dim, 9, 2f, Modifier.padding(0.dp)) }
+                    }
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            androidx.compose.material3.Text(
+                if (pointer) "Ungli ghumao = cursor\nTap = click" else "Swipe = aage peeche upar neeche\nTap = OK",
+                color = Vx.Dim, fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            VxButton("CLICK", Modifier.weight(1f)) { vm.send("tap", label = "Click") }
-            VxButton("LONG", Modifier.weight(1f)) { vm.send("long", label = "Long press") }
-            VxButton(if (dragMode) "DRAG ON" else "DRAG", Modifier.weight(1f), active = dragMode) { dragMode = !dragMode }
+        if (ui.pairing != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            VxButton("Arrows", Modifier.weight(1f), active = !mouse) { mouse = false }
+            VxButton("Mouse", Modifier.weight(1f), active = mouse) { mouse = true }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Spacer(Modifier.weight(1f))
-            VxButton("UP", Modifier.weight(1f)) { vm.send("key", "k" to "up", label = "Up") }
-            Spacer(Modifier.weight(1f))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Pad("↩ Back", Modifier.weight(1f)) { vm.send("global", "a" to "back", label = "Back") }
+            Pad("⌂ Home", Modifier.weight(1f)) { vm.send("global", "a" to "home", label = "Home") }
+            Pad("🎤 Bolo", Modifier.weight(1f), accent = true, onClick = onVoice)
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            VxButton("LEFT", Modifier.weight(1f)) { vm.send("key", "k" to "left", label = "Left") }
-            VxButton("OK", Modifier.weight(1f), accent = true) { vm.send("key", "k" to "ok", label = "OK") }
-            VxButton("RIGHT", Modifier.weight(1f)) { vm.send("key", "k" to "right", label = "Right") }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Pad("Vol −", Modifier.weight(1f)) { vm.send("vol", "d" to "down", label = "Volume down") }
+            Pad("🔇", Modifier.weight(1f)) { vm.send("vol", "d" to "mute", label = "Mute") }
+            Pad("Vol +", Modifier.weight(1f)) { vm.send("vol", "d" to "up", label = "Volume up") }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Spacer(Modifier.weight(1f))
-            VxButton("DOWN", Modifier.weight(1f)) { vm.send("key", "k" to "down", label = "Down") }
-            Spacer(Modifier.weight(1f))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Pad("⏮", Modifier.weight(1f)) { vm.send("media", "a" to "previous", label = "Previous") }
+            Pad("⏯", Modifier.weight(1f)) { vm.send("media", "a" to "toggle", label = "Play / pause") }
+            Pad("⏭", Modifier.weight(1f)) { vm.send("media", "a" to "next", label = "Next") }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            VxButton("BACK", Modifier.weight(1f)) { vm.send("global", "a" to "back", label = "Back") }
-            VxButton("HOME", Modifier.weight(1f)) { vm.send("global", "a" to "home", label = "Home") }
-            VxButton("RECENTS", Modifier.weight(1f)) { vm.send("global", "a" to "recents", label = "Recents") }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            VxButton("VOL -", Modifier.weight(1f)) { vm.send("vol", "d" to "down", label = "Volume down") }
-            VxButton("MUTE", Modifier.weight(1f)) { vm.send("vol", "d" to "mute", label = "Mute") }
-            VxButton("VOL +", Modifier.weight(1f)) { vm.send("vol", "d" to "up", label = "Volume up") }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            VxButton("SPOTLIGHT", Modifier.weight(1f)) { vm.send("vyom", "a" to "spotlight", label = "Spotlight") }
-            VxButton("TERMINAL", Modifier.weight(1f)) { vm.send("vyom", "a" to "terminal", label = "Terminal") }
-            VxButton("TV OFF", Modifier.weight(1f)) { vm.send(TvCommand("off", emptyMap(), "Power off")) }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            VxButton("TV ALERTS", Modifier.weight(1f)) { vm.send("global", "a" to "notifications", label = "TV notifications") }
-            VxButton("POWER", Modifier.weight(1f)) { vm.send("global", "a" to "power", label = "Power menu") }
-            VxButton("SHOT", Modifier.weight(1f)) { vm.send("global", "a" to "screenshot", label = "Screenshot") }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Pad("⏻", Modifier.weight(1f)) { vm.send("off", label = "Power") }
+            Pad("YouTube", Modifier.weight(1f)) { vm.send("open", "q" to "youtube", label = "YouTube") }
+            Pad("Netflix", Modifier.weight(1f)) { vm.send("open", "q" to "netflix", label = "Netflix") }
         }
     }
 }
@@ -108,6 +128,7 @@ fun RemoteScreen(vm: VyomViewModel) {
 
 @Composable
 fun KeysScreen(vm: VyomViewModel) {
+    val ui by vm.ui.collectAsState()
     var text by remember { mutableStateOf("") }
     val shape = RoundedCornerShape(12.dp)
     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -128,7 +149,7 @@ fun KeysScreen(vm: VyomViewModel) {
             VxButton("BKSP", Modifier.weight(1f)) { vm.send("key", "k" to "backspace", label = "Backspace") }
             VxButton("CLEAR", Modifier.weight(1f)) { text = "" }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (ui.pairing != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             VxButton("COPY", Modifier.weight(1f)) { vm.send("combo", "c" to "copy", label = "Copy") }
             VxButton("PASTE", Modifier.weight(1f)) { vm.send("combo", "c" to "paste", label = "Paste") }
             VxButton("CUT", Modifier.weight(1f)) { vm.send("combo", "c" to "cut", label = "Cut") }
@@ -145,6 +166,7 @@ fun VoiceScreen(vm: VyomViewModel, listenNow: Boolean = false) {
     var commandMode by remember { mutableStateOf(true) }
     var lang by remember { mutableStateOf("en-IN") }
     var listening by remember { mutableStateOf(false) }
+    var waking by remember { mutableStateOf(WakeService.running) }
     var heard by remember { mutableStateOf("") }
     var note by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -163,7 +185,7 @@ fun VoiceScreen(vm: VyomViewModel, listenNow: Boolean = false) {
                 scope.launch {
                     command.second.forEachIndexed { i, c ->
                         // An app that was just opened gets a moment before the next request.
-                        if (i > 0) delay(if (command.second[i - 1].t == "open") 2000 else 400)
+                        if (i > 0) delay(if (command.second[i - 1].t == "open") 2500 else 400)
                         vm.send(c) { note = it?.let { why -> "${c.label} failed: $why" } ?: "Done: ${c.label}" }
                     }
                 }
@@ -227,47 +249,24 @@ fun VoiceScreen(vm: VyomViewModel, listenNow: Boolean = false) {
                 .clickable { toggle() },
             contentAlignment = Alignment.Center,
         ) { Mono(if (listening) "LISTENING" else "TAP TO SPEAK", if (listening) Vx.Graphite else Vx.Ivory, 12, 2f) }
+        VxCard {
+            Mono("HANDS-FREE: \"HEY TV\"", Vx.Ivory, 13)
+            Mono("Phone par kahin bhi bolo: \"hey TV, volume badhao\". Mic chalu rehta hai, notification dikhti hai aur battery zyada lagti hai. Phone restart ke baad yahin se dobara on karo.", Vx.Dim, 11)
+            VxButton(if (waking) "HEY TV: ON (band karo)" else "HEY TV: OFF (chalu karo)", Modifier.fillMaxWidth(), accent = !waking) {
+                if (waking) { WakeService.stop(ctx); waking = false }
+                else if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) { launcher.launch(Manifest.permission.RECORD_AUDIO); note = "Mic allow karne ke baad dobara dabao" }
+                else {
+                    if (android.os.Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    voice.stop(); listening = false; WakeService.holdUntil = 0; waking = WakeService.start(ctx); if (!waking) note = "Is phone par hands-free chalu nahi ho paya" }
+            }
+        }
         VxButton("USE SYSTEM VOICE WINDOW") { voice.stop(); listening = false; openWindow() }
         VxCard {
             Mono("HEARD", Vx.Dim, 10, 2f)
             Mono(heard.ifBlank { "..." }, Vx.Ivory, 15)
             note?.let { Mono(it, Vx.Ember, 12) }
         }
-        Mono("COMMAND: youtube kholo, youtube par arijit songs, search weather, play, pause, next, volume 40, volume badhao, mute, TV band karo, home, back, up/down/left/right, ok. Join two with \"aur\".\nTYPE: whatever you say is typed into the focused field on the TV.", Vx.Dim, 11)
-    }
-}
-
-// ---------------------------------------------------------------- activity
-
-@Composable
-fun ActivityScreen(vm: VyomViewModel) {
-    val ui by vm.ui.collectAsState()
-    val log by vm.log.collectAsState()
-    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        VxCard {
-            Mono("CONNECTION", Vx.Dim, 10, 2f)
-            Mono(connLabel(ui.conn), if (ui.conn == Conn.Connected) Vx.Ivory else Vx.Ember, 15)
-            ui.pairing?.let { Mono("${it.host}:${it.port}", Vx.Dim, 12) }
-            Mono("Vyom Input on TV: " + if (ui.tvInput) "ON" else "OFF (enable it on the TV, needed for remote control)", if (ui.tvInput) Vx.Ivory else Vx.Ember, 12)
-            if (ui.tvApi > 0) Mono("TV Android API ${ui.tvApi}", Vx.Dim, 12)
-            Mono(
-                when (ui.events) {
-                    Events.Live -> "Live event stream: connected"
-                    Events.Unsupported -> "Live events: this VYOM build has no /events yet (apply the VYOM integration patch). Status updates every 2.5 s."
-                    Events.Unknown -> "Live event stream: waiting"
-                },
-                Vx.Dim, 11,
-            )
-            ui.error?.let { Mono(it, Vx.Ember, 12) }
-        }
-        Mono("ACTIVITY", Vx.Dim, 10, 2f)
-        if (log.isEmpty()) Mono("Nothing yet.", Vx.Dim, 12)
-        log.forEach { e ->
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Mono(e.time, Vx.Dim, 11)
-                Mono(e.text, Vx.Ivory, 12)
-            }
-        }
+        Mono("COMMAND: youtube kholo, play arijit singh song, arijit ka gaana chalao, search weather, play, pause, next, volume 40, volume badhao, mute, TV band karo, home, back, up/down/left/right, ok. Join two with \"aur\".\nTYPE: whatever you say is typed into the focused field on the TV.", Vx.Dim, 11)
     }
 }
 
@@ -300,6 +299,8 @@ fun PairScreen(vm: VyomViewModel) {
     }
 
     Column(Modifier.verticalScroll(rememberScrollState()).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        GooglePairing(vm)
+        Mono("VYOM APP (ZAROORI NAHI): mouse cursor aur Spotlight ke liye", Vx.Dim, 10, 2f)
         VxCard {
             Mono("PAIRED TV", Vx.Dim, 10, 2f)
             val p = ui.pairing
@@ -324,5 +325,78 @@ fun PairScreen(vm: VyomViewModel) {
         field(code, "code from the TV", Modifier.fillMaxWidth()) { code = it }
         VxButton("CONNECT", Modifier.fillMaxWidth()) { vm.pairManual(host, port, code) }
         if (ui.pairing != null) VxButton("FORGET THIS TV", Modifier.fillMaxWidth()) { vm.forget() }
+    }
+}
+
+/** Direct remote control, the way Google's own phone remote works: no app is needed on the TV. */
+@Composable
+private fun GooglePairing(vm: VyomViewModel) {
+    val ui by vm.ui.collectAsState()
+    val ctx = LocalContext.current
+    var host by remember { mutableStateOf("") }
+    var code by remember { mutableStateOf("") }
+    val found = remember { androidx.compose.runtime.mutableStateMapOf<String, String>() }
+    val shape = RoundedCornerShape(10.dp)
+
+    // Looks for TVs on the Wi-Fi, so no address has to be typed.
+    DisposableEffect(Unit) {
+        val nsd = ctx.getSystemService(android.net.nsd.NsdManager::class.java)
+        val main = android.os.Handler(android.os.Looper.getMainLooper())
+        val waiting = ArrayDeque<android.net.nsd.NsdServiceInfo>()
+        var resolving = false
+        fun next() {
+            if (resolving) return
+            val service = waiting.removeFirstOrNull() ?: return
+            resolving = true
+            @Suppress("DEPRECATION")
+            nsd.resolveService(service, object : android.net.nsd.NsdManager.ResolveListener {
+                override fun onResolveFailed(info: android.net.nsd.NsdServiceInfo, error: Int) { main.post { resolving = false; next() } }
+                override fun onServiceResolved(info: android.net.nsd.NsdServiceInfo) {
+                    main.post {
+                        info.host?.hostAddress?.takeIf { com.shiva.vyomplus.net.Pairing.isPrivateHost(it) }?.let { found[it] = info.serviceName }
+                        resolving = false; next()
+                    }
+                }
+            })
+        }
+        val listener = object : android.net.nsd.NsdManager.DiscoveryListener {
+            override fun onDiscoveryStarted(type: String) {}
+            override fun onDiscoveryStopped(type: String) {}
+            override fun onServiceFound(info: android.net.nsd.NsdServiceInfo) { main.post { waiting.add(info); next() } }
+            override fun onServiceLost(info: android.net.nsd.NsdServiceInfo) {}
+            override fun onStartDiscoveryFailed(type: String, error: Int) {}
+            override fun onStopDiscoveryFailed(type: String, error: Int) {}
+        }
+        val started = try { nsd.discoverServices("_androidtvremote2._tcp", android.net.nsd.NsdManager.PROTOCOL_DNS_SD, listener); true } catch (e: Exception) { false }
+        onDispose { if (started) try { nsd.stopServiceDiscovery(listener) } catch (e: Exception) {} }
+    }
+
+    @Composable
+    fun field(v: String, hint: String, set: (String) -> Unit) {
+        Box(Modifier.fillMaxWidth().clip(shape).background(Vx.Ghost).padding(14.dp)) {
+            if (v.isEmpty()) Mono(hint, Vx.Dim, 13)
+            BasicTextField(v, set, singleLine = true, cursorBrush = SolidColor(Vx.Ember), modifier = Modifier.fillMaxWidth(),
+                textStyle = TextStyle(color = Vx.Ivory, fontFamily = FontFamily.Monospace, fontSize = 16.sp))
+        }
+    }
+
+    VxCard {
+        Mono("GOOGLE TV REMOTE (sab button)", Vx.Ember, 13)
+        val paired = ui.google
+        if (paired != null) {
+            Mono("Juda hua: $paired", Vx.Ivory, 14)
+            VxButton("Ye TV hatao", Modifier.fillMaxWidth()) { vm.forgetGoogle() }
+        } else if (ui.codeWanted) {
+            Mono("TV screen par 6 letter/number ka code dikh raha hai. Yahan likho.", Vx.Ivory, 12)
+            field(code, "code") { code = it.take(6).uppercase() }
+            VxButton(if (ui.busy) "Ruko…" else "CONNECT", Modifier.fillMaxWidth(), accent = true) { if (!ui.busy) vm.finishGoogle(code) }
+        } else {
+            Mono("TV on rakho, same Wi-Fi par. Neeche apna TV dabao.", Vx.Dim, 12)
+            if (found.isEmpty()) Mono("TV dhoond raha hai…", Vx.Dim, 11)
+            found.forEach { (address, name) -> VxButton("$name ($address)", Modifier.fillMaxWidth(), accent = true) { if (!ui.busy) vm.startGoogle(address) } }
+            field(host, "ya TV ka IP likho: 192.168.x.x") { host = it }
+            VxButton(if (ui.busy) "Ruko…" else "IP se jodo", Modifier.fillMaxWidth()) { if (!ui.busy) vm.startGoogle(host) }
+        }
+        ui.error?.let { Mono(it, Vx.Ember, 12) }
     }
 }

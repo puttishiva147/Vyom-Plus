@@ -49,7 +49,14 @@ class VoiceRequestTest {
         check("netflix kholo", "open", "q" to "netflix")
         check("यूट्यूब खोलो", "open", "q" to "youtube")
         check("home kholo", "global", "a" to "home")
-        check("youtube par arijit songs chalao", "search", "q" to "arijit songs", "site" to "youtube")
+        check("youtube par arijit songs chalao", "play", "q" to "arijit songs")
+        check("youtube par arijit songs", "search", "q" to "arijit songs", "site" to "youtube")
+        check("play arjit sing song", "play", "q" to "arjit sing song")
+        check("arijit singh ka gaana chalao", "play", "q" to "arijit singh ka gaana")
+        check("kesariya bajao", "play", "q" to "kesariya")
+        check("netflix chalao", "open", "q" to "netflix")
+        check("prime video chalao", "open", "q" to "prime video")
+        check("play", "media", "a" to "play")
         check("search weather today", "search", "q" to "weather today", "site" to "google")
         check("search", "vyom", "a" to "spotlight")
         check("TV band karo", "off")
@@ -66,5 +73,12 @@ class VoiceRequestTest {
         val both = com.shiva.vyomplus.VoiceCommands.parseAll("youtube kholo aur volume badhao")
         org.junit.Assert.assertEquals(listOf("open", "vol"), both.map { it.t })
         org.junit.Assert.assertEquals(1, com.shiva.vyomplus.VoiceCommands.parseAll("search tom and jerry").size)
+    }
+
+    @org.junit.Test fun wakePhrase() {
+        val w = com.shiva.vyomplus.VoiceCommands::afterWake
+        org.junit.Assert.assertEquals("volume badhao", w("Hey TV volume badhao"))
+        org.junit.Assert.assertEquals("", w("ok vyom"))
+        org.junit.Assert.assertNull(w("turn on the tv"))
     }
 }

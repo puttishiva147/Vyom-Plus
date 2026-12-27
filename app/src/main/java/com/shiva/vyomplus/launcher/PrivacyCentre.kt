@@ -93,7 +93,7 @@ private fun DeleteData() {
     val shown = remember(version) {
         Erase.values().filter {
             when (it) {
-                Erase.PAIRING -> PairingStore(ctx).load() != null
+                Erase.PAIRING -> PairingStore(ctx).load() != null || com.shiva.vyomplus.net.GtvStore(ctx).host() != null
                 Erase.PHOTO -> LockStore.photoFile(ctx).exists()
                 Erase.NOTES -> ctx.getSharedPreferences("vyom_private_notes", Context.MODE_PRIVATE).contains("blob")
                 Erase.EVERYTHING -> true
@@ -122,7 +122,7 @@ private fun DeleteData() {
 
 private fun erase(ctx: Context, item: Erase) {
     when (item) {
-        Erase.PAIRING -> PairingStore(ctx).clear()
+        Erase.PAIRING -> { PairingStore(ctx).clear(); com.shiva.vyomplus.net.GtvStore(ctx).clear() }
         Erase.PHOTO -> LockStore.deletePhoto(ctx)
         Erase.NOTES -> ctx.getSharedPreferences("vyom_private_notes", Context.MODE_PRIVATE).edit().clear().apply()
         Erase.EVERYTHING -> {

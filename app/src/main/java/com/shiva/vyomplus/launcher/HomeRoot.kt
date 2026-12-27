@@ -883,17 +883,22 @@ private fun HostedWidget(widgets: WidgetController, item: Item, onRemove: () -> 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val w = maxWidth.value.roundToInt()
         val h = maxHeight.value.roundToInt()
-        AndroidView(
-            modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(18.dp)),
-            factory = { c -> widgets.host.createView(c, id, info) },
-            update = { view ->
-                // Tells the provider its real size so it can switch layouts.
-                if (view.tag != w to h) {
-                    view.tag = w to h
-                    @Suppress("DEPRECATION") view.updateAppWidgetSize(null, w, h, w, h)
-                }
-            },
-        )
+        key(id) {
+            AndroidView(
+                modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(18.dp)),
+                factory = { c ->
+                    try { widgets.host.createView(c, id, info) }
+                    catch (e: Exception) { android.widget.TextView(c).apply { text = "Widget load nahi hua"; setTextColor(android.graphics.Color.GRAY) } }
+                },
+                update = { view ->
+                    // Tells the provider its real size so it can switch layouts.
+                    if (view is android.appwidget.AppWidgetHostView && view.tag != w to h) {
+                        view.tag = w to h
+                        @Suppress("DEPRECATION") view.updateAppWidgetSize(null, w, h, w, h)
+                    }
+                },
+            )
+        }
     }
 }
 

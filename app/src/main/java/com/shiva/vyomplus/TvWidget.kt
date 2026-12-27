@@ -13,9 +13,6 @@ import android.os.Looper
 import android.view.View
 import android.widget.RemoteViews
 import android.widget.Toast
-import com.shiva.vyomplus.net.PairingStore
-import com.shiva.vyomplus.net.VyomClient
-import org.json.JSONObject
 
 /** The TV remote on the home screen. What it shows follows the size it is dragged to and its own settings. */
 class TvWidget : AppWidgetProvider() {
@@ -32,21 +29,11 @@ class TvWidget : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != PRESS) return super.onReceive(context, intent)
         val name = intent.getStringExtra(KEY) ?: return
-        val body = command(name) ?: return
+        val command = command(name) ?: return
         val app = context.applicationContext
         val result = goAsync()
         Thread {
-            val pairing = PairingStore(app).load()
-            val problem = if (pairing == null) "No TV is paired yet. Open TV Connect." else {
-                VyomClient.useWifi(app)
-                val answer = VyomClient.post(pairing, "/e", body.toString())
-                val said = runCatching { JSONObject(answer.body ?: "{}") }.getOrNull()
-                when {
-                    !answer.ok -> "TV not reachable"
-                    said?.optBoolean("ok", true) == false -> said.optString("msg", "The TV refused that")
-                    else -> null
-                }
-            }
+            val problem = try { TvLink.run(app, command) } catch (e: Exception) { "TV nahi mil raha" }
             if (problem != null) Handler(Looper.getMainLooper()).post { Toast.makeText(app, problem, Toast.LENGTH_SHORT).show() }
             result.finish()
         }.start()
@@ -66,16 +53,16 @@ class TvWidget : AppWidgetProvider() {
             R.id.k_bback to "back", R.id.k_bhome to "home", R.id.k_bvoldown to "voldown", R.id.k_bvolup to "volup", R.id.k_bvoice to "voice",
         )
 
-        private fun command(name: String): JSONObject? {
-            fun json(t: String, k: String? = null, v: String? = null) = JSONObject().put("t", t).also { if (k != null) it.put(k, v) }
+        private fun command(name: String): TvCommand? {
+            fun of(t: String, k: String? = null, v: String? = null) = TvCommand(t, if (k != null && v != null) mapOf(k to v) else emptyMap(), name)
             return when (name) {
-                "back", "home" -> json("global", "a", name)
-                "up", "down", "left", "right", "ok" -> json("key", "k", name)
-                "play" -> json("media", "a", "toggle")
-                "voldown" -> json("vol", "d", "down")
-                "volup" -> json("vol", "d", "up")
-                "mute" -> json("vol", "d", "mute")
-                "off" -> json("off")
+                "back", "home" -> of("global", "a", name)
+                "up", "down", "left", "right", "ok" -> of("key", "k", name)
+                "play" -> of("media", "a", "toggle")
+                "voldown" -> of("vol", "d", "down")
+                "volup" -> of("vol", "d", "up")
+                "mute" -> of("vol", "d", "mute")
+                "off" -> of("off")
                 else -> null
             }
         }

@@ -3,6 +3,8 @@ package com.shiva.vyomplus
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.shiva.vyomplus.net.GtvPairing
+import com.shiva.vyomplus.net.GtvStore
 import com.shiva.vyomplus.net.Pairing
 import com.shiva.vyomplus.net.PairingStore
 import com.shiva.vyomplus.net.VyomClient
@@ -32,13 +34,18 @@ data class UiState(
     val tvVoice: Int = 0,
     val events: Events = Events.Unknown,
     val error: String? = null,
+    /** Address of the Google TV paired for direct remote control. */
+    val google: String? = null,
+    /** A code is showing on the TV and is being waited for. */
+    val codeWanted: Boolean = false,
+    val busy: Boolean = false,
 )
 
 data class LogEntry(val time: String, val text: String)
 
 class VyomViewModel(private val app: Application) : AndroidViewModel(app) {
     private val store = PairingStore(app)
-    private val _ui = MutableStateFlow(UiState(pairing = store.load()))
+    private val _ui = MutableStateFlow(UiState(pairing = store.load(), google = GtvStore(app).host()))
     val ui: StateFlow<UiState> = _ui
     private val _log = MutableStateFlow<List<LogEntry>>(emptyList())
     val log: StateFlow<List<LogEntry>> = _log
@@ -114,7 +121,7 @@ class VyomViewModel(private val app: Application) : AndroidViewModel(app) {
         loopJob?.cancel()
         eventsJob?.cancel()
         store.clear()
-        _ui.value = UiState()
+        _ui.value = UiState(google = GtvStore(app).host())
         addLog("Pairing removed")
     }
 
@@ -241,23 +248,53 @@ class VyomViewModel(private val app: Application) : AndroidViewModel(app) {
         return if (r.code == 404) "Pairing code is no longer valid" else "TV not reachable"
     }
 
-    /** Send any command VYOM's /e endpoint understands, e.g. send("key", "k" to "up"). */
-    fun send(t: String, vararg args: Pair<String, Any>, label: String? = null) {
-        val p = _ui.value.pairing ?: return
-        val o = JSONObject().put("t", t)
-        args.forEach { (k, v) -> o.put(k, v) }
-        viewModelScope.launch(Dispatchers.IO) { post(p, o, label ?: t) }
-    }
+    // Commands go one at a time, so letters arrive in the order they were typed.
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private val outbox = Dispatchers.IO.limitedParallelism(1)
+
+    fun send(t: String, vararg args: Pair<String, Any>, label: String? = null) = send(TvCommand(t, args.toMap(), label ?: t))
 
     /** [done] receives null on success, otherwise the reason, so voice can say what happened. */
     fun send(c: TvCommand, done: (String?) -> Unit = {}) {
-        val p = _ui.value.pairing ?: return done("No TV is paired. Open the PAIR tab.")
-        // An old TV app answers "done" to requests it does not know, so they are stopped here.
-        val needsNewTv = c.t in setOf("open", "search", "media", "off") || (c.t == "vol" && "n" in c.args)
-        if (needsNewTv && _ui.value.conn == Conn.Connected && _ui.value.tvVoice == 0) return done("Update the Vyom app on the TV first.")
-        val o = JSONObject().put("t", c.t)
-        c.args.forEach { (k, v) -> o.put(k, v) }
-        viewModelScope.launch { done(withContext(Dispatchers.IO) { post(p, o, c.label) }) }
+        viewModelScope.launch {
+            val problem = withContext(outbox) { TvLink.run(app, c) }
+            _ui.update { it.copy(error = problem) }
+            addLog(if (problem == null) c.label else "${c.label}: $problem")
+            done(problem)
+        }
+    }
+
+    // ------------------------------------------------------------ Google TV pairing
+
+    private var googlePairing: GtvPairing? = null
+
+    fun startGoogle(host: String) {
+        val h = host.trim()
+        if (!Pairing.isPrivateHost(h)) return showError("TV ka IP daalo, jaise 192.168.1.5")
+        _ui.update { it.copy(busy = true, error = null, codeWanted = false) }
+        viewModelScope.launch {
+            val problem = withContext(Dispatchers.IO) {
+                try { VyomClient.useWifi(app); googlePairing?.close(); googlePairing = GtvPairing(h).also { it.start() }; null }
+                catch (e: Exception) { "TV se jud nahi paya. TV on ho aur same Wi-Fi par ho. (${e.message})" }
+            }
+            _ui.update { it.copy(busy = false, codeWanted = problem == null, error = problem) }
+        }
+    }
+
+    fun finishGoogle(code: String) {
+        val pairing = googlePairing ?: return
+        _ui.update { it.copy(busy = true, error = null) }
+        viewModelScope.launch {
+            val problem = withContext(Dispatchers.IO) {
+                try { pairing.finish(app, code); null } catch (e: Exception) { e.message ?: "Pairing nahi hua" }
+            }
+            _ui.update { it.copy(busy = false, codeWanted = problem != null, error = problem, google = GtvStore(app).host()) }
+        }
+    }
+
+    fun forgetGoogle() {
+        GtvStore(app).clear()
+        _ui.update { it.copy(google = null, codeWanted = false, error = null) }
     }
 
     fun move(dx: Float, dy: Float) = synchronized(lock) { ax += dx; ay += dy }
@@ -266,12 +303,7 @@ class VyomViewModel(private val app: Application) : AndroidViewModel(app) {
 
     fun typeText(s: String) = send("text", "s" to s, label = "Typed text")
 
-    fun backspace(times: Int) {
-        val p = _ui.value.pairing ?: return
-        viewModelScope.launch(Dispatchers.IO) {
-            repeat(times) { post(p, JSONObject().put("t", "key").put("k", "backspace"), null) }
-        }
-    }
+    fun backspace(times: Int) = repeat(times) { send("key", "k" to "backspace", label = "Backspace") }
 
     fun showError(text: String) = _ui.update { it.copy(error = text) }
 

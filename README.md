@@ -119,3 +119,4 @@ QR scanning uses Google Play services' code scanner (`play-services-code-scanner
 - TV Connect accepts only real private IPv4 addresses and follows no redirects; the pairing code is encrypted.
 - Locked apps ask for the PIN from the lock screen too; wrong PIN pauses survive restarts.
 - 0.13.1: the lock screen shows Cast and TV controls, ongoing notifications and notification buttons.
+- 0.14.0: Google TV remote protocol (no TV app needed), simpler remote screen, "play ..." starts the video, "hey TV" hands-free, widget uses the same link, Activity tab removed.

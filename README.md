@@ -122,3 +122,4 @@ QR scanning uses Google Play services' code scanner (`play-services-code-scanner
 - 0.14.0: Google TV remote protocol (no TV app needed), simpler remote screen, "play ..." starts the video, "hey TV" hands-free, widget uses the same link, Activity tab removed.
 - 0.15.0: redesigned remote, voice and TV screens; voice keeps listening without tapping; "open YouTube and play ..." plays; lock screen shows TV/remote players more reliably.
 - 0.15.1: the lock screen no longer comes back over a slow unlock; less work while the PIN is typed.
+- 0.16.0 (with VYOM TV 1.3.0): a paired TV is found again after its address changes; "play ..." also works through the VYOM app.

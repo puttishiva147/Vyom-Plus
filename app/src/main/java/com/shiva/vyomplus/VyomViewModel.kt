@@ -3,6 +3,7 @@ package com.shiva.vyomplus
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.shiva.vyomplus.net.Finder
 import com.shiva.vyomplus.net.GtvPairing
 import com.shiva.vyomplus.net.GtvStore
 import com.shiva.vyomplus.net.Pairing
@@ -178,6 +179,11 @@ class VyomViewModel(private val app: Application) : AndroidViewModel(app) {
                             addLog("Connection lost, retrying")
                             Notifier.post(app, 1, "Vyom+", "Lost connection to your TV, retrying")
                             lostNotified = true
+                        }
+                        // Still silent: the router may have given the TV a new address.
+                        if (backoff >= 4000L) Finder.vyom(app, p)?.let { moved ->
+                            viewModelScope.launch { _ui.update { it.copy(pairing = moved) }; startLoop() }
+                            return@launch
                         }
                         delay(backoff)
                         backoff = (backoff * 2).coerceAtMost(8000L)

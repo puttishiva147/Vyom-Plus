@@ -28,7 +28,7 @@ object VyomClient {
         }
     }
 
-    private fun open(p: Pairing, path: String, method: String, readTimeout: Int): HttpURLConnection {
+    private fun open(p: Pairing, path: String, method: String, readTimeout: Int, withKey: Boolean = true): HttpURLConnection {
         val url = URL(p.base + path)
         val c = (wifi?.invoke()?.openConnection(url) ?: url.openConnection()) as HttpURLConnection
         c.requestMethod = method
@@ -36,7 +36,7 @@ object VyomClient {
         c.instanceFollowRedirects = false
         c.connectTimeout = 3000
         c.readTimeout = readTimeout
-        c.setRequestProperty("X-Vyom-Key", p.token)
+        if (withKey) c.setRequestProperty("X-Vyom-Key", p.token)
         return c
     }
 
@@ -47,8 +47,8 @@ object VyomClient {
         null
     }
 
-    fun get(p: Pairing, path: String): Result = try {
-        val c = open(p, path, "GET", 3000)
+    fun get(p: Pairing, path: String, withKey: Boolean = true): Result = try {
+        val c = open(p, path, "GET", 3000, withKey)
         val code = c.responseCode
         val body = read(c, code)
         c.disconnect()

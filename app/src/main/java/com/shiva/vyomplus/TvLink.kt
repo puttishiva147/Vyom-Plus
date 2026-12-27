@@ -2,6 +2,7 @@ package com.shiva.vyomplus
 
 import android.content.Context
 import android.net.Uri
+import com.shiva.vyomplus.net.Finder
 import com.shiva.vyomplus.net.GtvProto
 import com.shiva.vyomplus.net.GtvRemote
 import com.shiva.vyomplus.net.GtvStore
@@ -27,8 +28,12 @@ object TvLink {
         if (!google) {
             if (vyom == null) return "Pehle PAIR tab mein TV jodo"
             // The VYOM app can show results for "play" but cannot start them.
-            if (c.t != "play") return http(vyom, c)
-            return http(vyom, TvCommand("search", mapOf("q" to c.args.getValue("q"), "site" to "youtube"), c.label))
+            if (c.t != "play") return http(context, vyom, c)
+            val query = c.args.getValue("q").toString()
+            // A newer VYOM app can open the video itself.
+            val version = runCatching { JSONObject(VyomClient.get(vyom, "/s").body ?: "{}").optInt("voice") }.getOrDefault(0)
+            if (version >= 2) firstVideo(query)?.let { return http(context, vyom, TvCommand("url", mapOf("u" to "https://www.youtube.com/watch?v=$it"), c.label)) }
+            return http(context, vyom, TvCommand("search", mapOf("q" to query, "site" to "youtube"), c.label))
                 ?: "Sirf search dikha paya. Video seedha chalane ke liye TV tab mein Google TV jodo."
         }
         fun arg(name: String) = c.args[name]?.toString().orEmpty()
@@ -37,7 +42,7 @@ object TvLink {
             return null
         }
         fun link(url: String) = GtvRemote.send(context, GtvProto.appLink(url))
-        fun viaVyom(otherwise: String) = if (vyom != null) http(vyom, c) else otherwise
+        fun viaVyom(otherwise: String) = if (vyom != null) http(context, vyom, c) else otherwise
         return when (c.t) {
             "key" -> press(mapOf("up" to 19, "down" to 20, "left" to 21, "right" to 22, "ok" to 23, "enter" to 66, "backspace" to 67)[arg("k")] ?: 23)
             "tap" -> press(23)
@@ -121,10 +126,12 @@ object TvLink {
         "/watch\\?v=([A-Za-z0-9_-]{11})",
     ).firstNotNullOfOrNull { Regex(it).find(page)?.groupValues?.get(1) }
 
-    private fun http(p: Pairing, c: TvCommand): String? {
+    private fun http(context: Context, p: Pairing, c: TvCommand): String? {
         val body = JSONObject().put("t", c.t)
         c.args.forEach { (k, v) -> body.put(k, v) }
-        val r = VyomClient.post(p, "/e", body.toString())
+        var r = VyomClient.post(p, "/e", body.toString())
+        // Nothing answered at the old address: the TV may have a new one.
+        if (r.code == -1) Finder.vyom(context, p)?.let { r = VyomClient.post(it, "/e", body.toString()) }
         if (!r.ok) return if (r.code == 404) "Pairing code purana ho gaya, QR dobara scan karo" else "TV nahi mil raha"
         val said = runCatching { JSONObject(r.body ?: "{}") }.getOrNull()
         return if (said != null && !said.optBoolean("ok", true)) said.optString("msg", "TV ne mana kar diya") else null

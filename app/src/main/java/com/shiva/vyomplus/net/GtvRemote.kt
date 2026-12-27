@@ -156,8 +156,14 @@ object GtvRemote {
         socket?.takeIf { !it.isClosed }?.let { return it }
         val store = GtvStore(context)
         val host = store.host() ?: error("Google TV pair nahi hai")
-        val s = tls(host, 6466)
-        if (fingerprint(s) != store.certificate()) { s.close(); error("TV badal gaya hai. Dobara pair karo.") }
+        fun reach(address: String) = tls(address, 6466).let { if (fingerprint(it) == store.certificate()) it else { it.close(); null } }
+        val s = try { reach(host) ?: error("TV badal gaya hai. Dobara pair karo.") }
+        catch (e: java.io.IOException) {
+            // The router may have given the TV a new address: look for the same certificate.
+            Finder.googleHosts(context).filter { it != host }.firstNotNullOfOrNull { address ->
+                try { reach(address)?.also { store.save(address, store.certificate().orEmpty()) } } catch (x: java.io.IOException) { null }
+            } ?: throw e
+        }
         // The TV pings every few seconds; silence means the connection is dead.
         s.soTimeout = 20_000
         val latch = CountDownLatch(1)

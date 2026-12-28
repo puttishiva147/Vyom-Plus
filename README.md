@@ -130,3 +130,4 @@ QR scanning uses Google Play services' code scanner (`play-services-code-scanner
 - 0.20.0: optional signature password next to the PIN (Settings, Privacy and security).
 - 0.20.1: TV remote widget buttons are attached as soon as it is added, and repaired when Vyom+ starts.
 - 0.21.0: lock notifications use the free space; signature unlock from the lock screen; cleaner My Space.
+- 0.21.1: signature unlock forgives small differences in size, slant and speed.

@@ -75,7 +75,8 @@ object SignatureMatch {
         if (saved.isEmpty()) return false
         var spread = 0f
         for (i in saved.indices) for (j in i + 1 until saved.size) spread = maxOf(spread, distance(saved[i], saved[j]))
-        val limit = (spread * 1.3f).coerceIn(.045f, .075f)
-        return saved.any { abs(it.strokes - tried.strokes) <= 1 && distance(it, tried) <= limit }
+        // Forgiving of a hurried or slanted signature, but the amount of ink must still be about the same.
+        val limit = (spread * 1.6f).coerceIn(.06f, .085f)
+        return saved.any { abs(it.strokes - tried.strokes) <= 2 && tried.complexity / it.complexity in .86f..1.16f && distance(it, tried) <= limit }
     }
 }

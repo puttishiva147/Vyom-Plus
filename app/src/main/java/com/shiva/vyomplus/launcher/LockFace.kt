@@ -77,7 +77,7 @@ private fun Modifier.at(x: Float, y: Float) = layout { measurable, constraints -
 fun LockFace(
     config: LockConfig, back: ImageBitmap, front: ImageBitmap?,
     torchOn: Boolean = false, preview: Boolean = false, selected: Int? = null,
-    onBounds: ((Int, Rect) -> Unit)? = null, onShortcut: (String) -> Unit = {},
+    onBounds: ((Int, Rect) -> Unit)? = null, onShortcut: (String) -> Unit = {}, onText: (() -> Unit)? = null,
     live: @Composable BoxScope.() -> Unit = {},
 ) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -95,7 +95,7 @@ fun LockFace(
                     .then(if (onBounds != null) Modifier.onGloballyPositioned { c -> onBounds(it.id, c.boundsInParent()) } else Modifier)
                     .then(if (selected == it.id) Modifier.border(1.5.dp, Color.White, RoundedCornerShape(10.dp)) else Modifier)
                     .padding(4.dp),
-            ) { Piece(it, Date(now), width * it.scale, width, torchOn, preview, onShortcut) }
+            ) { Piece(it, Date(now), width * it.scale, width, torchOn, preview, onShortcut, onText) }
         }
         Image(back, null, picture, contentScale = ContentScale.Crop)
         config.items.filter { it.behind }.forEach { item(it) }
@@ -117,7 +117,7 @@ fun LockFace(
 private fun fontOf(size: Dp) = with(LocalDensity.current) { size.toSp() }
 
 @Composable
-private fun Piece(item: LockItem, time: Date, unit: Dp, screen: Dp, torchOn: Boolean, preview: Boolean, onShortcut: (String) -> Unit) {
+private fun Piece(item: LockItem, time: Date, unit: Dp, screen: Dp, torchOn: Boolean, preview: Boolean, onShortcut: (String) -> Unit, onText: (() -> Unit)?) {
     val ctx = LocalContext.current
     val ink = if (item.color == 0) Color.White else Color(item.color)
     val shadow = TextStyle(shadow = Shadow(Color(0x80000000), Offset(0f, 2f), 8f))
@@ -142,7 +142,7 @@ private fun Piece(item: LockItem, time: Date, unit: Dp, screen: Dp, torchOn: Boo
         }
         "shortcut" -> Shortcut(item.value, unit * .14f, ink, torchOn, preview, onShortcut)
         else -> Text(
-            item.value.ifBlank { "Your text" }, Modifier.widthIn(max = screen * .9f), color = ink, fontSize = fontOf(unit * .05f),
+            item.value.ifBlank { "Your text" }, Modifier.widthIn(max = screen * .9f).then(if (onText != null) Modifier.clickable(onClick = onText) else Modifier), color = ink, fontSize = fontOf(unit * .05f),
             fontFamily = listOf(FontFamily.SansSerif, FontFamily.Serif, FontFamily.Cursive, FontFamily.Monospace).getOrElse(item.style) { FontFamily.SansSerif },
             textAlign = TextAlign.Center, style = shadow,
         )

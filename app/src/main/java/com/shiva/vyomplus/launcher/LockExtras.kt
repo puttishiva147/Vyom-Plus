@@ -440,7 +440,7 @@ private fun FingerButton(onClick: () -> Unit) {
 
 /** Everything that sits in the lower half, above the shortcuts. */
 @Composable
-fun BoxScope.LockLive(repo: AppRepo, height: androidx.compose.ui.unit.Dp, onOpen: (String, PendingIntent?) -> Unit, onUnlock: () -> Unit) {
+fun BoxScope.LockLive(repo: AppRepo, height: androidx.compose.ui.unit.Dp, top: Float, onOpen: (String, PendingIntent?) -> Unit, onUnlock: () -> Unit) {
     val ctx = LocalContext.current
     val notes = LockStore.option(ctx, "notes", 2)
     val music = LockStore.option(ctx, "music", 1) == 1
@@ -454,7 +454,10 @@ fun BoxScope.LockLive(repo: AppRepo, height: androidx.compose.ui.unit.Dp, onOpen
     val charging = plugged && LockStore.option(ctx, "charging", 1) == 1
     // The list gets what the player and the charging ring leave free, so nothing is pushed off or squeezed.
     val players = if (cards.isNotEmpty()) cards.size else if (playing != null) 1 else 0
-    val room = height * (.36f - .12f * players - (if (charging) .08f else 0f))
+    val finger = LockStore.option(ctx, "finger", 0) == 1
+    // From under the clock and date down to the shortcuts, so no empty band is left when nothing is playing.
+    val free = .86f - top - .06f - .12f * players - (if (charging) .12f else 0f) - (if (finger) .09f else 0f)
+    val room = height * free.coerceIn(.18f, .6f)
     Column(
         Modifier.align(Alignment.BottomCenter).padding(horizontal = 18.dp).padding(bottom = height * .14f),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -463,6 +466,6 @@ fun BoxScope.LockLive(repo: AppRepo, height: androidx.compose.ui.unit.Dp, onOpen
         playing?.let { Player(it) }
         if (notes != 0) Notes(repo, notes, room, onOpen)
         if (charging) Charging(if (players > 0 || notes != 0 && NotifCounts.notes.collectAsState().value.isNotEmpty()) 88.dp else 132.dp)
-        if (LockStore.option(ctx, "finger", 0) == 1) FingerButton(onUnlock)
+        if (finger) FingerButton(onUnlock)
     }
 }

@@ -81,6 +81,8 @@ private sealed interface Overlay {
     object AppLock : Overlay
     object FolderLock : Overlay
     object Hidden : Overlay
+    /** Asks which private place to open: hidden apps or My Space. */
+    object Private : Overlay
     object Search : Overlay
     data class AppMenu(val pkg: String, val itemId: Long? = null) : Overlay
     data class WidgetMenu(val itemId: Long) : Overlay
@@ -560,7 +562,7 @@ fun HomeRoot(vm: HomeViewModel, widgets: WidgetController, onAddWidget: (AppWidg
                 if (LP.searchBar == 2) SearchPill { overlay = Overlay.Search }
                 Dock(
                     repo, byPkg, geo, dragged = drag?.takeIf { it.moved }?.dockPkg,
-                    onLaunch = ::launch, onLibrary = { overlay = Overlay.Library }, onHidden = { overlay = Overlay.Hidden },
+                    onLaunch = ::launch, onLibrary = { overlay = Overlay.Library }, onHidden = { overlay = Overlay.Private },
                 )
             }
 
@@ -674,6 +676,13 @@ fun HomeRoot(vm: HomeViewModel, widgets: WidgetController, onAddWidget: (AppWidg
                 }
                 Overlay.AppLock -> AppLockHub(repo = repo, apps = apps, onClose = ::close)
                 Overlay.FolderLock -> FolderLockScreen(onClose = ::close)
+                Overlay.Private -> Sheet("Open", ::close) {
+                    SheetRow("Hidden apps") { overlay = Overlay.Hidden }
+                    SheetRow("My Space") {
+                        close()
+                        ctx.startActivity(Intent(ctx, com.shiva.vyomplus.space.SpaceActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }
+                }
                 Overlay.Hidden -> {
                     var unlocked by remember { mutableStateOf(false) }
                     HiddenAppsScreen(repo, apps, unlocked = unlocked, onUnlock = { unlocked = true }, onClose = ::close)

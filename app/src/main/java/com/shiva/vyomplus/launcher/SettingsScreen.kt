@@ -59,7 +59,7 @@ private val SETTING_OPTIONS: List<Pair<String, Page>> by lazy {
     on(Page.EFFECTS, "Animations", "Page transition", "Haptics vibration", "Corner radius", "Blur behind panels") +
     on(Page.GESTURES, "Assistive orb", "Floating ball", "Orb style", "Orb colour", "Vibration", "Buttons in the ring", "Stick to the screen edge", "Swipe up", "Swipe down", "Double tap", "Long press", "Two finger swipe", "Pinch", "Edge swipe", "Dock swipe", "Swipe sensitivity") +
     on(Page.PANEL, "Control centre tiles", "Tile columns", "Tile shape", "Media controls", "Brightness and volume sliders", "Battery details", "Control centre background", "Control centre transparency") +
-    on(Page.PRIVACY, "App lock", "Folder lock", "Security PIN") +
+    on(Page.PRIVACY, "App lock", "Folder lock", "Security PIN", "Hidden apps") +
     on(Page.TRANSPARENCY, "Privacy Policy", "Terms of Service", "Data Vyom+ uses", "Third party services", "Permissions explained", "Delete my data", "Security information", "Privacy support") +
     on(Page.PROFILES, "Rename profile", "Switch profile") +
     on(Page.ACCESS, "Default home app", "Notification badges", "Vyom+ Navigation", "Brightness permission", "Do not disturb permission") +
@@ -203,7 +203,7 @@ fun SettingsScreen(
                         // Hidden apps are deliberately not listed here; this only appears until a PIN exists.
                         if (!VyomPinVault.configured(ctx)) Link("Create security PIN", "Needed for locks and private apps", onClick = actions.hidden)
                         Note("These protect apps opened through Vyom+. Android still lets them be opened from Settings, notifications or another launcher.")
-                    }.also { SignatureCard() }
+                    }.also { HiddenCard(repo, apps); SignatureCard() }
                     Page.TRANSPARENCY -> PrivacyCentre()
                     Page.PROFILES -> ProfilesPage()
                     Page.ACCESS -> AccessPage()
@@ -224,6 +224,33 @@ private fun Card(title: String, content: @Composable ColumnScope.() -> Unit) {
         Mono(title, LocalAccent.current, 11, 1.5f)
         content()
     }
+}
+
+/** Where apps are unhidden. The names are only shown after the PIN, and are locked again on leaving. */
+@Composable
+private fun HiddenCard(repo: AppRepo, apps: List<AppInfo>) {
+    var open by remember { mutableStateOf(false) }
+    var asking by remember { mutableStateOf(false) }
+    val entered = remember { HomeSignal.resume }
+    LaunchedEffect(HomeSignal.resume) { if (HomeSignal.resume != entered) open = false }
+    Card("Hidden apps") {
+        if (!open) VxButton("Unlock to see and unhide", Modifier.fillMaxWidth(), accent = true) { asking = true }
+        else {
+            val hidden = LP.hidden.toList().map { pkg -> pkg to (apps.firstOrNull { it.pkg == pkg }?.label ?: pkg) }.sortedBy { it.second.lowercase() }
+            if (hidden.isEmpty()) Note("No hidden apps.")
+            hidden.forEach { (pkg, label) ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    AppIcon(repo, pkg, 40.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Mono(label, Vx.Ivory, 13, 0f, Modifier.weight(1f))
+                    VxButton("Unhide") { LP.setHidden(pkg, false) }
+                }
+            }
+            VxButton("Lock again", Modifier.fillMaxWidth()) { open = false }
+        }
+        Note("To open a hidden app, hold the App Library button in the dock and choose Hidden apps.")
+    }
+    if (asking) PinPrompt("Hidden apps", onDismiss = { asking = false }) { asking = false; open = true }
 }
 
 /** Set up, change or remove the signature password. Changing it always needs the PIN. */

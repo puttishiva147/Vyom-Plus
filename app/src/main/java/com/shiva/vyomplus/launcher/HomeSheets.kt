@@ -137,7 +137,7 @@ fun AppMenuSheet(repo: AppRepo, app: AppInfo, itemId: Long?, onClose: () -> Unit
         SheetRow("Hide app") {
             LP.setHidden(app.pkg, true)
             WorkspaceStore.removeApp(app.pkg)
-            toast(ctx, "Hidden. Long-press the dock library button to see hidden apps.")
+            toast(ctx, "Hidden. Hold the dock library button to open it; unhide in Settings › Privacy.")
             onClose()
         }
         if (!isCloneKey(app.pkg)) SheetRow("Clone app") { Cloning.clone(ctx, app.pkg); onClose() }

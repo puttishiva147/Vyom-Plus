@@ -102,7 +102,7 @@ fun HiddenAppsScreen(repo: AppRepo, apps: List<AppInfo>, unlocked: Boolean, onUn
     }
     Column(Modifier.fillMaxSize().background(Vx.Graphite).statusBarsPadding().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 16.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) { Mono("HIDDEN APPS", Vx.Ivory, 17, 2f); Mono("PRIVATE APPLICATION LIBRARY", Vx.Dim, 9, 1f) }
+            Column(Modifier.weight(1f)) { Mono("HIDDEN APPS", Vx.Ivory, 17, 2f); Mono("TAP AN APP TO OPEN IT", Vx.Dim, 9, 1f) }
             VxButton("CLOSE") { onClose() }
         }
         Spacer(Modifier.height(22.dp))
@@ -118,10 +118,10 @@ fun HiddenAppsScreen(repo: AppRepo, apps: List<AppInfo>, unlocked: Boolean, onUn
                         AppIcon(repo, app.pkg, 58.dp)
                         Spacer(Modifier.height(7.dp))
                         Text(app.label, color = Vx.Ivory, maxLines = 2, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis, style = TextStyle(fontSize = 11.sp, lineHeight = 14.sp))
-                        VxButton("Unhide") { LP.setHidden(app.pkg, false) }
                     }
                 }
             }
+            if (hiddenApps.isNotEmpty()) Mono("To unhide: Vyom+ Settings › Privacy and security › Hidden apps", Vx.Dim, 9)
             Spacer(Modifier.height(8.dp))
             VxButton("LOCK PRIVATE LIBRARY", Modifier.fillMaxWidth()) { onClose() }
         }

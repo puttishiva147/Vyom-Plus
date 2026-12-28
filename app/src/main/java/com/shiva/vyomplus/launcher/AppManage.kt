@@ -44,9 +44,12 @@ fun ClonePage(repo: AppRepo, apps: List<AppInfo>) {
     var query by remember { mutableStateOf("") }
     val ready = remember(HomeSignal.resume, apps) { Cloning.ready(ctx) }
     var outcome by remember { mutableStateOf("") }
+    var result by remember { mutableStateOf("not tried since this page opened") }
+    var started by remember { mutableStateOf(0L) }
     val setUp = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        result = "code ${it.resultCode} after ${(android.os.SystemClock.elapsedRealtime() - started) / 1000} seconds"
         outcome = if (it.resultCode == android.app.Activity.RESULT_OK) "Android finished the setup. If it does not show as ready, wait a few seconds and tap Check again."
-        else "Android stopped the setup before it finished. The phone may not allow a work profile."
+        else "Android stopped the setup before it finished. Tap Copy cloning report to see what the phone says."
         HomeSignal.resume++; repo.reload()
     }
     // A clone made a moment ago appears when this page is opened again.
@@ -62,10 +65,17 @@ fun ClonePage(repo: AppRepo, apps: List<AppInfo>) {
         Mono("Limits: one clone per app. Some apps, such as banking apps, may refuse to run. Phones that already have a work profile, or whose maker blocks it, cannot set this up. Battery savers may delay clone notifications.", Vx.Dim, 10)
         if (!ready) {
             if (Cloning.canSetUp(ctx)) VxButton("Set up now", Modifier.fillMaxWidth(), accent = true) {
-                try { setUp.launch(Cloning.setUpIntent(ctx)) } catch (e: Exception) { toast(ctx, "This phone does not support it") }
+                started = android.os.SystemClock.elapsedRealtime()
+                try { setUp.launch(Cloning.setUpIntent(ctx)) } catch (e: Exception) { result = "could not open setup: ${e.javaClass.simpleName}"; toast(ctx, "This phone does not support it") }
             } else Mono("Android says this phone cannot create a work profile right now. Another work profile may already exist, or the phone maker has disabled it.", Vx.Ivory, 11)
             if (outcome.isNotEmpty()) Mono(outcome, LocalAccent.current, 11)
             VxButton("Check again", Modifier.fillMaxWidth()) { HomeSignal.resume++; repo.reload() }
+            VxButton("Copy cloning report", Modifier.fillMaxWidth()) {
+                ctx.getSystemService(android.content.ClipboardManager::class.java)
+                    .setPrimaryClip(android.content.ClipData.newPlainText("Vyom+ cloning report", Cloning.report(ctx, result)))
+                toast(ctx, "Copied")
+            }
+            Mono("If a half-made work profile is left over, remove it in the phone's Settings (search \"work profile\"), then set up again.", Vx.Dim, 10)
         }
     }
     if (ready) {

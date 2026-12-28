@@ -59,6 +59,26 @@ object Cloning {
     fun setUpIntent(ctx: Context): Intent = Intent(DevicePolicyManager.ACTION_PROVISION_MANAGED_PROFILE)
         .putExtra(DevicePolicyManager.EXTRA_PROVISIONING_DEVICE_ADMIN_COMPONENT_NAME, admin(ctx))
         .putExtra(DevicePolicyManager.EXTRA_PROVISIONING_SKIP_ENCRYPTION, true)
+        // Android 13 and later otherwise hand the setup to the phone's "Device Policy" company app, which is
+        // meant for employers and stops with "Something went wrong, contact your IT admin". This keeps it
+        // inside Android itself.
+        .putExtra(DevicePolicyManager.EXTRA_PROVISIONING_ALLOW_OFFLINE, true)
+
+    /** What is needed to tell why a phone refused. Copied by the person; never sent anywhere. */
+    fun report(ctx: Context, result: String): String {
+        val users = ctx.getSystemService(UserManager::class.java)
+        val rolePolicy = try {
+            val info = ctx.packageManager.getApplicationInfo("com.google.android.apps.work.clouddpc", 0)
+            if (info.enabled) "installed" else "disabled"
+        } catch (_: Exception) { "not installed" }
+        return "Vyom+ cloning report\n" +
+            "Phone: ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE} (${Build.VERSION.SDK_INT}), build ${Build.DISPLAY}\n" +
+            "Android allows a new work profile: ${canSetUp(ctx)}\n" +
+            "Profiles on this phone: ${users.userProfiles.size}\n" +
+            "Clone space ready: ${ready(ctx)}\n" +
+            "Android Device Policy app: $rolePolicy\n" +
+            "Last setup result: $result"
+    }
 
     private fun send(ctx: Context, intent: Intent) {
         try { ctx.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }

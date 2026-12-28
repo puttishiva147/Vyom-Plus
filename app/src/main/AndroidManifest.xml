@@ -28,6 +28,8 @@
 
     <queries>
         <package android:name="com.google.android.gms" />
+        <!-- Only to say in the cloning report whether it is installed. -->
+        <package android:name="com.google.android.apps.work.clouddpc" />
         <intent><action android:name="com.shiva.vyomplus.CLONE_AGENT" /></intent>
         <intent><action android:name="org.adw.launcher.THEMES" /></intent>
         <intent><action android:name="com.gau.go.launcherex.theme" /></intent>

@@ -138,3 +138,4 @@ QR scanning uses Google Play services' code scanner (`play-services-code-scanner
 - 0.25.0: settings with coloured icons and search that shows the path to each option; assistive orb vibration, styles, colour, actions and ring buttons.
 - 0.25.1: the lock screen player shows only while something is playing; stricter signature match.
 - 0.25.2: wakes after a phone restart, and warns when the phone did not bring back Vyom+ Navigation.
+- 0.25.3: the Vyom+ lock screen returns sooner when the phone keypad is swiped away.

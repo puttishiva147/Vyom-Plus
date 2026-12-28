@@ -73,17 +73,44 @@ class VyomPlusA11y : AccessibilityService() {
     fun watchKeypad(onShown: () -> Unit) {
         var seen = false
         var goneSince = 0L
-        // Looked at often until the keypad appears, then rarely: reading the screen slows the phone's own unlock.
-        watchSystemLock(every = { if (seen) 300L else 80L }) { keyguard, keypad ->
+        var faceSince = 0L
+        // Looked at often until the keypad appears and again once it has gone; reading the screen slows the unlock.
+        watchSystemLock(every = { if (!seen) 80L else if (goneSince == 0L) 200L else 60L }) { keyguard, keypad ->
             // A correct PIN unlocks the phone before the keypad has finished leaving; that is not coming back.
             val stillLocked = !keyguard.isDeviceSecure || keyguard.isDeviceLocked
             val now = android.os.SystemClock.elapsedRealtime()
             if (keypad) { if (!seen) onShown(); seen = true; goneSince = 0 }
-            else if (seen && stillLocked && keyguard.isKeyguardLocked) { if (goneSince == 0L) goneSince = now }
-            else goneSince = 0
-            // Some phones take well over a second to unlock after a correct PIN, so it has to stay gone for long.
-            goneSince != 0L && now - goneSince >= KEYPAD_GONE
+            else if (seen && stillLocked && keyguard.isKeyguardLocked) {
+                if (goneSince == 0L) goneSince = now
+                // Swiped back down: the phone's own lock screen is showing again, so there is no need to wait.
+                if (lockFaceShowing()) { if (faceSince == 0L) faceSince = now } else faceSince = 0
+            } else goneSince = 0
+            if (goneSince == 0L) faceSince = 0
+            // Some phones take well over a second to unlock after a correct PIN. Where the lock screen is not
+            // recognised, the keypad therefore has to stay gone for long.
+            goneSince != 0L && (now - goneSince >= KEYPAD_GONE || faceSince != 0L && now - faceSince >= 150)
         }
+    }
+
+    /** Whether the phone's lock screen itself (its clock and status) is in front. Only part names are looked at. */
+    private fun lockFaceShowing(): Boolean {
+        val root = try { rootInActiveWindow } catch (e: RuntimeException) { null } ?: return false
+        val queue = ArrayDeque<android.view.accessibility.AccessibilityNodeInfo>().apply { add(root) }
+        val names = LinkedHashSet<String>()
+        var looked = 0
+        var face = false
+        while (queue.isNotEmpty() && looked++ < 300 && !face) {
+            val node = queue.removeFirst()
+            if (node.isVisibleToUser) {
+                val id = node.viewIdResourceName.orEmpty().substringAfter('/').lowercase()
+                if (id.isNotEmpty()) names.add(id)
+                face = LOCK_FACE.containsMatchIn(id)
+            }
+            for (i in 0 until node.childCount) node.getChild(i)?.let { queue.add(it) }
+        }
+        // Kept for the problem report, so a phone that names these differently can be added.
+        if (!face) com.shiva.vyomplus.Health.lockParts(this, names)
+        return face
     }
 
     /** After the assistant, a call or an alarm has had the screen: the lock returns once the phone's own is showing again. */
@@ -255,6 +282,7 @@ class VyomPlusA11y : AccessibilityService() {
 
     companion object {
         private const val KEYPAD_GONE = 1800L
+        private val LOCK_FACE = Regex("keyguard_clock|lockscreen_clock|keyguard_status|keyguard_bottom_area")
         private val URGENT = Regex("dialer|incallui|telecom|deskclock|alarm|\\.clock")
         @Volatile var instance: VyomPlusA11y? = null
         val enabled = MutableStateFlow(false)

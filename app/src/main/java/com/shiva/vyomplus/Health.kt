@@ -33,6 +33,16 @@ object Health {
         }
     }
 
+    private var lastParts = ""
+
+    /** The internal names of what the phone's lock screen showed; names of parts, never any text on them. */
+    fun lockParts(ctx: Context, names: Collection<String>) {
+        val text = names.take(60).joinToString(", ")
+        if (text.isEmpty() || text == lastParts) return
+        lastParts = text
+        try { File(ctx.filesDir, "lockparts.txt").writeText(text) } catch (e: Exception) {}
+    }
+
     fun watch(ctx: Context) {
         val app = ctx.applicationContext
         val before = Thread.getDefaultUncaughtExceptionHandler()
@@ -61,7 +71,9 @@ object Health {
             }
         } else ""
         val crashes = file(ctx).takeIf { it.exists() }?.readText().orEmpty()
-        return "Vyom+ ${ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName}, Android ${Build.VERSION.RELEASE}, ${Build.MANUFACTURER} ${Build.MODEL}\n\n$ends\n\n$crashes".trim()
+        val parts = File(ctx.filesDir, "lockparts.txt").takeIf { it.exists() }?.readText().orEmpty()
+            .let { if (it.isEmpty()) "" else "\n\nLock screen parts: $it" }
+        return "Vyom+ ${ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName}, Android ${Build.VERSION.RELEASE}, ${Build.MANUFACTURER} ${Build.MODEL}\n\n$ends\n\n$crashes$parts".trim()
     }
 
     /** Switched on in Android's settings but not running: the phone stopped it. */

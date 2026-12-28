@@ -30,7 +30,8 @@ class VyomPlusA11y : AccessibilityService() {
         enabled.value = true
         // After a restart nothing else would lock a phone that relies on the Vyom+ passcode.
         if (android.os.SystemClock.elapsedRealtime() < 180_000 && LockStore.enabled(this) && LockStore.askPin(this) && lock == null) {
-            lock = LockOverlay(this) { hideLock() }.takeIf { it.show() }
+            // A failure here must not stop the screen events and the ball from being set up below.
+            guarded("lock at restart") { lock = LockOverlay(this) { hideLock() }.takeIf { it.show() } }
         }
         val screen = IntentFilter().apply { addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_USER_PRESENT) }
         ContextCompat.registerReceiver(this, screenEvents, screen, ContextCompat.RECEIVER_NOT_EXPORTED)

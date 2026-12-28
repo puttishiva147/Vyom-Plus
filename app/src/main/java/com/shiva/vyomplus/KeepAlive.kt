@@ -48,6 +48,13 @@ class KeepAlive : Service() {
             if (on) sync(ctx) else ctx.stopService(Intent(ctx, KeepAlive::class.java))
         }
 
+        /** Right after a restart the service is started first, so the phone has a running app to reconnect to. */
+        fun afterRestart(ctx: Context) {
+            if (!wanted(ctx)) return
+            try { ContextCompat.startForegroundService(ctx, Intent(ctx, KeepAlive::class.java)) }
+            catch (e: Exception) { Health.note(ctx, "keep alive at restart", e) }
+        }
+
         /** Runs only while there is something to keep alive. Refused starts are tried again next time. */
         fun sync(ctx: Context) {
             if (!wanted(ctx) || com.shiva.vyomplus.launcher.VyomPlusA11y.instance == null) return

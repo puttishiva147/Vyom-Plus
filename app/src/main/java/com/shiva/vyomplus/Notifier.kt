@@ -21,7 +21,7 @@ object Notifier {
         }
     }
 
-    fun post(ctx: Context, id: Int, title: String, text: String) {
+    fun post(ctx: Context, id: Int, title: String, text: String, open: android.app.PendingIntent? = null) {
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return
@@ -29,6 +29,7 @@ object Notifier {
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle(title)
             .setContentText(text)
+            .setContentIntent(open)
             .setAutoCancel(true)
             .build()
         try {

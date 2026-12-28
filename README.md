@@ -133,3 +133,4 @@ QR scanning uses Google Play services' code scanner (`play-services-code-scanner
 - 0.21.1: signature unlock forgives small differences in size, slant and speed.
 - 0.22.0: the APK is no longer built debuggable (much smoother), smoother screen transitions, a Phone settings button, and a new My Space look.
 - 0.22.1: holding the dock button asks for Hidden apps or My Space.
+- 0.23.0: a hidden spot after the last App Library folder opens My Space (off, tap or double tap).

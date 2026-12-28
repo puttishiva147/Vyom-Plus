@@ -45,7 +45,7 @@ import kotlin.math.roundToInt
 private val SETTING_OPTIONS: List<Pair<String, Page>> by lazy {
     fun on(page: Page, vararg labels: String) = labels.map { it to page }
     on(Page.APPPREFS, "Add new apps to home", "Show clones in App Library") +
-    on(Page.LIBRARY, "Search bar on home", "Folder tiles per row", "App Library columns", "Sort apps", "App Library icon size", "App Library background colour", "App Library transparency") +
+    on(Page.LIBRARY, "Search bar on home", "Folder tiles per row", "App Library columns", "Sort apps", "App Library icon size", "App Library background colour", "App Library transparency", "Open My Space from the empty spot") +
     on(Page.LIBFOLDERS, "New App Library folder", "Category order", "Restore removed apps") +
     on(Page.HOME, "Touch and hold delay", "Grid columns", "Grid rows", "Icon spacing", "Lock layout", "Page indicator", "Add, reorder or delete pages", "Home page") +
     on(Page.HOMEFOLDERS, "Folder design", "Folder shape", "Folder preview", "Folder background", "Manage home screen folders") +
@@ -695,6 +695,8 @@ private fun LibraryPage() {
         Range("Icon size", "libraryIconScale", LP.libraryIconScale, 70..130, "%")
         Range("Folder tile roundness", "libraryCorner", LP.libraryCorner, 8..48, " dp")
         Choice("Folder art shape", listOf("Rounded", "Circle", "Square"), LP.folderShape) { LP.putInt("folderShape", it) }
+        Choice("Open My Space from the empty spot", listOf("Off", "Tap", "Double tap"), LP.spaceSpot) { LP.putInt("spaceSpot", it) }
+        Note("The blank place after the last folder, at the bottom right. My Space still asks for your PIN.")
         ColorRow("Background", LP.cLibrary, Vx.Graphite) { LP.putInt("cLibrary", it) }
         Range("Solid", "libraryAlpha", LP.libraryAlpha, 40..100, "%")
     }

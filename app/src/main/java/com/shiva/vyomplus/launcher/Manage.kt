@@ -2,6 +2,7 @@ package com.shiva.vyomplus.launcher
 
 /* Pieces shared by the two folder systems' screens: a draggable grid, icon choice and app selection. They hold no folder data. */
 
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -49,7 +50,10 @@ class DropZone<T>(val label: String, val accept: (T) -> Unit)
 fun <T> DragGrid(
     items: List<T>, columns: Int, key: (T) -> String, modifier: Modifier,
     onTap: (T) -> Unit, onHold: (T) -> Unit, onMove: (Int, Int) -> Unit,
-    zones: List<DropZone<T>> = emptyList(), cell: @Composable (T) -> Unit,
+    zones: List<DropZone<T>> = emptyList(),
+    /** Takes what is left of the last row, or a row of its own, after the items. */
+    footer: (@Composable () -> Unit)? = null,
+    cell: @Composable (T) -> Unit,
 ) {
     val grid = rememberLazyGridState()
     val buzz = rememberBuzz()
@@ -177,6 +181,7 @@ fun <T> DragGrid(
                         .then(if (lifted) Modifier.border(2.dp, LocalAccent.current, RoundedCornerShape(18.dp)) else Modifier)
                 ) { cell(item) }
             }
+            if (footer != null) item(key = "grid-footer", span = { GridItemSpan(maxCurrentLineSpan) }) { footer() }
         }
         if (dragged != null && zones.isNotEmpty()) Row(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(64.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),

@@ -2,6 +2,10 @@ package com.shiva.vyomplus.launcher
 
 /* The App Library and its own folders. Nothing here reads or writes home screen folders. */
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.geometry.Offset
+import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -118,6 +122,7 @@ fun LeftAppLibrary(
                     onTap = { g -> guarded(g.id) { openId = g.id } },
                     onHold = { g -> guarded(g.id) { editing = g.id } },
                     onMove = { from, to -> update { it.moveGroup(groups[from].id, groups[to].id) } },
+                    footer = if (LP.spaceSpot == 0) null else ({ SpaceSpot(LP.spaceSpot) }),
                 ) { GroupTile(repo, it, members(it.id), FolderLockStore.isLocked(ctx, it.id)) }
                 Mono("Hold and drag to move a folder. Hold and release to edit it.", Vx.Dim, 9)
             }
@@ -175,6 +180,24 @@ fun LeftAppLibrary(
     }
     unlockThen?.let { (_, then) -> PinPrompt("Locked folder", onDismiss = { unlockThen = null }) { unlockThen = null; then() } }
     lockedApp?.let { app -> ProtectedAppLaunchDialog(repo, app, onDismiss = { lockedApp = null }, onLaunched = { onClose() }) }
+}
+
+/** The blank place after the last folder that quietly opens My Space, which then asks for the PIN. */
+@Composable
+private fun SpaceSpot(mode: Int) {
+    val ctx = LocalContext.current
+    val buzz = rememberBuzz()
+    Box(
+        Modifier.fillMaxWidth().height(150.dp)
+            .semantics { contentDescription = "Open My Space" }
+            .pointerInput(mode) {
+                val go = { _: Offset ->
+                    buzz()
+                    open(ctx, Intent(ctx, com.shiva.vyomplus.space.SpaceActivity::class.java))
+                }
+                if (mode == 1) detectTapGestures(onTap = go) else detectTapGestures(onDoubleTap = go)
+            },
+    )
 }
 
 private fun appColumns() = LP.drawerCols.coerceAtLeast(3)

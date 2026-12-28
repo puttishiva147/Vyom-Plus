@@ -198,10 +198,10 @@ fun SettingsScreen(
                     Page.EFFECTS -> EffectsPage()
                     Page.LIBRARY -> LibraryPage()
                     Page.PRIVACY -> Card("Protection") {
-                        Link("App lock", "${LP.lockedApps.size} apps need your PIN", actions.appLock)
-                        Link("Folder lock", "Require your PIN to open folders", actions.folderLock)
+                        Link("App lock", "${LP.lockedApps.size} apps need your PIN", onClick = actions.appLock)
+                        Link("Folder lock", "Require your PIN to open folders", onClick = actions.folderLock)
                         // Hidden apps are deliberately not listed here; this only appears until a PIN exists.
-                        if (!VyomPinVault.configured(ctx)) Link("Create security PIN", "Needed for locks and private apps", actions.hidden)
+                        if (!VyomPinVault.configured(ctx)) Link("Create security PIN", "Needed for locks and private apps", onClick = actions.hidden)
                         Note("These protect apps opened through Vyom+. Android still lets them be opened from Settings, notifications or another launcher.")
                     }.also { SignatureCard() }
                     Page.TRANSPARENCY -> PrivacyCentre()
@@ -359,8 +359,8 @@ private fun HomePage(actions: Actions) {
         Range("Touch and hold delay", "holdTime", LP.holdTime, 200..1200, " ms")
         Choice("Page indicator", listOf("Dots", "Numbers", "Hidden"), LP.pageIndicator) { LP.putInt("pageIndicator", it) }
     }
-    Link("Pages", "Add, reorder, delete, choose the home page", actions.pages)
-    Link("Widgets", "Add a widget to the home screen", actions.widgets)
+    Link("Pages", "Add, reorder, delete, choose the home page", onClick = actions.pages)
+    Link("Widgets", "Add a widget to the home screen", onClick = actions.widgets)
     Reset("Reset home layout options", "holdTime", "gridSpacing", "autoAddApps", "lockLayout", "pageIndicator")
 }
 
@@ -712,7 +712,7 @@ private fun EffectsPage() {
 
 @Composable
 private fun HomeFoldersPage(actions: Actions) {
-    Link("Manage home screen folders", "Create, fill, rename, recolour, delete", actions.folders)
+    Link("Manage home screen folders", "Create, fill, rename, recolour, delete", onClick = actions.folders)
     Card("Appearance") {
         Choice("Shape", listOf("Rounded", "Circle", "Square"), LP.folderShape) { LP.putInt("folderShape", it) }
         Choice("Folder design", listOf("Vyom+ emblem", "App previews"), LP.folderLook) { LP.putInt("folderLook", it) }
@@ -823,7 +823,7 @@ private fun AccessPage() {
     val navigation by VyomPlusA11y.enabled.collectAsState()
     @Composable
     fun status(title: String, on: Boolean, why: String, grant: () -> Unit) =
-        Link(title, (if (on) "On · " else "Off · ") + why, grant)
+        Link(title, (if (on) "On · " else "Off · ") + why, onClick = grant)
     status("Default home app", remember(resumed) { isDefaultHome(ctx) }, "needed for app shortcuts") { requestDefaultHome(ctx) }
     status("Notification badges", remember(resumed) { notificationListenerOn(ctx) }, "badges, media controls and lock screen notifications; kept on this phone") {
         open(ctx, Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))

@@ -24,6 +24,8 @@ class TvWidgetSettings : ComponentActivity() {
         if (id == AppWidgetManager.INVALID_APPWIDGET_ID) return finish()
         setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id))
         val saved = TvWidget.prefs(this)
+        // Draw at once, so the buttons work even if this screen is left without choosing anything.
+        TvWidget.refresh(this, id)
         setContent {
             VyomPlusTheme {
                 Column(

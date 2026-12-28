@@ -10,5 +10,6 @@ class VyomPlusApp : Application() {
         Notifier.ensureChannel(this)
         com.shiva.vyomplus.launcher.LP.init(this)
         com.shiva.vyomplus.launcher.Cloning.onAppStart(this)
+        runCatching { TvWidget.refreshAll(this) }
     }
 }

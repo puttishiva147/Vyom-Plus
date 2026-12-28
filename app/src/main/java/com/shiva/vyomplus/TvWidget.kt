@@ -69,6 +69,12 @@ class TvWidget : AppWidgetProvider() {
 
         fun refresh(context: Context, id: Int) = draw(context, AppWidgetManager.getInstance(context), id)
 
+        /** Gives every placed remote its buttons again. A widget with a settings screen gets no first update. */
+        fun refreshAll(context: Context) {
+            val manager = AppWidgetManager.getInstance(context)
+            manager.getAppWidgetIds(ComponentName(context, TvWidget::class.java)).forEach { draw(context, manager, it) }
+        }
+
         private fun draw(context: Context, manager: AppWidgetManager, id: Int) {
             val views = RemoteViews(context.packageName, R.layout.widget_tv)
             val saved = prefs(context)
@@ -104,7 +110,7 @@ class TvWidget : AppWidgetProvider() {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
                 flags,
             ) else PendingIntent.getBroadcast(
-                context, 0, Intent(PRESS).setComponent(ComponentName(context, TvWidget::class.java)).setData(data).putExtra(KEY, name), flags,
+                context, 0, Intent(PRESS).addFlags(Intent.FLAG_RECEIVER_FOREGROUND).setComponent(ComponentName(context, TvWidget::class.java)).setData(data).putExtra(KEY, name), flags,
             )
         }
     }

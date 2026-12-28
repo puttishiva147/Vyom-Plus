@@ -12,6 +12,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -341,7 +343,7 @@ fun HomeRoot(vm: HomeViewModel, widgets: WidgetController, onAddWidget: (AppWidg
         val latestGesture by rememberUpdatedState(::runGesture)
         val latestClockEdit by rememberUpdatedState(::startClockEdit)
         val latestReachable by rememberUpdatedState(::settingsReachable)
-        val blurred = overlay == Overlay.Panel || overlay == Overlay.Library || overlay == Overlay.EditSheet || overlay is Overlay.Folder
+        val blurred = overlay == Overlay.Panel || (overlay == Overlay.Library && LP.libraryAlpha < 97) || overlay == Overlay.EditSheet || overlay is Overlay.Folder
 
         Box(
             Modifier.fillMaxSize().pointerInput(Unit) {
@@ -605,10 +607,12 @@ fun HomeRoot(vm: HomeViewModel, widgets: WidgetController, onAddWidget: (AppWidg
             // ---- overlays
             // Stops touches on blank parts of an open screen from reaching the icons behind it.
             if (overlay != Overlay.None) Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } })
+            val inMs = if (LP.anim) 260 else 0
+            val outMs = if (LP.anim) 200 else 0
             AnimatedVisibility(
                 overlay == Overlay.Library,
-                enter = slideInHorizontally(tween(if (LP.anim) 170 else 0)) { -it / 3 } + fadeIn(tween(if (LP.anim) 110 else 0)),
-                exit = slideOutHorizontally(tween(if (LP.anim) 130 else 0)) { -it / 3 } + fadeOut(tween(if (LP.anim) 130 else 0)),
+                enter = slideInHorizontally(tween(inMs, easing = LinearOutSlowInEasing)) { -it / 4 } + fadeIn(tween(inMs * 2 / 3)),
+                exit = slideOutHorizontally(tween(outMs, easing = FastOutLinearInEasing)) { -it / 4 } + fadeOut(tween(outMs)),
             ) {
                 LeftAppLibrary(
                     repo = repo, apps = apps,
@@ -620,16 +624,25 @@ fun HomeRoot(vm: HomeViewModel, widgets: WidgetController, onAddWidget: (AppWidg
             }
             AnimatedVisibility(
                 overlay == Overlay.Panel,
-                enter = slideInVertically(tween(if (LP.anim) 170 else 0)) { -it / 3 } + fadeIn(tween(if (LP.anim) 110 else 0)),
-                exit = slideOutVertically(tween(if (LP.anim) 130 else 0)) { -it / 3 } + fadeOut(tween(if (LP.anim) 130 else 0)),
+                enter = slideInVertically(tween(inMs, easing = LinearOutSlowInEasing)) { -it / 4 } + fadeIn(tween(inMs * 2 / 3)),
+                exit = slideOutVertically(tween(outMs, easing = FastOutLinearInEasing)) { -it / 4 } + fadeOut(tween(outMs)),
             ) {
                 QuickPanel(onClose = ::close, onSettings = { overlay = Overlay.Settings })
             }
-
-            when (val o = overlay) {
-                Overlay.Search -> SearchScreen(repo, apps, onClose = ::close, onLaunch = ::launch,
+            AnimatedVisibility(
+                overlay == Overlay.Search,
+                enter = slideInVertically(tween(inMs, easing = LinearOutSlowInEasing)) { it / 10 } + fadeIn(tween(inMs * 2 / 3)),
+                exit = fadeOut(tween(outMs)),
+            ) {
+                SearchScreen(repo, apps, onClose = ::close, onLaunch = ::launch,
                     onMenu = { overlay = Overlay.AppMenu(it.pkg) })
-                Overlay.Settings -> SettingsScreen(
+            }
+            AnimatedVisibility(
+                overlay == Overlay.Settings,
+                enter = slideInVertically(tween(inMs, easing = LinearOutSlowInEasing)) { it / 10 } + fadeIn(tween(inMs * 2 / 3)),
+                exit = fadeOut(tween(outMs)),
+            ) {
+                SettingsScreen(
                     repo, apps, onClose = ::close,
                     onPages = { overlay = Overlay.Pages },
                     onWidgets = { overlay = Overlay.Widgets },
@@ -640,6 +653,9 @@ fun HomeRoot(vm: HomeViewModel, widgets: WidgetController, onAddWidget: (AppWidg
                     onWallpaper = { wallpaperPicker.launch(arrayOf("image/*")) },
                     onEditClock = { close(); startClockEdit() },
                 )
+            }
+
+            when (val o = overlay) {
                 Overlay.EditSheet -> EditSheet(
                     onClose = ::close,
                     onApps = { overlay = Overlay.Apps },

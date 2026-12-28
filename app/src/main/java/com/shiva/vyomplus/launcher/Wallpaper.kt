@@ -1,5 +1,6 @@
 package com.shiva.vyomplus.launcher
 
+import androidx.compose.ui.graphics.graphicsLayer
 import android.app.WallpaperManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -51,7 +52,7 @@ fun Wallpaper(version: Int) {
     val dot = Vx.Ghost
     val base = if (LP.cBg2 != 0) Modifier.background(Brush.verticalGradient(listOf(Vx.Graphite, Color(LP.cBg2))))
     else Modifier.background(Vx.Graphite)
-    Box(Modifier.fillMaxSize().then(base)) {
+    Box(Modifier.fillMaxSize().graphicsLayer {}.then(base)) {
         if (bitmap != null) {
             Image(bitmap, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             // The light theme writes in dark ink, so its picture is washed out instead of dimmed.

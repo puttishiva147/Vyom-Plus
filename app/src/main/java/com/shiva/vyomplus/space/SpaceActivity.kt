@@ -1,5 +1,8 @@
 package com.shiva.vyomplus.space
 
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import com.shiva.vyomplus.tr
 import android.graphics.BitmapFactory
 import android.os.Bundle
@@ -162,58 +165,72 @@ private fun Space(activity: SpaceActivity) {
         return
     }
 
-    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
-        val ink = Vx.Ivory.toArgb()
-        val picture = remember(signed, ink) { Signature.picture(ctx, 800, ink).asImageBitmap() }
+    // Small previews are decrypted into memory only and forgotten when the Space closes.
+    val previews = remember { android.util.LruCache<String, androidx.compose.ui.graphics.ImageBitmap>(60) }
+    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
+        val ink = android.graphics.Color.WHITE
+        val picture = remember(signed) { Signature.picture(ctx, 800, ink).asImageBitmap() }
         val owner = Signature.name(ctx).let { if (it.isBlank()) "My Space" else "$it's Space" }
-        Row(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Say(owner, 24, bold = true, lines = 1)
-                Say(tr("%s items").format(items.size), 13, Vx.Dim)
+        Column(
+            Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 14.dp).clip(RoundedCornerShape(28.dp))
+                .background(Brush.linearGradient(listOf(Color(0xFF3A2418), Color(0xFF17171C), Color(0xFF101622))))
+                .clickable { signing = true }.padding(20.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Say(owner, 22, Color.White, bold = true, lines = 1)
+                    Say(tr("%s items").format(items.size), 13, Color.White.copy(alpha = .6f))
+                }
+                VIcon("edit", Color.White.copy(alpha = .7f), 20.dp)
             }
-            Image(
-                picture, "Signature, tap to change",
-                Modifier.width(110.dp).aspectRatio(Signature.SHAPE).clip(RoundedCornerShape(12.dp)).clickable { signing = true },
-            )
+            Image(picture, "Signature, tap to change", Modifier.padding(top = 10.dp).fillMaxWidth(.7f).aspectRatio(Signature.SHAPE).align(Alignment.CenterHorizontally))
         }
-        if (items.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (items.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(bottom = 10.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("all" to tr("All"), "note" to tr("Notes"), "photo" to tr("Photos"), "file" to tr("Files")).forEach { (kind, label) ->
                 val on = filter == kind
+                val count = if (kind == "all") items.size else items.count { it.kind == kind }
                 Box(
-                    Modifier.clip(RoundedCornerShape(50)).background(if (on) Vx.Ivory else Vx.Panel).clickable { filter = kind }.padding(horizontal = 14.dp, vertical = 8.dp),
-                ) { Say(label, 13, if (on) Vx.Graphite else Vx.Ivory) }
+                    Modifier.clip(RoundedCornerShape(50)).background(if (on) Vx.Ivory else Vx.Panel).clickable { filter = kind }.padding(horizontal = 16.dp, vertical = 9.dp),
+                ) { Say("$label  $count", 13, if (on) Vx.Graphite else Vx.Ivory) }
             }
         }
         message?.let { Say(it, 13, Vx.Ember, modifier = Modifier.padding(bottom = 6.dp)) }
         val shown = items.filter { filter == "all" || it.kind == filter }
         if (shown.isEmpty()) Column(Modifier.weight(1f).fillMaxWidth(), Arrangement.Center, Alignment.CenterHorizontally) {
-            VIcon("security", Vx.Dim, 44.dp)
-            Spacer(Modifier.height(12.dp))
+            Box(Modifier.size(92.dp).clip(CircleShape).background(Vx.Panel), contentAlignment = Alignment.Center) { VIcon("security", Vx.Ember, 40.dp) }
+            Spacer(Modifier.height(16.dp))
             Say(tr("Nothing here yet."), 16, center = true)
             Say(tr("Add a note, photo or file below."), 13, Vx.Dim, center = true)
-        } else LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        } else LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             items(shown, key = { it.id }) { item ->
                 Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Vx.Panel).clickable {
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Vx.Panel).clickable {
                         message = null
                         if (item.kind == "note") scope.launch {
                             withContext(Dispatchers.IO) { runCatching { String(store.read(item.id), Charsets.UTF_8) } }
                                 .onSuccess { note = Note(item.id, item.name, it) }.onFailure { message = tr("Could not open the note") }
                         } else viewing = item
-                    }.padding(14.dp),
+                    }.padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    VIcon(kindIcon(item.kind), Vx.Ember, 24.dp)
+                    Box(Modifier.size(52.dp).clip(RoundedCornerShape(16.dp)).background(Vx.Ember.copy(alpha = .14f)), contentAlignment = Alignment.Center) {
+                        val preview by produceState(previews.get(item.id), item.id) {
+                            if (value == null && item.kind == "photo") value = withContext(Dispatchers.IO) {
+                                runCatching { small(store.read(item.id), 200)?.asImageBitmap() }.getOrNull()?.also { previews.put(item.id, it) }
+                            }
+                        }
+                        preview?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) } ?: VIcon(kindIcon(item.kind), Vx.Ember, 24.dp)
+                    }
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
-                        Say(item.name, 15, lines = 1)
+                        Say(item.name, 15, bold = true, lines = 1)
                         Say(java.text.SimpleDateFormat("d MMM, h:mm a", java.util.Locale.getDefault()).format(java.util.Date(item.time)), 12, Vx.Dim)
                     }
                 }
             }
         }
         Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Add("note", tr("Note"), Modifier.weight(1f)) { note = Note(null, "", "") }
+            Add("note", tr("Note"), Modifier.weight(1f), true) { note = Note(null, "", "") }
             Add("photo", tr("Photo"), Modifier.weight(1f)) { choose(arrayOf("image/*")) }
             Add("file", tr("File"), Modifier.weight(1f)) { choose(arrayOf("*/*")) }
         }
@@ -221,17 +238,27 @@ private fun Space(activity: SpaceActivity) {
     }
 }
 
+/** A photo no larger than about [edge] pixels, so big pictures do not fill the memory. */
+private fun small(bytes: ByteArray, edge: Int): android.graphics.Bitmap? {
+    val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, size)
+    var sample = 1
+    while (maxOf(size.outWidth, size.outHeight) / sample > edge) sample *= 2
+    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
+}
+
 private fun kindIcon(kind: String) = when (kind) { "note" -> "edit"; "photo" -> "camera"; else -> "folder" }
 
 @Composable
-private fun Add(kind: String, label: String, modifier: Modifier, onClick: () -> Unit) {
+private fun Add(kind: String, label: String, modifier: Modifier, main: Boolean = false, onClick: () -> Unit) {
+    val content = if (main) Color(0xFF17120E) else Vx.Ivory
     Column(
-        modifier.clip(RoundedCornerShape(20.dp)).background(Vx.Panel).clickable(onClick = onClick).padding(vertical = 14.dp),
+        modifier.clip(RoundedCornerShape(22.dp)).background(if (main) Vx.Ember else Vx.Panel).clickable(onClick = onClick).padding(vertical = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        VIcon(kindIcon(kind), Vx.Ivory, 24.dp)
+        VIcon(kindIcon(kind), content, 24.dp)
         Spacer(Modifier.height(6.dp))
-        Say(label, 13)
+        Say(label, 13, content)
     }
 }
 

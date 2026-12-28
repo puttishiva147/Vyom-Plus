@@ -167,9 +167,17 @@ class HomeActivity : FragmentActivity() {
     override fun onStart() { super.onStart(); widgets.host.startListening() }
     override fun onStop() { widgets.host.stopListening(); super.onStop() }
     private var warned = false
+    /** Asks for the screen's fastest refresh rate; some phones hold launchers at 60 otherwise. */
+    private fun smoothest() {
+        @Suppress("DEPRECATION") val screen = windowManager.defaultDisplay
+        val best = screen.supportedModes.maxOfOrNull { it.refreshRate } ?: return
+        window.attributes = window.attributes.apply { preferredRefreshRate = best }
+    }
+
     override fun onResume() {
         super.onResume()
         HomeSignal.resume++
+        smoothest()
         com.shiva.vyomplus.KeepAlive.sync(this)
         if (!warned && com.shiva.vyomplus.Health.navigationStopped(this)) {
             warned = true

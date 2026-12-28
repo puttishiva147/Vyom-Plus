@@ -11,8 +11,8 @@ android {
         applicationId = "com.shiva.vyomplus"
         minSdk = 26
         targetSdk = 34
-        versionCode = 57
-        versionName = "0.21.1"
+        versionCode = 58
+        versionName = "0.22.0"
     }
 
     // A permanent key lets a new build install over the old one. The key file itself is never in the
@@ -25,6 +25,8 @@ android {
         keyPassword = "vyomplus"
     }
     buildTypes {
+        // The APK people install is this one. Debuggable Compose apps scroll and animate noticeably worse.
+        debug { isDebuggable = false }
         release {
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")

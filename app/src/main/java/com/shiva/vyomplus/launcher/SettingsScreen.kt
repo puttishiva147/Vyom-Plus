@@ -1,5 +1,13 @@
 package com.shiva.vyomplus.launcher
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -109,18 +117,29 @@ fun SettingsScreen(
             Mono(page?.title ?: "Customization Studio", Vx.Ivory, 18, 1f, Modifier.weight(1f))
             VxButton("Done") { onClose() }
         }
-        key(page) {
+        // A page slides in from the side it lives on: deeper from the right, back from the left.
+        AnimatedContent(
+            targetState = page, modifier = Modifier.weight(1f).fillMaxWidth(), label = "settings",
+            transitionSpec = {
+                val time = if (LP.anim) 240 else 0
+                val side = if (targetState == null) -1 else 1
+                (slideInHorizontally(tween(time, easing = LinearOutSlowInEasing)) { side * it / 5 } + fadeIn(tween(time))) togetherWith
+                    (slideOutHorizontally(tween(time)) { -side * it / 5 } + fadeOut(tween(time / 2)))
+            },
+        ) { shownPage ->
             Column(
-                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp),
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                when (page) {
+                when (shownPage) {
                     null -> {
                         SearchBar(query, { query = it }, "Search settings")
                         val q = query.trim()
                         val found = Page.values().filter { q.isEmpty() || "${it.title} ${it.summary} ${it.keywords}".contains(q, ignoreCase = true) }
                         val options = if (q.length < 2) emptyList() else SETTING_OPTIONS.filter { matchesQuery(it.first, q) }
-                        if (found.isEmpty() && options.isEmpty()) Mono("No matching settings.", Vx.Dim, 12)
+                        val phone = q.isEmpty() || "phone system android settings".contains(q, ignoreCase = true)
+                        if (phone) Link("Phone settings", "Open Android's own settings") { open(ctx, Intent(android.provider.Settings.ACTION_SETTINGS)) }
+                        if (found.isEmpty() && options.isEmpty() && !phone) Mono("No matching settings.", Vx.Dim, 12)
                         if (options.isNotEmpty()) {
                             Mono("Options", LocalAccent.current, 11, 1.5f, Modifier.padding(top = 8.dp))
                             options.forEach { (label, target) -> Link(label, "in ${target.title}") { page = target } }

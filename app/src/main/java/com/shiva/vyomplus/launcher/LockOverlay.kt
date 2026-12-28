@@ -145,9 +145,8 @@ class LockOverlay(private val service: AccessibilityService, private val onGone:
         var asking by remember { mutableStateOf<(() -> Unit)?>(null) }
         // Exactly one password: the phone's when it is locked, otherwise the Vyom+ one if that is switched on.
         fun gate(then: () -> Unit) {
-            // A signature password is asked here too; the PIN stays available on the same screen.
-            val wanted = LockStore.askPin(service) || SignatureVault.configured(service)
-            if (wanted && !service.getSystemService(KeyguardManager::class.java).isDeviceLocked) asking = then
+            // With a lock of its own the phone asks with its own keypad, and Vyom+ never adds a second one.
+            if (LockStore.askPin(service) && !service.getSystemService(KeyguardManager::class.java).isDeviceSecure) asking = then
             else then()
         }
         asking?.let { then ->
@@ -173,7 +172,7 @@ class LockOverlay(private val service: AccessibilityService, private val onGone:
             }.graphicsLayer { translationY = (pulled * .35f).coerceAtMost(0f); alpha = shown }
         ) {
             val screenHeight = with(LocalDensity.current) { height.toDp() }
-            val signs = remember { SignatureVault.configured(service) }
+            val signs = remember { SignatureVault.configured(service) && LockStore.askPin(service) && !service.getSystemService(KeyguardManager::class.java).isDeviceSecure }
             LockFace(
                 config, layers.first.asImageBitmap(), layers.second?.asImageBitmap(), torchOn = torch.on,
                 // With a signature set, tapping your name on the lock screen opens the signing pad.

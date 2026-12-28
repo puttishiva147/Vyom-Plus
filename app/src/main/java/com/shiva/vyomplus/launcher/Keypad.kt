@@ -160,8 +160,8 @@ private object PinGuard {
 fun LockPinPad(onCancel: () -> Unit, onVerified: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val length = remember { VyomPinVault.length(ctx) }
-    val legacy = remember { !VyomPinVault.lengthKnown(ctx) }
+    val length = remember { LockPinVault.length(ctx) }
+    val legacy = remember { !LockPinVault.lengthKnown(ctx) }
     var pin by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -178,7 +178,7 @@ fun LockPinPad(onCancel: () -> Unit, onVerified: () -> Unit) {
         if (wait > 0) { error = "Try again in $wait seconds"; pin = ""; return }
         busy = true
         scope.launch {
-            val ok = withContext(Dispatchers.Default) { VyomPinVault.verify(ctx, typed) }
+            val ok = withContext(Dispatchers.Default) { LockPinVault.verify(ctx, typed) }
             busy = false
             if (ok) { PinGuard.clear(ctx); onVerified() } else { PinGuard.miss(ctx); pin = ""; error = "Incorrect PIN" }
         }
@@ -193,7 +193,7 @@ fun LockPinPad(onCancel: () -> Unit, onVerified: () -> Unit) {
                 value = pin,
                 onValueChange = { if (!busy) { pin = it; error = ""; if (it.length == length && !legacy) submit(it) } },
                 title = "Unlock",
-                subtitle = if (busy) "Checking…" else "Enter your Vyom+ passcode",
+                subtitle = if (busy) "Checking…" else "Enter your lock screen passcode",
                 error = error, maxDigits = length,
             )
             if (legacy && !signing) SmallButton("Unlock") { submit(pin) }
@@ -239,9 +239,10 @@ fun PinLockScreen(title: String, onDismiss: () -> Unit, onVerified: () -> Unit, 
                 typed -> {
                     busy = true
                     scope.launch {
-                        val saved = withContext(Dispatchers.Default) { VyomPinVault.set(ctx, typed) }
+                        val same = withContext(Dispatchers.Default) { LockPinVault.verify(ctx, typed) }
+                        val saved = !same && withContext(Dispatchers.Default) { VyomPinVault.set(ctx, typed) }
                         busy = false
-                        if (saved) onVerified() else { error = "Could not save the PIN"; first = null; pin = "" }
+                        if (saved) onVerified() else { error = if (same) "Use a different one from your lock screen passcode" else "Could not save the PIN"; first = null; pin = "" }
                     }
                 }
                 else -> { first = null; pin = ""; error = "PINs did not match. Start again." }
@@ -381,5 +382,51 @@ private fun rememberFingerprint(onSuccess: (() -> Unit)?, onUsePin: () -> Unit =
                 .setAllowedAuthenticators(strong)
                 .build()
         )
+    }
+}
+
+/** Creates the lock screen's own passcode, typed twice. It may not be the privacy PIN. */
+@Composable
+fun LockPasscodeSetup(onSaved: () -> Unit, onCancel: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var length by remember { mutableIntStateOf(4) }
+    var pin by remember { mutableStateOf("") }
+    var first by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    fun submit(typed: String) {
+        when (first) {
+            null -> {
+                busy = true
+                scope.launch {
+                    val same = withContext(Dispatchers.Default) { VyomPinVault.verify(ctx, typed) }
+                    busy = false
+                    pin = ""
+                    if (same) error = "Choose one that is not your privacy PIN" else first = typed
+                }
+            }
+            typed -> {
+                busy = true
+                scope.launch {
+                    val saved = withContext(Dispatchers.Default) { LockPinVault.set(ctx, typed) }
+                    busy = false
+                    if (saved) onSaved() else { error = "Could not save the passcode"; first = null; pin = "" }
+                }
+            }
+            else -> { first = null; pin = ""; error = "They did not match. Start again." }
+        }
+    }
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (first == null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(4, 6).forEach { n -> VxButton("$n digits", accent = length == n) { length = n; pin = "" } }
+        }
+        PinKeypad(
+            value = pin,
+            onValueChange = { if (!busy) { pin = it; error = ""; if (it.length == length) submit(it) } },
+            title = "Lock screen passcode", subtitle = when { busy -> "Checking…"; first == null -> "Create a new one"; else -> "Enter it again" },
+            error = error, compact = true, maxDigits = length,
+        )
+        VxButton("Cancel") { onCancel() }
     }
 }

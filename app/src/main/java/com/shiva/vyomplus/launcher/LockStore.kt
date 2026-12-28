@@ -91,7 +91,7 @@ object LockStore {
     /** Whether the Vyom+ lock screen asks the Vyom+ passcode when the phone itself has nothing locked. */
     fun askPin(ctx: Context): Boolean {
         revision
-        return prefs(ctx).getBoolean("askPin", false) && VyomPinVault.configured(ctx)
+        return prefs(ctx).getBoolean("askPin", false) && LockPinVault.configured(ctx)
     }
 
     fun setAskPin(ctx: Context, on: Boolean) {

@@ -46,6 +46,7 @@ val DATA_USED = Doc(
         "Layout and settings" to "Pages, folders, dock, themes, gestures, lock screen text. Stays on the phone; included in a backup you export.",
         "Hidden and locked apps" to "Their package names. Stays on the phone; included in a backup, so export asks for your PIN.",
         "PIN" to "Only a salted PBKDF2 hash. The PIN itself is never stored. Not in backups.",
+        "Lock screen passcode" to "Only if you set one: a salted PBKDF2 hash, separate from the PIN. Not in backups.",
         "Signature password" to "Only if you set it up: three samples of the drawing, as points. Not in backups.",
         "Fingerprint" to "Android checks it and tells Vyom+ yes or no. Vyom+ never sees the fingerprint. Any fingerprint enrolled on the phone is accepted.",
         "Notifications (if allowed)" to "App, title, text and buttons, for badges, the lock screen and its players (including TV and Cast controls). Held in memory, not saved, not sent. Locked apps show no text; hidden apps are left out.",

@@ -2,6 +2,7 @@ package com.shiva.vyomplus.launcher
 
 /* The live parts of the lock screen: status icons, music, notifications, charging and the unlock button. */
 
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import android.app.PendingIntent
@@ -313,7 +314,7 @@ private fun MediaCard(repo: AppRepo, m: LockMedia, onOpen: (String, PendingInten
 
 /** @param mode 1 shows only which app, 2 shows the message too. Hidden apps never appear; locked apps never show text. */
 @Composable
-private fun Notes(repo: AppRepo, mode: Int, room: androidx.compose.ui.unit.Dp, onOpen: (String, PendingIntent?) -> Unit) {
+private fun Notes(repo: AppRepo, mode: Int, full: Int, onOpen: (String, PendingIntent?) -> Unit) {
     val all by NotifCounts.notes.collectAsState()
     val apps by repo.apps.collectAsState()
     val shown = all.filter { it.pkg !in LP.hidden }
@@ -324,20 +325,23 @@ private fun Notes(repo: AppRepo, mode: Int, room: androidx.compose.ui.unit.Dp, o
     LaunchedEffect(shown.first().key) { list.scrollToItem(0) }
     if (shown.size > 2) Text("${shown.size} notifications", color = Color.White.copy(alpha = .85f), fontSize = 11.sp, fontWeight = FontWeight.Medium)
     LazyColumn(
-        Modifier.fillMaxWidth().heightIn(max = room), state = list, verticalArrangement = Arrangement.spacedBy(6.dp),
+        Modifier.fillMaxWidth(), state = list, verticalArrangement = Arrangement.spacedBy(6.dp),
         // With everything already in view, a swipe here still unlocks.
         userScrollEnabled = list.canScrollForward || list.canScrollBackward,
-    ) { items(shown, key = { it.key }) { note ->
+    ) { itemsIndexed(shown, key = { _, it -> it.key }) { index, note ->
         val name = apps.firstOrNull { it.pkg == note.pkg }?.let { repo.label(it) } ?: note.app
         val private = mode == 1 || note.private || note.pkg in LP.lockedApps
         val open = expanded == note.key
         var slid by remember { mutableFloatStateOf(0f) }
+        // Older ones shrink to a single quiet line, so more of them fit; a tap opens one up again.
+        val small = index >= full && !open && !note.ongoing && note.buttons.isEmpty()
         // Something still going on cannot be cleared, so it does not slide.
         // Swipe sideways to clear it; tap to read it here, so the phone's own lock is not brought up by accident.
         Column(
             Modifier.fillMaxWidth()
                 .graphicsLayer { translationX = slid; alpha = 1f - (kotlin.math.abs(slid) / size.width.coerceAtLeast(1f)).coerceIn(0f, .85f) }
-                .clip(RoundedCornerShape(16.dp)).background(Glass)
+                .padding(horizontal = if (small) 10.dp else 0.dp)
+                .clip(RoundedCornerShape(if (small) 14.dp else 16.dp)).background(if (small) Glass.copy(alpha = Glass.alpha * .75f) else Glass)
                 .pointerInput(note.key, note.ongoing) {
                     if (note.ongoing) return@pointerInput
                     detectHorizontalDragGestures(
@@ -345,8 +349,13 @@ private fun Notes(repo: AppRepo, mode: Int, room: androidx.compose.ui.unit.Dp, o
                         onDragCancel = { slid = 0f },
                     ) { change, amount -> change.consume(); slid += amount }
                 }
-                .clickable { expanded = if (open) null else note.key }.padding(horizontal = 12.dp, vertical = 8.dp),
-        ) { Row(verticalAlignment = Alignment.CenterVertically) {
+                .clickable { expanded = if (open) null else note.key }.padding(horizontal = 12.dp, vertical = if (small) 6.dp else 8.dp),
+        ) { if (small) Row(verticalAlignment = Alignment.CenterVertically) {
+            AppIcon(repo, note.pkg, 18.dp)
+            val who = if (private || note.title.isBlank()) name else note.title
+            Text(who, color = Color.White.copy(alpha = .9f), fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 8.dp).widthIn(max = 130.dp))
+            Text(if (private) "New notification" else note.text, color = Color.White.copy(alpha = .6f), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 8.dp))
+        } else Row(verticalAlignment = Alignment.CenterVertically) {
             AppIcon(repo, note.pkg, 28.dp)
             Column(Modifier.weight(1f).padding(start = 10.dp)) {
                 Text(if (private || note.title.isBlank()) name else note.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -455,16 +464,18 @@ fun BoxScope.LockLive(repo: AppRepo, height: androidx.compose.ui.unit.Dp, top: F
     // The list gets what the player and the charging ring leave free, so nothing is pushed off or squeezed.
     val players = if (cards.isNotEmpty()) cards.size else if (playing != null) 1 else 0
     val finger = LockStore.option(ctx, "finger", 0) == 1
-    // From under the clock and date down to the shortcuts, so no empty band is left when nothing is playing.
-    val free = .86f - top - .06f - .12f * players - (if (charging) .12f else 0f) - (if (finger) .09f else 0f)
-    val room = height * free.coerceIn(.18f, .6f)
+    // Everything here lives between the clock or date and the shortcuts. Notifications get what the rest leaves,
+    // so the player can never be pushed up over the date.
+    val space = height * (.86f - top - .035f).coerceAtLeast(.3f)
     Column(
-        Modifier.align(Alignment.BottomCenter).padding(horizontal = 18.dp).padding(bottom = height * .14f),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
+        Modifier.align(Alignment.BottomCenter).padding(horizontal = 18.dp).padding(bottom = height * .14f).height(space),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Bottom),
     ) {
-        cards.forEach { MediaCard(repo, it, onOpen) }
+        cards.take(if (charging) 1 else 2).forEach { MediaCard(repo, it, onOpen) }
         playing?.let { Player(it) }
-        if (notes != 0) Notes(repo, notes, room, onOpen)
+        if (notes != 0) Column(
+            Modifier.weight(1f, fill = false), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) { Notes(repo, notes, if (players > 0) 1 else 3, onOpen) }
         if (charging) Charging(if (players > 0 || notes != 0 && NotifCounts.notes.collectAsState().value.isNotEmpty()) 88.dp else 132.dp)
         if (finger) FingerButton(onUnlock)
     }

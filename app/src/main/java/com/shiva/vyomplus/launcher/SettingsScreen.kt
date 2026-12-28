@@ -219,7 +219,7 @@ private fun SignatureCard() {
             }
             if (on) VxButton("Turn off signature", Modifier.fillMaxWidth()) { asking = "off" }
         }
-        Note("Once set, the Vyom+ lock screen asks for it: swipe up, or tap your name there. It cannot replace your phone's own screen lock, so it is only asked when the phone's Screen lock is None.")
+        Note("It works on app, folder and My Space locks. On the lock screen it is offered only if you set a lock screen passcode there and the phone itself has no screen lock.")
     }
     asking?.let { what ->
         PinPrompt("Confirm your PIN", onDismiss = { asking = null }, allowSignature = false) {

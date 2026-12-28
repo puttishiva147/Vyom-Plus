@@ -129,32 +129,39 @@ fun HiddenAppsScreen(repo: AppRepo, apps: List<AppInfo>, unlocked: Boolean, onUn
     pendingLockedApp?.let { app -> ProtectedAppLaunchDialog(repo, app, onDismiss = { pendingLockedApp = null }, onLaunched = {}) }
 }
 
-object VyomPinVault {
+/** A PIN kept as a salted hash. The privacy PIN and the lock screen passcode are two separate ones. */
+open class PinVault(private val prefix: String) {
     private fun prefs(ctx: android.content.Context) = ctx.getSharedPreferences("vyomplus_security", android.content.Context.MODE_PRIVATE)
-    fun configured(ctx: android.content.Context) = prefs(ctx).contains("pin_hash")
+    fun configured(ctx: android.content.Context) = prefs(ctx).contains("${prefix}_hash")
     fun set(ctx: android.content.Context, pin: String): Boolean {
         if (pin.length !in 4..8 || pin.any { !it.isDigit() }) return false
         val salt = ByteArray(16).also { java.security.SecureRandom().nextBytes(it) }
         val spec = javax.crypto.spec.PBEKeySpec(pin.toCharArray(), salt, 160_000, 256)
         val hash = try { javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded } finally { spec.clearPassword() }
-        prefs(ctx).edit().putString("pin_salt", android.util.Base64.encodeToString(salt, android.util.Base64.NO_WRAP)).putString("pin_hash", android.util.Base64.encodeToString(hash, android.util.Base64.NO_WRAP))
-            .putInt("pin_length", pin.length).apply()
+        prefs(ctx).edit().putString("${prefix}_salt", android.util.Base64.encodeToString(salt, android.util.Base64.NO_WRAP)).putString("${prefix}_hash", android.util.Base64.encodeToString(hash, android.util.Base64.NO_WRAP))
+            .putInt("${prefix}_length", pin.length).apply()
         return true
     }
     /** Digits in the saved PIN, or 8 for a PIN saved before the length was recorded. */
-    fun lengthKnown(ctx: android.content.Context) = prefs(ctx).contains("pin_length")
-    fun length(ctx: android.content.Context) = prefs(ctx).getInt("pin_length", 8).coerceIn(4, 8)
+    fun lengthKnown(ctx: android.content.Context) = prefs(ctx).contains("${prefix}_length")
+    fun length(ctx: android.content.Context) = prefs(ctx).getInt("${prefix}_length", 8).coerceIn(4, 8)
     fun verify(ctx: android.content.Context, pin: String): Boolean {
         return try {
             val p = prefs(ctx)
-            val salt = android.util.Base64.decode(p.getString("pin_salt", null) ?: return false, android.util.Base64.NO_WRAP)
-            val expected = android.util.Base64.decode(p.getString("pin_hash", null) ?: return false, android.util.Base64.NO_WRAP)
+            val salt = android.util.Base64.decode(p.getString("${prefix}_salt", null) ?: return false, android.util.Base64.NO_WRAP)
+            val expected = android.util.Base64.decode(p.getString("${prefix}_hash", null) ?: return false, android.util.Base64.NO_WRAP)
             val spec = javax.crypto.spec.PBEKeySpec(pin.toCharArray(), salt, 160_000, 256)
             val actual = try { javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded } finally { spec.clearPassword() }
             java.security.MessageDigest.isEqual(expected, actual)
         } catch (_: Exception) { false }
     }
 }
+
+/** For apps, folders, private apps and My Space. */
+object VyomPinVault : PinVault("pin")
+
+/** Only for the Vyom+ lock screen. */
+object LockPinVault : PinVault("lock")
 
 @Composable
 fun AppLockHub(repo: AppRepo, apps: List<AppInfo>, onClose: () -> Unit) {

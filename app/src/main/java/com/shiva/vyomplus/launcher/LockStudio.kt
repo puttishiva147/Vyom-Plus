@@ -84,19 +84,22 @@ fun LockStudio(repo: AppRepo, apps: List<AppInfo>) {
     var creatingPin by remember { mutableStateOf(false) }
     VxCard {
         Mono("Password on the lock screen", LocalAccent.current, 11)
-        if (askPin) VxButton("Vyom+ passcode: ON (tap to switch off)", Modifier.fillMaxWidth()) { LockStore.setAskPin(ctx, false) }
-        else VxButton("Use Vyom+ passcode", Modifier.fillMaxWidth(), accent = true) {
-            if (VyomPinVault.configured(ctx)) LockStore.setAskPin(ctx, true) else creatingPin = true
+        if (phoneLocked) Mono("Your phone has its own screen lock, so only the phone's keypad is shown. Vyom+ asks nothing extra.", Vx.Ivory, 11)
+        else {
+            if (creatingPin) LockPasscodeSetup(onSaved = { LockStore.setAskPin(ctx, true); creatingPin = false }, onCancel = { creatingPin = false })
+            else if (askPin) {
+                VxButton("Lock screen passcode: ON (tap to switch off)", Modifier.fillMaxWidth()) { LockStore.setAskPin(ctx, false) }
+                VxButton("Change lock screen passcode", Modifier.fillMaxWidth()) { creatingPin = true }
+            } else VxButton("Set a lock screen passcode", Modifier.fillMaxWidth(), accent = true) { creatingPin = true }
+            Mono(
+                if (askPin) "This passcode is only for the lock screen. Your privacy PIN does not open it."
+                else "No password is asked on the lock screen. Set one only if you want it; it must differ from your privacy PIN.",
+                Vx.Ivory, 11,
+            )
         }
-        Mono(
-            if (phoneLocked) "The phone also has its own lock, so that one is asked. For only the Vyom+ passcode, set the phone's Screen lock to None."
-            else "The phone has no lock of its own." + if (askPin) " Vyom+ asks its passcode." else " Anyone can open it until you switch the passcode on.",
-            Vx.Ivory, 11,
-        )
         Mono("Vyom+ passcode alone is weaker than the phone's lock: no fingerprint, and someone who knows phones can get past it.", Vx.Dim, 10)
         VxButton("Open phone security settings", Modifier.fillMaxWidth()) { open(ctx, Intent(Settings.ACTION_SECURITY_SETTINGS)) }
     }
-    if (creatingPin) PinPrompt("Create passcode", { creatingPin = false }) { LockStore.setAskPin(ctx, true); creatingPin = false }
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Box(
             Modifier.width(230.dp).aspectRatio(screen.widthPixels / screen.heightPixels.toFloat())

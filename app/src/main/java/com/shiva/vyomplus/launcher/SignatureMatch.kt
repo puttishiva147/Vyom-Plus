@@ -70,13 +70,34 @@ object SignatureMatch {
     /** True when two tries at setting up are close enough to be the same signature. */
     fun alike(a: Trace, b: Trace) = abs(a.strokes - b.strokes) <= 1 && distance(a, b) <= .075f
 
-    /** Allows about as much difference as the person showed while setting it up, within fixed limits. */
+    /** The stretch of the drawing that differs most, so one changed part is not hidden by the rest matching. */
+    fun worstPart(a: Trace, b: Trace): Float {
+        fun nearest(from: Trace, to: Trace) = FloatArray(N) { i ->
+            var best = Float.MAX_VALUE
+            for (j in maxOf(0, i - BAND)..min(N - 1, i + BAND)) best = min(best, hypot(from.xs[i] - to.xs[j], from.ys[i] - to.ys[j]))
+            best
+        }
+        fun worst(near: FloatArray): Float {
+            var most = 0f
+            for (start in 0..N - 12) {
+                var sum = 0f
+                for (i in start until start + 12) sum += near[i]
+                most = maxOf(most, sum / 12)
+            }
+            return most
+        }
+        return maxOf(worst(nearest(a, b)), worst(nearest(b, a)))
+    }
+
+    /** Small differences in size, slant and speed pass; a changed part, more or less ink or a scribble does not. */
     fun matches(saved: List<Trace>, tried: Trace): Boolean {
         if (saved.isEmpty()) return false
         var spread = 0f
         for (i in saved.indices) for (j in i + 1 until saved.size) spread = maxOf(spread, distance(saved[i], saved[j]))
-        // Forgiving of a hurried or slanted signature, but the amount of ink must still be about the same.
-        val limit = (spread * 1.6f).coerceIn(.06f, .085f)
-        return saved.any { abs(it.strokes - tried.strokes) <= 2 && tried.complexity / it.complexity in .86f..1.16f && distance(it, tried) <= limit }
+        val limit = (spread * 1.3f).coerceIn(.045f, .062f)
+        return saved.any {
+            abs(it.strokes - tried.strokes) <= 1 && tried.complexity / it.complexity in .88f..1.14f &&
+                distance(it, tried) <= limit && worstPart(it, tried) <= .075f
+        }
     }
 }

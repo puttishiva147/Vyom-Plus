@@ -456,9 +456,20 @@ fun BoxScope.LockLive(repo: AppRepo, height: androidx.compose.ui.unit.Dp, top: F
     val all by NotifCounts.media.collectAsState()
     // The system may have dropped the notification connection while the phone slept; ask for it again.
     LaunchedEffect(Unit) { NotifListener.reconnect(ctx) }
-    val cards = if (music) all.filter { it.pkg !in LP.hidden }.take(2) else emptyList()
+    // A player shows only while something is playing. One paused from this screen stays, so it can be resumed.
+    val seen = remember { mutableSetOf<String>() }
+    var tick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) { while (true) { delay(800); tick++ } }
+    fun running(pkg: String, state: Int?): Boolean {
+        if (state == PlaybackState.STATE_PLAYING || state == PlaybackState.STATE_BUFFERING || state == PlaybackState.STATE_CONNECTING ||
+            state == PlaybackState.STATE_SKIPPING_TO_NEXT || state == PlaybackState.STATE_SKIPPING_TO_PREVIOUS
+        ) seen.add(pkg)
+        return pkg in seen
+    }
+    // Reading the tick makes the players be checked again; their state is not observable by itself.
+    val cards = if (music && tick >= 0) all.filter { it.pkg !in LP.hidden && (it.controller == null || running(it.pkg, it.controller.playbackState?.state)) }.take(2) else emptyList()
     // A player without a media notification is still found through its session.
-    val playing = if (music && cards.isEmpty()) rememberTrack() else null
+    val playing = if (music && cards.isEmpty()) rememberTrack()?.takeIf { running(it.controller.packageName, it.controller.playbackState?.state) } else null
     val (_, plugged) = rememberPower()
     val charging = plugged && LockStore.option(ctx, "charging", 1) == 1
     // The list gets what the player and the charging ring leave free, so nothing is pushed off or squeezed.

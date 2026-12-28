@@ -22,7 +22,7 @@ import com.shiva.vyomplus.ui.*
 @Composable
 fun ColorRow(label: String, value: Int, fallback: Color, onPick: (Int) -> Unit) {
     var picking by remember { mutableStateOf(false) }
-    Row(
+    Found(label) { Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { picking = true }.padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -30,7 +30,7 @@ fun ColorRow(label: String, value: Int, fallback: Color, onPick: (Int) -> Unit) 
         Mono(if (value == 0) "Default" else "#%06X".format(value and 0xFFFFFF), Vx.Dim, 10)
         Spacer(Modifier.width(10.dp))
         Box(Modifier.size(30.dp).clip(CircleShape).background(if (value == 0) fallback else Color(value)).border(1.dp, Vx.Edge, CircleShape))
-    }
+    } }
     if (picking) ColorDialog(label, if (value == 0) fallback.toArgb() else value, onDismiss = { picking = false }) { onPick(it); picking = false }
 }
 

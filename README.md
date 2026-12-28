@@ -135,3 +135,4 @@ QR scanning uses Google Play services' code scanner (`play-services-code-scanner
 - 0.22.1: holding the dock button asks for Hidden apps or My Space.
 - 0.23.0: a hidden spot after the last App Library folder opens My Space (off, tap or double tap).
 - 0.24.0: the lock screen has its own passcode and never shows it when the phone has a screen lock; player no longer overlaps the date; older notifications are compact.
+- 0.25.0: settings with coloured icons and search that shows the path to each option; assistive orb vibration, styles, colour, actions and ring buttons.

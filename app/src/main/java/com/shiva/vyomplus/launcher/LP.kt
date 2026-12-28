@@ -68,8 +68,17 @@ object LP {
     val wallpaper by int("wallpaper", 4, 0..4)          // dots, solid, system, custom, Vyom+
     val wallId by int("wallId", 0, 0..5)                // which Vyom+ wallpaper
     val orb by bool("orb", false)                       // floating assistive button
-    val orbSize by int("orbSize", 56, 40..72)
-    val orbAlpha by int("orbAlpha", 90, 30..100)
+    val orbSize by int("orbSize", 56, 36..84)
+    val orbAlpha by int("orbAlpha", 90, 20..100)
+    val orbStyle by int("orbStyle", 0, 0..3)            // orbit, solid, ring, dot
+    val orbColor by color("orbColor")
+    val orbIdle by bool("orbIdle", true)
+    val orbSnap by bool("orbSnap", true)
+    val orbHaptics by int("orbHaptics", 2, 0..3)        // off, light, medium, strong
+    val orbTap by int("orbTap", 0, 0..13)               // indexes into ORB_DOES
+    val orbDouble by int("orbDouble", 1, 0..13)
+    val orbHold by int("orbHold", 1, 0..13)
+    val orbItems by str("orbItems")
     val wallpaperDim by int("wallpaperDim", 25, 0..80)
     val customWallpaperUri by str("customWallpaperUri")
     // icons

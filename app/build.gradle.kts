@@ -11,8 +11,8 @@ android {
         applicationId = "com.shiva.vyomplus"
         minSdk = 26
         targetSdk = 34
-        versionCode = 61
-        versionName = "0.24.0"
+        versionCode = 62
+        versionName = "0.25.0"
     }
 
     // A permanent key lets a new build install over the old one. The key file itself is never in the

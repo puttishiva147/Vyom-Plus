@@ -77,6 +77,7 @@ val THIRD_PARTIES = Doc(
 val PERMISSIONS = Doc(
     "Permissions explained", "Why each permission is there",
     listOf(
+        "Vibrate" to "For the short buzz of the assistive orb. It can be switched off.",
         "Internet, network and Wi-Fi state" to "To reach your TV on the home Wi-Fi and show the Wi-Fi state.",
         "Microphone" to "Voice commands for the TV. Asked when you first open the voice tab.",
         "Foreground service (keep running)" to "Shows a quiet notification so battery savers are less likely to close the lock screen and ball. Can be switched off in Settings, Permissions.",

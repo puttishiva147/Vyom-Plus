@@ -57,7 +57,7 @@ private val SETTING_OPTIONS: List<Pair<String, Page>> by lazy {
     on(Page.KEYPAD, "Keypad style", "Key colour", "Keypad borders", "Letters under numbers", "Key press animation", "Keypad vibration") +
     on(Page.ICONS, "Icon artwork", "Dot density", "Icon shape", "Icon size", "Icon pack", "Show app names", "Label size", "Monochrome icon colour") +
     on(Page.EFFECTS, "Animations", "Page transition", "Haptics vibration", "Corner radius", "Blur behind panels") +
-    on(Page.GESTURES, "Assistive orb", "Floating ball", "Swipe up", "Swipe down", "Double tap", "Long press", "Two finger swipe", "Pinch", "Edge swipe", "Dock swipe", "Swipe sensitivity") +
+    on(Page.GESTURES, "Assistive orb", "Floating ball", "Orb style", "Orb colour", "Vibration", "Buttons in the ring", "Stick to the screen edge", "Swipe up", "Swipe down", "Double tap", "Long press", "Two finger swipe", "Pinch", "Edge swipe", "Dock swipe", "Swipe sensitivity") +
     on(Page.PANEL, "Control centre tiles", "Tile columns", "Tile shape", "Media controls", "Brightness and volume sliders", "Battery details", "Control centre background", "Control centre transparency") +
     on(Page.PRIVACY, "App lock", "Folder lock", "Security PIN") +
     on(Page.TRANSPARENCY, "Privacy Policy", "Terms of Service", "Data Vyom+ uses", "Third party services", "Permissions explained", "Delete my data", "Security information", "Privacy support") +
@@ -107,6 +107,8 @@ fun SettingsScreen(
     val ctx = LocalContext.current
     var page by remember { mutableStateOf<Page?>(null) }
     var query by remember { mutableStateOf("") }
+    var sought by remember { mutableStateOf("") }
+    LaunchedEffect(page) { if (page == null) sought = "" }
     val actions = Actions(onPages, onWidgets, onFolders, onHidden, onAppLock, onFolderLock, onWallpaper, onEditClock)
     BackHandler(enabled = page != null) { page = null }
 
@@ -114,7 +116,11 @@ fun SettingsScreen(
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             if (page != null) { VxButton("‹") { page = null }; Spacer(Modifier.width(12.dp)) }
             else { DotLogo(28); Spacer(Modifier.width(12.dp)) }
-            Mono(page?.title ?: "Customization Studio", Vx.Ivory, 18, 1f, Modifier.weight(1f))
+            page?.let { PageIcon(it.icon, it.tint, 34.dp); Spacer(Modifier.width(10.dp)) }
+            Column(Modifier.weight(1f)) {
+                Mono(page?.title ?: "Customization Studio", Vx.Ivory, 17, .5f, maxLines = 1)
+                page?.let { Mono("Settings › ${it.section}", it.tint, 10, maxLines = 1) }
+            }
             VxButton("Done") { onClose() }
         }
         // A page slides in from the side it lives on: deeper from the right, back from the left.
@@ -131,6 +137,15 @@ fun SettingsScreen(
                 Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                if (shownPage != null && sought.isNotEmpty()) Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(shownPage.tint.copy(alpha = .18f)).padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    VIcon("search", shownPage.tint, 18.dp)
+                    Spacer(Modifier.width(10.dp))
+                    Mono("${shownPage.section} › ${shownPage.title} › $sought", Vx.Ivory, 11)
+                }
+                CompositionLocalProvider(LocalFind provides if (shownPage == page) sought else "") {
                 when (shownPage) {
                     null -> {
                         SearchBar(query, { query = it }, "Search settings")
@@ -138,18 +153,25 @@ fun SettingsScreen(
                         val found = Page.values().filter { q.isEmpty() || "${it.title} ${it.summary} ${it.keywords}".contains(q, ignoreCase = true) }
                         val options = if (q.length < 2) emptyList() else SETTING_OPTIONS.filter { matchesQuery(it.first, q) }
                         val phone = q.isEmpty() || "phone system android settings".contains(q, ignoreCase = true)
-                        if (phone) Link("Phone settings", "Open Android's own settings") { open(ctx, Intent(android.provider.Settings.ACTION_SETTINGS)) }
+                        if (phone) Link("Phone settings", "Open Android's own settings", "settings" to Color(0xFF8A8F98)) { open(ctx, Intent(android.provider.Settings.ACTION_SETTINGS)) }
                         if (found.isEmpty() && options.isEmpty() && !phone) Mono("No matching settings.", Vx.Dim, 12)
                         if (options.isNotEmpty()) {
                             Mono("Options", LocalAccent.current, 11, 1.5f, Modifier.padding(top = 8.dp))
-                            options.forEach { (label, target) -> Link(label, "in ${target.title}") { page = target } }
+                            options.forEach { (label, target) ->
+                                Link(label, "${target.section} › ${target.title} › $label", target.row) { sought = label; page = target }
+                            }
                         }
                         found.groupBy { it.section }.forEach { (section, entries) ->
-                            Mono(section, LocalAccent.current, 11, 1.5f, Modifier.padding(top = 8.dp))
-                            entries.forEach { entry -> Link(entry.title, entry.summary) { page = entry } }
+                            Mono(section, entries.first().tint, 11, 1.5f, Modifier.padding(top = 8.dp))
+                            entries.forEach { entry ->
+                                // Says what is inside; while searching, the matching options come first.
+                                val inside = SETTING_OPTIONS.filter { it.second == entry }.map { it.first }
+                                    .sortedByDescending { q.isNotEmpty() && matchesQuery(it, q) }.take(3).joinToString(" · ")
+                                Link(entry.title, if (q.isEmpty()) entry.summary else "$section › ${entry.title}\n$inside", entry.row) { sought = ""; page = entry }
+                            }
                         }
-                        Link("My Space", "Your signature, private notes, photos and files") { open(ctx, Intent(ctx, com.shiva.vyomplus.space.SpaceActivity::class.java)) }
-                        Link("TV Connect", "Remote, keyboard and voice for your TV") { open(ctx, Intent(ctx, ConnectActivity::class.java)) }
+                        Link("My Space", "Your signature, private notes, photos and files", "security" to Color(0xFFD27661)) { open(ctx, Intent(ctx, com.shiva.vyomplus.space.SpaceActivity::class.java)) }
+                        Link("TV Connect", "Remote, keyboard and voice for your TV", "tv" to Color(0xFF22C1D6)) { open(ctx, Intent(ctx, ConnectActivity::class.java)) }
                     }
                     Page.CLONE -> ClonePage(repo, apps)
                     Page.CLONES -> ClonedAppsPage(repo, apps)
@@ -186,6 +208,7 @@ fun SettingsScreen(
                     Page.PROFILES -> ProfilesPage()
                     Page.ACCESS -> AccessPage()
                     Page.BACKUP -> BackupPage(repo)
+                }
                 }
                 Spacer(Modifier.height(24.dp))
             }
@@ -230,13 +253,43 @@ private fun SignatureCard() {
 }
 
 @Composable
-private fun Link(title: String, summary: String, onClick: () -> Unit) {
+private fun Link(title: String, summary: String, icon: Pair<String, Color>? = null, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Vx.Panel).clickable(onClick = onClick).padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (icon != null) { PageIcon(icon.first, icon.second, 40.dp); Spacer(Modifier.width(14.dp)) }
         Column(Modifier.weight(1f)) { Mono(title, Vx.Ivory, 14); Mono(summary, Vx.Dim, 10) }
         Mono("›", Vx.Dim, 18)
+    }
+}
+
+private val Page.tint: Color get() = Color(
+    when (section) {
+        "App management" -> 0xFF5B8CFF
+        "App Library" -> 0xFFA77BFF
+        "Home screen" -> 0xFF34C77B
+        "Look" -> 0xFFFF9F43
+        "Controls" -> 0xFF22C1D6
+        else -> 0xFFFF6B6B
+    },
+)
+
+private val Page.icon: String get() = when (this) {
+    Page.CLONE -> "apps"; Page.CLONES -> "people"; Page.INSTALLED -> "system"; Page.APPPREFS -> "tools"
+    Page.LIBRARY -> "apps"; Page.LIBFOLDERS -> "folder"; Page.HOME -> "display"; Page.HOMEFOLDERS -> "folder"
+    Page.DOCK -> "shade"; Page.WIDGETS -> "edit"; Page.THEME -> "theme"; Page.CLOCK -> "alarm"; Page.LOCK -> "lock"
+    Page.KEYPAD -> "security"; Page.ICONS -> "media"; Page.EFFECTS -> "sun"; Page.GESTURES -> "rotation"
+    Page.PANEL -> "settings"; Page.PRIVACY -> "security"; Page.TRANSPARENCY -> "search"; Page.PROFILES -> "people"
+    Page.ACCESS -> "bell"; Page.BACKUP -> "data"
+}
+
+private val Page.row get() = icon to tint
+
+@Composable
+private fun PageIcon(key: String, tint: Color, size: androidx.compose.ui.unit.Dp) {
+    Box(Modifier.size(size).clip(RoundedCornerShape(size * .32f)).background(tint), contentAlignment = Alignment.Center) {
+        VIcon(key, Color.White, size * .58f)
     }
 }
 
@@ -245,26 +298,32 @@ private fun Note(text: String) = Mono(text, Vx.Dim, 10)
 
 @Composable
 private fun Choice(label: String, options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
-    Mono(label, Vx.Ivory, 12)
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        options.forEachIndexed { i, option -> VxButton(option, accent = i == selected) { onSelect(i) } }
+    Found(label) {
+        Mono(label, Vx.Ivory, 12)
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            options.forEachIndexed { i, option -> VxButton(option, accent = i == selected) { onSelect(i) } }
+        }
     }
 }
 
 @Composable
 private fun Range(label: String, key: String, value: Int, range: IntRange, unit: String = "") {
+    Found(label) {
     Mono("$label  $value$unit", Vx.Ivory, 12)
     Slider(
         value.toFloat(), { LP.putInt(key, it.roundToInt()) }, valueRange = range.first.toFloat()..range.last.toFloat(),
         colors = SliderDefaults.colors(thumbColor = LocalAccent.current, activeTrackColor = LocalAccent.current, inactiveTrackColor = Vx.Edge),
     )
+    }
 }
 
 @Composable
 private fun Toggle(label: String, key: String, value: Boolean) {
+    Found(label) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Mono(label, Vx.Ivory, 12, 0f, Modifier.weight(1f))
         Switch(value, { LP.putBool(key, it) }, colors = SwitchDefaults.colors(checkedTrackColor = LocalAccent.current))
+    }
     }
 }
 
@@ -529,18 +588,54 @@ private fun <T> Picker(title: String, options: List<T>, label: (T) -> String, on
 private fun OrbCard() {
     val ctx = LocalContext.current
     val navigation by VyomPlusA11y.enabled.collectAsState()
-    fun redraw() { VyomPlusA11y.instance?.syncOrb() }
-    LaunchedEffect(LP.orb, LP.orbSize, LP.orbAlpha) { redraw() }
+    var picking by remember { mutableStateOf<Pair<String, String>?>(null) }
+    LaunchedEffect(LP.orb, LP.orbSize, LP.orbAlpha, LP.orbStyle, LP.orbColor, LP.orbIdle, LP.orbSnap, LP.orbItems) { VyomPlusA11y.instance?.syncOrb() }
     Card("Vyom Orb") {
         Toggle("Floating assistive orb", "orb", LP.orb)
-        Note("A small button over every app. Tap it for Back, Home, Recents, Alerts, Controls, Capture, Lock and Torch. Drag it to either side.")
-        if (LP.orb) {
-            Range("Size", "orbSize", LP.orbSize, 40..72, " dp")
-            Range("Strength", "orbAlpha", LP.orbAlpha, 30..100, "%")
-            if (!navigation) VxButton("Turn on Vyom+ Navigation to show it", Modifier.fillMaxWidth(), accent = true) {
-                open(ctx, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        Note("A small button over every app. Drag it where you want it.")
+        if (LP.orb && !navigation) VxButton("Turn on Vyom+ Navigation to show it", Modifier.fillMaxWidth(), accent = true) {
+            open(ctx, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        }
+    }
+    if (!LP.orb) return
+    Card("Orb look") {
+        Choice("Orb style", listOf("Orbit", "Solid", "Ring", "Dot"), LP.orbStyle) { LP.putInt("orbStyle", it) }
+        ColorRow("Orb colour", LP.orbColor, LocalAccent.current) { LP.putInt("orbColor", it) }
+        Range("Size", "orbSize", LP.orbSize, 36..84, " dp")
+        Range("Strength", "orbAlpha", LP.orbAlpha, 20..100, "%")
+        Toggle("Fade when not used", "orbIdle", LP.orbIdle)
+        Toggle("Stick to the screen edge", "orbSnap", LP.orbSnap)
+    }
+    Card("Orb touch and feel") {
+        listOf(Triple("Single tap", "orbTap", LP.orbTap), Triple("Double tap", "orbDouble", LP.orbDouble), Triple("Touch and hold", "orbHold", LP.orbHold)).forEach { (label, key, value) ->
+            Row(Modifier.fillMaxWidth().clickable { picking = label to key }.padding(vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+                Mono(label, Vx.Ivory, 12, 0f, Modifier.weight(1f))
+                Mono(ORB_DOES[value].second, LocalAccent.current, 11)
             }
         }
+        Choice("Vibration", listOf("Off", "Light", "Medium", "Strong"), LP.orbHaptics) {
+            LP.putInt("orbHaptics", it)
+            orbBuzz(ctx, it)
+        }
+    }
+    Card("Buttons in the ring") {
+        val chosen = orbItems()
+        Note("Pick up to $ORB_MAX. ${chosen.size} chosen.")
+        ORB_ACTIONS.forEach { action ->
+            val on = action.key in chosen
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Mono(action.label, Vx.Ivory, 12, 0f, Modifier.weight(1f))
+                Switch(on, { want ->
+                    if (want && chosen.size >= ORB_MAX) toast(ctx, "Switch one off first")
+                    else if (!want && chosen.size <= 1) toast(ctx, "Keep at least one")
+                    else LP.putString("orbItems", ORB_ACTIONS.map { it.key }.filter { if (it == action.key) want else it in chosen }.joinToString(","))
+                }, colors = SwitchDefaults.colors(checkedTrackColor = LocalAccent.current))
+            }
+        }
+    }
+    Reset("Reset the orb", "orbSize", "orbAlpha", "orbStyle", "orbColor", "orbIdle", "orbSnap", "orbTap", "orbDouble", "orbHold", "orbHaptics", "orbItems")
+    picking?.let { (label, key) ->
+        Picker(label, ORB_DOES.indices.toList(), { ORB_DOES[it].second }, { picking = null }) { LP.putInt(key, it); picking = null }
     }
 }
 

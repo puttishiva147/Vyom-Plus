@@ -60,7 +60,7 @@ def clone_user():
 def mp_log(tag):
     lines = sh(["logcat", "-d", "-v", "brief"], 90).splitlines()
     keep = [l for l in lines if re.search(r"ManagedProvisioning|clouddpc", l) and
-            re.search(r"allowOffline|role ?holder|Provisioning via|[EF]/|wrong|fail|not allowed|Cannot delegate|success", l, re.I)]
+            re.search(r"allowOffline|Provisioning via|E/ManagedProvisioning|not allowed|Cannot delegate|Installing the device policy management role holder", l, re.I)]
     seen = []
     for l in keep:
         l = re.sub(r"\(\s*\d+\)", "", l)[:220]
@@ -82,12 +82,22 @@ def provision(tag):
     sh(["logcat", "-c"])
     if not open_cloning(): return False
     if not tap(r"^Set up now$"): log(f"{tag}: no Set up button: " + screen()); return False
-    start = time.time(); last = ""
+    start = time.time(); last = ""; began = False
+    def is_ready():
+        if not open_cloning(): return False
+        s = screen()
+        ok = "Clone space is ready" in s
+        log(f"{tag}: after setup, App cloning page says: {s[:200]}")
+        log(f"{tag}: RESULT {'ready' if ok else 'NOT ready'}; users: " + " ".join(re.findall(r"UserInfo\{[^}]*\}[^\n]*", users())))
+        return ok
     while time.time() - start < 300:
         time.sleep(4)
         s = screen()
         if s != last: log(f"{tag} [{int(time.time()-start)}s] {top().split(' u')[-1][:70]} :: {s[:240]}"); last = s
         if re.search(r"Clone space is ready", s): log(f"{tag}: RESULT ready, users: " + " ".join(re.findall(r"\{.*?\}", users()))); return True
+        if re.search(r"managedprovisioning|clouddpc|auth\.managed", top()): began = True
+        elif began and PKG in top():
+            time.sleep(20); return is_ready()
         if re.search(r"went wrong|IT admin\b.*(help|questions)|questions.*IT admin|help.*IT admin|Can.t (set up|add)|stopped the setup", s, re.I) and not re.search(r"Accept", s):
             log(f"{tag}: RESULT failed"); return False
         if re.search(r"Android finished the setup", s): tap(r"^Check again$")

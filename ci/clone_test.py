@@ -70,27 +70,17 @@ def mp_log(tag):
     for l in seen[:22]: log(l)
 
 def diagnose(tag):
-    u = clone_user() or "10"
     log(f"--- {tag}: why not ready ---")
-    for who in ("0", u):
-        q = sh(["shell", "cmd", "package", "query-activities", "--brief", "--user", who, "-a", PKG + ".CLONE_AGENT", "-c", "android.intent.category.DEFAULT"])
-        log(f"agent for user {who}: " + " ".join(q.split())[:250])
-    d = sh(["shell", "dumpsys", "package", PKG], 90)
-    for m in re.finditer(r"User \d+:.*(?:\n {6}.*)*", d):
-        block = m.group(0)
-        log(block.splitlines()[0].strip()[:200])
-        c = re.search(r"(disabledComponents|enabledComponents):(\s+\S+)+", block)
-        if c: log("  " + " ".join(block[c.start():].split())[:300])
-    x = sh(["shell", "dumpsys", "package"], 120)
-    i = x.find("CLONE_AGENT", x.find("Cross-Profile") if "Cross-Profile" in x else 0)
-    log("cross-profile filter present: " + str("CrossProfileIntentFilter" in x and i >= 0))
-    for m in list(re.finditer(r".*CLONE_AGENT.*", x))[:6]: log("pm: " + m.group(0).strip()[:200])
-    dp = sh(["shell", "dumpsys", "device_policy"], 90)
-    for l in dp.splitlines():
-        if re.search(r"Profile Owner|admin=ComponentInfo\{com\.shiva|mUserSetupComplete|mUserProvisioningState|mUserRestrictions|profile-owner", l, re.I): log("dp: " + l.strip()[:200])
-    lc = sh(["logcat", "-d", "-v", "brief"], 90).splitlines()
-    hits = [l for l in lc if re.search(r"shiva\.vyomplus|AndroidRuntime|CrossProfile", l) and re.search(r"Exception|E/|denied|not allowed|PROVISIONING|Clone|crash", l, re.I)]
-    for l in hits[-15:]: log(re.sub(r"\(\s*\d+\)", "", l)[:220])
+    for l in sh(["logcat", "-d", "-v", "brief", "-s", "VYOMTEST"], 90).splitlines()[-3:]: log(l[:220])
+    x = sh(["shell", "dumpsys", "package"], 120).splitlines()
+    for i, l in enumerate(x):
+        if re.search(r"cross.?profile ?intent|CrossProfileIntent", l, re.I):
+            log("pm: " + " / ".join(z.strip() for z in x[i:i+8])[:400]); break
+    else: log("pm: no cross-profile section")
+    n = [l.strip() for l in x if "CLONE_AGENT" in l or "IntentForwarder" in l]
+    log("pm lines: " + str(n[:8])[:500])
+    log("am start from user 0: " + " ".join(sh(["shell", "am", "start", "-W", "--user", "0", "-a", PKG + ".CLONE_AGENT", "-c", "android.intent.category.DEFAULT"]).split())[:300])
+    time.sleep(3); log("top: " + top() + " :: " + screen()[:150]); sh(["shell", "input", "keyevent", "4"])
 
 def open_cloning():
     sh(["shell", "am", "force-stop", PKG])
@@ -179,8 +169,6 @@ def main(target):
     log("Device Policy app: " + (sh(["shell", "pm", "list", "packages", "clouddpc"]).strip() or "absent"))
     sh(["shell", "settings", "put", "system", "screen_off_timeout", "1800000"])
     install("/tmp/fdroid.apk")
-    install("old.apk"); ok = provision("OLD BUILD"); mp_log("OLD BUILD")
-    sh(["shell", "input", "keyevent", "3"]); cleanup()
     install("new.apk"); ok = provision("NEW BUILD"); mp_log("NEW BUILD")
     if not ok: return
     time.sleep(10)

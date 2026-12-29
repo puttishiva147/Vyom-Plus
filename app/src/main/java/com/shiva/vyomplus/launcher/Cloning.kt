@@ -50,7 +50,9 @@ object Cloning {
     private fun agentIntent() = Intent(ACTION_AGENT).addCategory(Intent.CATEGORY_DEFAULT)
 
     /** True once the clone space exists and can be reached from here. */
-    fun ready(ctx: Context) = ctx.packageManager.queryIntentActivities(agentIntent(), 0).isNotEmpty()
+    fun ready(ctx: Context) = ctx.packageManager.queryIntentActivities(agentIntent(), 0).also { found ->
+        android.util.Log.i("VYOMTEST", "agent from user ${Process.myUserHandle()}: " + found.map { it.activityInfo.packageName + "/" + it.activityInfo.name })
+    }.isNotEmpty()
 
     fun canSetUp(ctx: Context) = try {
         policy(ctx).isProvisioningAllowed(DevicePolicyManager.ACTION_PROVISION_MANAGED_PROFILE)

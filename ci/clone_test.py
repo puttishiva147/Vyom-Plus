@@ -100,10 +100,26 @@ def peek(label):
     try:
         from PIL import Image
         import base64, io
-        im = Image.open("/tmp/s.png").convert("RGB"); im.thumbnail((300, 700)); b = io.BytesIO(); im.save(b, "JPEG", quality=45)
+        im = Image.open("/tmp/s.png").convert("RGB"); im.thumbnail((240, 540)); b = io.BytesIO(); im.save(b, "JPEG", quality=35)
         SHOTS.append(base64.b64encode(b.getvalue()).decode())
     except Exception as e:
         log(f"  no screenshot: {e!r}")
+
+def s_visible():
+    return bool(texts())
+
+def press_continue():
+    # uiautomator cannot read a window of the other profile, so the dialog's frame is used to press its right button.
+    w = sh(["shell", "dumpsys", "window", "windows"], 90)
+    boxes = []
+    for block in re.split(r"\n  (?=Window #)", w):
+        if "u10 " in block.split("\n")[0] or "u11 " in block.split("\n")[0]:
+            m = re.search(r"\bframe=\[(\d+),(\d+)\]\[(\d+),(\d+)\]", block)
+            if m: boxes.append(tuple(map(int, m.groups())))
+    if not boxes: log("  no dialog frame"); return
+    l, t, r, b = min(boxes, key=lambda z: (z[2]-z[0]) * (z[3]-z[1]))
+    log(f"  pressing the dialog's right button, frame {(l, t, r, b)}")
+    sh(["shell", "input", "tap", str(r - 170), str(b - 130)]); time.sleep(3)
 
 def open_cloning():
     sh(["shell", "am", "force-stop", PKG])
@@ -158,6 +174,7 @@ def clone_app(label, pkg):
         now = top().split(" u")[-1][:110] + " :: " + screen()[:200]
         if now != last: log(f"  clone step {i}: {now}"); last = now
         if i == 2: peek(label)
+        if i >= 2 and not s_visible(): press_continue()
         if cloned(uid, pkg): log(f"RESULT {label}: installed in profile {uid}"); tap(r"^OK$", tries=1, scroll=False); return True
         s = screen()
         if re.search(r"did not work|refused|does not allow|cannot be cloned|not reachable", s, re.I): break
@@ -221,8 +238,10 @@ try:
 except Exception as e:
     log(f"harness error: {e!r}")
 text = "\n".join(OUT)
-for i in range(0, min(len(text), 27000), 3000):
+for i in range(0, min(len(text), 18000), 3000):
     part = text[i:i+3000].replace("%", "%25").replace("\r", "").replace("\n", "%0A")
     print(f"::notice title={sys.argv[1]} part {i//3000}::{part}", flush=True)
-for i, b in enumerate(SHOTS[:2]):
-    print(f"::notice title={sys.argv[1]} shot {i}::{b}", flush=True)
+if SHOTS:
+    b = SHOTS[-1]
+    for i in range(min(3, (len(b) + 3999) // 4000)):
+        print(f"::notice title={sys.argv[1]} shot {i}::{b[i*4000:(i+1)*4000]}", flush=True)

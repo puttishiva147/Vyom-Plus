@@ -2,6 +2,7 @@
 
 package com.shiva.vyomplus.launcher
 
+import com.shiva.vyomplus.ui.arrive
 import android.appwidget.AppWidgetProviderInfo
 import android.content.Context
 import android.content.Intent
@@ -43,7 +44,7 @@ fun Sheet(title: String, onClose: () -> Unit, content: @Composable ColumnScope.(
     val shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
     Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0x99000000)).clickable(onClick = onClose), contentAlignment = Alignment.BottomCenter) {
         Column(
-            Modifier.fillMaxWidth().heightIn(max = 560.dp).clip(shape).background(Vx.Panel).border(1.dp, Vx.Edge, shape)
+            Modifier.fillMaxWidth().heightIn(max = 560.dp).arrive().clip(shape).background(Vx.Panel).border(1.dp, Vx.Edge, shape)
                 .clickable(enabled = false) {}.navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {

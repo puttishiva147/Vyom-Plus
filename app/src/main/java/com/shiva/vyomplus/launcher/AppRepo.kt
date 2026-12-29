@@ -244,12 +244,12 @@ class AppRepo(private val ctx: Context) {
     fun launch(pkg: String): Boolean {
         if (isCloneKey(pkg)) {
             val app = activityOfKey(ctx, pkg) ?: return false
-            return try { ctx.getSystemService(LauncherApps::class.java).startMainActivity(app.componentName, app.user, null, null); true }
+            return try { ctx.getSystemService(LauncherApps::class.java).startMainActivity(app.componentName, app.user, null, com.shiva.vyomplus.ui.Motion.launchOptions()); true }
             catch (e: Exception) { false }
         }
         val i = pm.getLaunchIntentForPackage(pkg) ?: return false
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        return try { ctx.startActivity(i); true } catch (e: Exception) { false }
+        return try { ctx.startActivity(i, com.shiva.vyomplus.ui.Motion.launchOptions()); true } catch (e: Exception) { false }
     }
 
     companion object {

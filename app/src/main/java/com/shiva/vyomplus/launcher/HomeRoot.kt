@@ -2,6 +2,15 @@
 
 package com.shiva.vyomplus.launcher
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.foundation.pager.PagerDefaults
+import androidx.compose.ui.composed
+import com.shiva.vyomplus.ui.Motion
+import com.shiva.vyomplus.ui.arrive
+import com.shiva.vyomplus.ui.trackTouch
 import com.shiva.vyomplus.tr
 import androidx.compose.ui.geometry.Size
 import android.accessibilityservice.AccessibilityService
@@ -348,7 +357,7 @@ fun HomeRoot(vm: HomeViewModel, widgets: WidgetController, onAddWidget: (AppWidg
         val blurred = overlay == Overlay.Panel || (overlay == Overlay.Library && LP.libraryAlpha < 97) || overlay == Overlay.EditSheet || overlay is Overlay.Folder
 
         Box(
-            Modifier.fillMaxSize().pointerInput(Unit) {
+            Modifier.trackTouch().fillMaxSize().pointerInput(Unit) {
                 // One controller, watching before the children, so a drag survives page turns.
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
@@ -483,7 +492,14 @@ fun HomeRoot(vm: HomeViewModel, widgets: WidgetController, onAddWidget: (AppWidg
                 }
             }
         ) {
-            Box(Modifier.fillMaxSize().then(if (blurred && LP.blur > 0) Modifier.blur(LP.blur.dp) else Modifier)) {
+            val depth by animateFloatAsState(if (overlay != Overlay.None) 1f else 0f, Motion.page(), label = "depth")
+            val back = remember { Animatable(1f) }
+            LaunchedEffect(HomeSignal.resume) { if (Motion.on) { back.snapTo(0f); back.animateTo(1f, Motion.panel()) } }
+            Box(Modifier.fillMaxSize().graphicsLayer {
+                val s = (1f - depth * .07f) * (.92f + .08f * back.value)
+                scaleX = s; scaleY = s
+                alpha = (.4f + .6f * back.value).coerceIn(0f, 1f)
+            }.then(if (blurred && LP.blur > 0) Modifier.blur(LP.blur.dp) else Modifier)) {
             Wallpaper(wallpaperVersion)
 
             val clockShown = LP.clockStyle != 3
@@ -511,6 +527,7 @@ fun HomeRoot(vm: HomeViewModel, widgets: WidgetController, onAddWidget: (AppWidg
                 ) {
                     HorizontalPager(
                         state = pager,
+                        flingBehavior = PagerDefaults.flingBehavior(pager, snapAnimationSpec = Motion.page(.5f)),
                         beyondBoundsPageCount = 1, // neighbours are ready before the swipe reaches them
                         modifier = Modifier.fillMaxSize(),
                         userScrollEnabled = drag == null && resizing == null,
@@ -521,7 +538,10 @@ fun HomeRoot(vm: HomeViewModel, widgets: WidgetController, onAddWidget: (AppWidg
                             layout.onPage(page).forEach { item ->
                                 key(item.id) {
                                     Box(
-                                        Modifier.offset(cellW * item.x, cellH * item.y).size(cellW * item.w, cellH * item.h)
+                                        Modifier.offset(animateDpAsState(cellW * item.x, Motion.settle(Dp.VisibilityThreshold), label = "x").value,
+                                            animateDpAsState(cellH * item.y, Motion.settle(Dp.VisibilityThreshold), label = "y").value)
+                                            .size(cellW * item.w, cellH * item.h)
+                                            .landing(drag?.moved == true && drag?.item?.id == item.id)
                                             .padding(LP.gridSpacing.dp / 2)
                                             .alpha(if (drag?.moved == true && drag?.item?.id == item.id) .2f else 1f),
                                         contentAlignment = Alignment.Center,
@@ -609,12 +629,10 @@ fun HomeRoot(vm: HomeViewModel, widgets: WidgetController, onAddWidget: (AppWidg
             // ---- overlays
             // Stops touches on blank parts of an open screen from reaching the icons behind it.
             if (overlay != Overlay.None) Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } })
-            val inMs = if (LP.anim) 260 else 0
-            val outMs = if (LP.anim) 200 else 0
             AnimatedVisibility(
                 overlay == Overlay.Library,
-                enter = slideInHorizontally(tween(inMs, easing = LinearOutSlowInEasing)) { -it / 4 } + fadeIn(tween(inMs * 2 / 3)),
-                exit = slideOutHorizontally(tween(outMs, easing = FastOutLinearInEasing)) { -it / 4 } + fadeOut(tween(outMs)),
+                enter = Motion.fromLeft(),
+                exit = Motion.toLeft(),
             ) {
                 LeftAppLibrary(
                     repo = repo, apps = apps,
@@ -626,23 +644,23 @@ fun HomeRoot(vm: HomeViewModel, widgets: WidgetController, onAddWidget: (AppWidg
             }
             AnimatedVisibility(
                 overlay == Overlay.Panel,
-                enter = slideInVertically(tween(inMs, easing = LinearOutSlowInEasing)) { -it / 4 } + fadeIn(tween(inMs * 2 / 3)),
-                exit = slideOutVertically(tween(outMs, easing = FastOutLinearInEasing)) { -it / 4 } + fadeOut(tween(outMs)),
+                enter = Motion.fromTop(),
+                exit = Motion.toTop(),
             ) {
                 QuickPanel(onClose = ::close, onSettings = { overlay = Overlay.Settings })
             }
             AnimatedVisibility(
                 overlay == Overlay.Search,
-                enter = slideInVertically(tween(inMs, easing = LinearOutSlowInEasing)) { it / 10 } + fadeIn(tween(inMs * 2 / 3)),
-                exit = fadeOut(tween(outMs)),
+                enter = Motion.rise(),
+                exit = Motion.sink(),
             ) {
                 SearchScreen(repo, apps, onClose = ::close, onLaunch = ::launch,
                     onMenu = { overlay = Overlay.AppMenu(it.pkg) })
             }
             AnimatedVisibility(
                 overlay == Overlay.Settings,
-                enter = slideInVertically(tween(inMs, easing = LinearOutSlowInEasing)) { it / 10 } + fadeIn(tween(inMs * 2 / 3)),
-                exit = fadeOut(tween(outMs)),
+                enter = Motion.grow(),
+                exit = Motion.shrink(),
             ) {
                 SettingsScreen(
                     repo, apps, onClose = ::close,
@@ -666,7 +684,7 @@ fun HomeRoot(vm: HomeViewModel, widgets: WidgetController, onAddWidget: (AppWidg
                     onPages = { overlay = Overlay.Pages },
                     onSettings = { overlay = Overlay.Settings },
                 )
-                Overlay.Pages -> PagesEditor(widgets, byPkg, onClose = ::close, onOpen = { close() })
+                Overlay.Pages -> Box(Modifier.arrive(fromBottom = false)) { PagesEditor(widgets, byPkg, onClose = ::close, onOpen = { close() }) }
                 Overlay.Apps -> AppPicker(repo, apps, pager.currentPage.coerceAtMost(layout.pages - 1), onClose = ::close)
                 Overlay.Widgets -> WidgetPickerScreen(widgets, onClose = ::close) { info ->
                     val (w, h) = widgets.defaultSpan(info, geo.cellW, geo.cellH)
@@ -723,6 +741,17 @@ fun HomeRoot(vm: HomeViewModel, widgets: WidgetController, onAddWidget: (AppWidg
             pinFolder?.let { id -> PinPrompt("Unlock folder", onDismiss = { pinFolder = null }) { pinFolder = null; overlay = Overlay.Folder(id) } }
         }
     }
+}
+
+/** After being carried, an item settles back with a bounce. */
+private fun Modifier.landing(carried: Boolean): Modifier = composed {
+    val scale = remember { Animatable(1f) }
+    val was = remember { booleanArrayOf(false) }
+    LaunchedEffect(carried) {
+        if (!carried && was[0] && Motion.on) { scale.snapTo(1.22f); scale.animateTo(1f, Motion.settle()) }
+        was[0] = carried
+    }
+    graphicsLayer { scaleX = scale.value; scaleY = scale.value }
 }
 
 private fun Modifier.pageTransition(offset: () -> Float) = graphicsLayer {
@@ -976,7 +1005,9 @@ private fun DragPreview(repo: AppRepo, d: Drag, byPkg: Map<String, AppInfo>, fol
     val w = with(density) { geo.cellW.toDp() }
     val h = with(density) { geo.cellH.toDp() }
     val item = d.item
-    Box(Modifier.size(w * (item?.w ?: 1), h * (item?.h ?: 1)).graphicsLayer { scaleX = 1.08f; scaleY = 1.08f }, contentAlignment = Alignment.Center) {
+    val lift = remember { Animatable(1f) }
+    LaunchedEffect(Unit) { lift.animateTo(1.14f, Motion.settle()) }
+    Box(Modifier.size(w * (item?.w ?: 1), h * (item?.h ?: 1)).graphicsLayer { scaleX = lift.value; scaleY = lift.value }, contentAlignment = Alignment.Center) {
         val pkg = d.appPkg
         when {
             pkg != null -> byPkg[pkg]?.let { AppIcon(repo, it.pkg, iconSize(w, h)) }
@@ -1011,8 +1042,9 @@ private fun PageIndicator(currentPage: () -> Int, pageCount: () -> Int, home: In
         when (LP.pageIndicator) {
             0 -> repeat(count) {
                 val d = if (it == current) 7.dp else 5.dp
+                val wide by animateDpAsState(if (it == current) 18.dp else d, Motion.control(Dp.VisibilityThreshold), label = "dot")
                 val color = if (it == current) accent else if (it == home) Vx.Dim else Vx.Edge
-                Box(Modifier.padding(horizontal = 3.dp).size(d).clip(CircleShape).background(color))
+                Box(Modifier.padding(horizontal = 3.dp).height(d).width(wide.coerceAtLeast(0.dp)).clip(CircleShape).background(color))
             }
             1 -> Mono("${current + 1} / $count", Vx.Dim, 10, 1f)
         }

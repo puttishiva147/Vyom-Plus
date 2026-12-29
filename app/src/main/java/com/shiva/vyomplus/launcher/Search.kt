@@ -34,7 +34,8 @@ fun SearchScreen(repo: AppRepo, apps: List<AppInfo>, onClose: () -> Unit, onLaun
     var query by remember { mutableStateOf("") }
     val q = query.trim()
     // Names that start with the text come before names that merely contain it.
-    val results = apps.filter { it.pkg !in LP.hidden && matchesQuery(repo.label(it), q) }
+    val away = remember(apps) { appsInLockedFolders(ctx, apps) }
+    val results = apps.filter { it.pkg !in LP.hidden && it.pkg !in away && matchesQuery(repo.label(it), q) }
         .sortedByDescending { q.isNotEmpty() && repo.label(it).startsWith(q, ignoreCase = true) }
     FullScreen("Search", onClose) {
         SearchBar(query, { query = it }, "Apps or web", autoFocus = true, onGo = {

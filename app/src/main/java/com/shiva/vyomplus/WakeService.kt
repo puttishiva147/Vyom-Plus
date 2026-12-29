@@ -30,22 +30,28 @@ class WakeService : Service() {
     private var onDevice = false
     private var armedUntil = 0L
     private val again = Runnable { listen() }
+    private var awake: android.os.PowerManager.WakeLock? = null
+    private var greeted = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == STOP) { stopSelf(); return START_NOT_STICKY }
+        if (intent?.action == STOP) { prefs(this).edit().putBoolean("on", false).apply(); stopSelf(); return START_NOT_STICKY }
         try {
             if (Build.VERSION.SDK_INT >= 30) startForeground(ID, note(tr("Say: \"hey TV, ...\"")), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
             else startForeground(ID, note(tr("Say: \"hey TV, ...\"")))
         } catch (e: Exception) { stopSelf(); return START_NOT_STICKY }
         running = true
+        VoiceCommands.wakeName = name(this)
+        // Without this the processor sleeps soon after the screen goes off and nothing is heard.
+        if (awake == null) awake = getSystemService(android.os.PowerManager::class.java)
+            .newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "vyomplus:wake").apply { acquire() }
         if (recognizer == null) {
             onDevice = Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(this)
             make()
             listen()
         }
-        return START_NOT_STICKY
+        return START_STICKY
     }
 
     private fun note(text: String): Notification {
@@ -65,20 +71,24 @@ class WakeService : Service() {
         recognizer?.setRecognitionListener(object : RecognitionListener {
             override fun onResults(results: Bundle?) {
                 heard(results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty())
-                later(250)
+                later(60)
             }
             override fun onError(error: Int) {
                 // No language pack on the phone itself: fall back to the normal recogniser and say so.
                 if (onDevice && (error == 12 || error == 13)) { onDevice = false; make(); show(tr("No offline voice on this phone; using the speech service")) }
                 if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) stopSelf()
-                else later(if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) 250 else 2000)
+                else later(if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) 60 else 1500)
             }
             override fun onReadyForSpeech(params: Bundle?) {}
             override fun onBeginningOfSpeech() {}
             override fun onRmsChanged(rmsdB: Float) {}
             override fun onBufferReceived(buffer: ByteArray?) {}
             override fun onEndOfSpeech() {}
-            override fun onPartialResults(partialResults: Bundle?) {}
+            // A short buzz as soon as the name is recognised, without waiting for the end of the sentence.
+            override fun onPartialResults(partialResults: Bundle?) {
+                val some = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty()
+                if (!greeted && some.any { VoiceCommands.afterWake(it) != null }) { greeted = true; com.shiva.vyomplus.launcher.orbBuzz(this@WakeService, 2) }
+            }
             override fun onEvent(eventType: Int, params: Bundle?) {}
         })
     }
@@ -89,12 +99,16 @@ class WakeService : Service() {
         val r = recognizer ?: return
         // The voice screen is using the microphone.
         if (android.os.SystemClock.elapsedRealtime() < holdUntil) { r.cancel(); later(1000); return }
+        greeted = false
         try {
             r.startListening(
                 Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                     .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                     .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-IN")
-                    .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5),
+                    .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
+                    .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                    .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 700L)
+                    .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 500L),
             )
         } catch (e: Exception) { later(3000) }
     }
@@ -130,6 +144,8 @@ class WakeService : Service() {
         main.removeCallbacks(again)
         recognizer?.destroy()
         recognizer = null
+        awake?.let { if (it.isHeld) it.release() }
+        awake = null
         super.onDestroy()
     }
 
@@ -141,12 +157,19 @@ class WakeService : Service() {
         /** Listening waits until this time (elapsed realtime). */
         @Volatile var holdUntil = 0L
 
+        private fun prefs(context: Context) = context.getSharedPreferences("vyomplus_wake", Context.MODE_PRIVATE)
+        fun name(context: Context) = prefs(context).getString("name", "").orEmpty()
+        fun setName(context: Context, name: String) { prefs(context).edit().putString("name", name).apply(); VoiceCommands.wakeName = name }
+        /** Whether the person has it switched on, also after a restart. */
+        fun wanted(context: Context) = prefs(context).getBoolean("on", false)
+
         fun start(context: Context): Boolean {
             if (!SpeechRecognizer.isRecognitionAvailable(context)) return false
+            prefs(context).edit().putBoolean("on", true).apply()
             return try { ContextCompat.startForegroundService(context, Intent(context, WakeService::class.java)); running = true; true }
             catch (e: Exception) { false }
         }
 
-        fun stop(context: Context) { running = false; context.stopService(Intent(context, WakeService::class.java)) }
+        fun stop(context: Context) { prefs(context).edit().putBoolean("on", false).apply(); running = false; context.stopService(Intent(context, WakeService::class.java)) }
     }
 }

@@ -67,6 +67,8 @@ object LP {
     val fontStyle by int("fontStyle", 0, 0..6)          // names are in FONT_NAMES
     val wallpaper by int("wallpaper", 4, 0..4)          // dots, solid, system, custom, Vyom+
     val wallId by int("wallId", 0, 0..5)                // which Vyom+ wallpaper
+    val tide by bool("tide", false)                     // the waterdrop notch display
+    val tideNotes by bool("tideNotes", true)
     val orb by bool("orb", false)                       // floating assistive button
     val orbSize by int("orbSize", 56, 36..84)
     val orbAlpha by int("orbAlpha", 90, 20..100)

@@ -19,6 +19,13 @@ class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
         val app = context.applicationContext
+        // Hands-free voice comes back by itself where Android allows it, and otherwise asks to be opened.
+        try {
+            if (WakeService.wanted(app) && (android.os.Build.VERSION.SDK_INT >= 34 || !WakeService.start(app))) Notifier.post(
+                app, 12, "Hands-free voice is off", "Tap to switch it on again.",
+                PendingIntent.getActivity(app, 12, Intent(app, ConnectActivity::class.java), PendingIntent.FLAG_IMMUTABLE),
+            )
+        } catch (e: Exception) { Health.note(app, "boot voice", e) }
         try {
             if (!LP.orb && !LockStore.enabled(app)) return
             KeepAlive.afterRestart(app)

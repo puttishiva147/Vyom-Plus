@@ -104,3 +104,11 @@ object FolderStore {
     fun style(ctx: Context, id: String, icon: String, color: Int) = save(ctx, all(ctx).map { if (it.id == id) it.copy(icon = icon, color = color) else it })
     fun setApps(ctx: Context, id: String, packages: List<String>) = save(ctx, all(ctx).map { if (it.id == id) it.copy(packages = packages) else it })
 }
+
+/** Apps kept inside a locked folder. Searches leave them out; they are found only by opening the folder. */
+fun appsInLockedFolders(ctx: Context, apps: List<AppInfo>): Set<String> {
+    val home = FolderStore.all(ctx).filter { FolderLockStore.isLocked(ctx, it.id) }.flatMap { it.packages }
+    val library = LibraryStore.load(ctx)
+    val auto = apps.associate { it.pkg to appCategoryId(ctx, it) }
+    return (home + library.groups.filter { FolderLockStore.isLocked(ctx, it.id) }.flatMap { library.members(it.id, auto) }).toSet()
+}

@@ -17,6 +17,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -377,11 +378,12 @@ fun VoiceScreen(vm: VyomViewModel) {
             if (heard.isNotBlank()) Say("“$heard”", 18, center = true, modifier = Modifier.fillMaxWidth())
             note?.let { Say(it, 14, Vx.Ember, center = true, modifier = Modifier.fillMaxWidth()) }
         }
+        var wakeName by remember { mutableStateOf(WakeService.name(ctx)) }
         Card {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Say("Hey TV", 17, bold = true)
-                    Say(tr("Listens even when the app is closed. Uses more battery."), 12, Vx.Dim)
+                    Say("Hey ${wakeName.ifBlank { "TV" }}", 17, bold = true)
+                    Say(tr("Listens even with the screen off or locked. Uses more battery."), 12, Vx.Dim)
                 }
                 Switch(
                     checked = waking,
@@ -397,6 +399,8 @@ fun VoiceScreen(vm: VyomViewModel) {
                     },
                 )
             }
+            Say(tr("Your own wake name (one or two simple words)"), 12, Vx.Dim)
+            Field(wakeName, "TV") { wakeName = it.take(20); WakeService.setName(ctx, wakeName) }
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Say(tr("Voice language"), 14, Vx.Dim, modifier = Modifier.weight(1f))
@@ -426,9 +430,11 @@ fun connLabel(c: Conn) = when (c) {
 fun PairScreen(vm: VyomViewModel) {
     val ui by vm.ui.collectAsState()
     Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        GooglePairing(vm)
+        var vyom by rememberSaveable { mutableStateOf(ui.pairing != null && ui.google == null) }
+        Segments(listOf("Google TV", tr("Vyom TV app")), if (vyom) 1 else 0, Modifier.fillMaxWidth()) { vyom = it == 1 }
+        Say(tr(if (vyom) "Only needed for the mouse pointer. The TV must have the Vyom app." else "For almost every TV. Nothing to install on the TV."), 13, Vx.Dim)
         ui.error?.let { Card { Say(it, 14, Vx.Ember) } }
-        VyomAppPairing(vm)
+        if (vyom) VyomAppPairing(vm) else GooglePairing(vm)
         val ctx = LocalContext.current
         Card {
             Say(tr("App language"), 15, bold = true)
@@ -533,38 +539,37 @@ private fun GooglePairing(vm: VyomViewModel) {
     }
 }
 
-/** The VYOM launcher on the TV adds a mouse pointer and Spotlight. Folded away, since most people do not need it. */
+/** The VYOM launcher on the TV adds a mouse pointer and Spotlight. */
 @Composable
 private fun VyomAppPairing(vm: VyomViewModel) {
     val ui by vm.ui.collectAsState()
     val ctx = LocalContext.current
-    var open by remember { mutableStateOf(false) }
+    var typed by remember { mutableStateOf(false) }
     var host by remember { mutableStateOf("") }
     var port by remember { mutableStateOf("8765") }
     var code by remember { mutableStateOf("") }
     Card {
-        Row(Modifier.clickable { open = !open }, verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Say(tr("Vyom TV app (optional)"), 15, bold = true)
-                Say(ui.pairing?.let { "${connLabel(ui.conn)} · ${it.host}" } ?: tr("Only for the mouse cursor"), 12, Vx.Dim)
-            }
-            Ico(if (open) "up" else "down", Vx.Dim, 20.dp)
-        }
-        if (open) {
-            Say(tr("On the TV: VYOM menu > Pair phone. Then scan the QR."), 13, Vx.Dim)
-            Wide(tr("Scan QR"), accent = true) {
+        val paired = ui.pairing
+        if (paired != null) {
+            Say(connLabel(ui.conn), 20, bold = true)
+            Say(paired.host, 13, Vx.Dim)
+            Wide(tr("Remove TV")) { vm.forget() }
+        } else {
+            Say(tr("On the TV: VYOM menu > Pair phone."), 13, Vx.Dim)
+            if (!typed) Wide(tr("Scan the QR on the TV"), accent = true) {
                 val opts = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
                 GmsBarcodeScanning.getClient(ctx, opts).startScan()
                     .addOnSuccessListener { b -> b.rawValue?.let { vm.pairFromUrl(it) } }
-                    .addOnFailureListener { vm.showError(tr("The QR scanner did not open. Try again soon, or enter the IP and code below.")) }
+                    .addOnFailureListener { vm.showError(tr("The QR scanner did not open. Type the details instead.")) }
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Field(host, "TV IP", Modifier.weight(2f)) { host = it }
+                    Field(port, "port", Modifier.weight(1f)) { port = it }
+                }
+                Field(code, tr("Code from the TV")) { code = it }
+                Wide(tr("Connect"), accent = true) { vm.pairManual(host, port, code) }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Field(host, "TV IP", Modifier.weight(2f)) { host = it }
-                Field(port, "port", Modifier.weight(1f)) { port = it }
-            }
-            Field(code, tr("Code from the TV")) { code = it }
-            Wide(tr("Connect")) { vm.pairManual(host, port, code) }
-            if (ui.pairing != null) Wide(tr("Remove Vyom app")) { vm.forget() }
+            Say(tr(if (typed) "Scan the QR instead" else "Cannot scan? Type the details"), 13, Vx.Ember, modifier = Modifier.clickable { typed = !typed }.padding(vertical = 4.dp))
         }
     }
 }

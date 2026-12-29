@@ -108,7 +108,7 @@ object Cloning {
             if (policy(ctx).isProfileOwnerApp(ctx.packageName)) finishSetUp(ctx)
             // Outside the clone space the agent must not answer, or it would compete with the forwarder.
             else setEnabled(ctx, CloneAgentActivity::class.java, false)
-        } catch (_: Exception) { }
+        } catch (e: Exception) { android.util.Log.i("VYOMTEST", "setup failed: $e") }
     }
 
     /** Only does anything inside the profile Vyom+ owns. */
@@ -117,17 +117,24 @@ object Cloning {
         if (!dpm.isProfileOwnerApp(ctx.packageName)) return
         val admin = admin(ctx)
         dpm.setProfileName(admin, "Vyom+ Clones")
+        android.util.Log.i("VYOMTEST", "step ok: dpm.setProfileName user ${Process.myUserHandle()}")
         dpm.clearCrossProfileIntentFilters(admin)
+        android.util.Log.i("VYOMTEST", "step ok: dpm.clearCrossProfileIntentFilters user ${Process.myUserHandle()}")
         dpm.addCrossProfileIntentFilter(
             admin, IntentFilter(ACTION_AGENT).apply { addCategory(Intent.CATEGORY_DEFAULT) },
             DevicePolicyManager.FLAG_PARENT_CAN_ACCESS_MANAGED,
         )
+        android.util.Log.i("VYOMTEST", "step ok: add filter user ${Process.myUserHandle()}")
         dpm.clearUserRestriction(admin, UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES)
+        android.util.Log.i("VYOMTEST", "step ok: dpm.clearUserRestriction user ${Process.myUserHandle()}")
         dpm.setProfileEnabled(admin)
+        android.util.Log.i("VYOMTEST", "step ok: dpm.setProfileEnabled user ${Process.myUserHandle()}")
         // The app may have started before it owned the profile, which switches the agent off; turn it on again.
         setEnabled(ctx, CloneAgentActivity::class.java, true)
+        android.util.Log.i("VYOMTEST", "step ok: setEnabled user ${Process.myUserHandle()}")
         // The clone space needs no second launcher.
         setEnabled(ctx, HomeActivity::class.java, false)
+        android.util.Log.i("VYOMTEST", "step ok: setEnabled user ${Process.myUserHandle()}")
     }
 
     private fun setEnabled(ctx: Context, component: Class<*>, enabled: Boolean) {

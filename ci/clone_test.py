@@ -71,7 +71,14 @@ def mp_log(tag):
 
 def diagnose(tag):
     log(f"--- {tag}: why not ready ---")
-    for l in sh(["logcat", "-d", "-v", "brief", "-s", "VYOMTEST"], 90).splitlines()[-3:]: log(l[:220])
+    seen = []
+    for l in sh(["logcat", "-d", "-v", "brief", "-s", "VYOMTEST"], 90).splitlines():
+        l = re.sub(r"^.*?: ", "", l)[:200]
+        if l not in seen: seen.append(l)
+    for l in seen[:25]: log("app: " + l)
+    d = sh(["shell", "dumpsys", "package"], 120)
+    for l in [l.strip() for l in d.splitlines() if re.search(r"cross|forward", l, re.I)][:12]: log("pm cross: " + l[:200])
+    log("query shell u0: " + " ".join(sh(["shell", "pm", "query-activities", "--user", "0", "-a", "android.intent.action.DIAL"]).split())[:200])
     x = sh(["shell", "dumpsys", "package"], 120).splitlines()
     for i, l in enumerate(x):
         if re.search(r"cross.?profile ?intent|CrossProfileIntent", l, re.I):

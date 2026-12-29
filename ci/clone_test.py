@@ -111,13 +111,13 @@ def s_visible():
 def press_continue():
     # uiautomator cannot read a window of the other profile, so the dialog's frame is used to press its right button.
     w = sh(["shell", "dumpsys", "window", "windows"], 90)
-    boxes = []
+    boxes = []; installer = "packageinstaller" in top()
     for block in re.split(r"\n  (?=Window #)", w):
         if "u10 " in block.split("\n")[0] or "u11 " in block.split("\n")[0]:
             m = re.search(r"\bframe=\[(\d+),(\d+)\]\[(\d+),(\d+)\]", block)
             if m: boxes.append(tuple(map(int, m.groups())))
     if not boxes: log("  no dialog frame"); return
-    l, t, r, b = min(boxes, key=lambda z: (z[2]-z[0]) * (z[3]-z[1]))
+    l, t, r, b = (max if installer else min)(boxes, key=lambda z: (z[2]-z[0]) * (z[3]-z[1]))
     log(f"  pressing the dialog's right button, frame {(l, t, r, b)}")
     sh(["shell", "input", "tap", str(r - 170), str(b - 130)]); time.sleep(3)
 
@@ -161,19 +161,26 @@ def provision(tag):
     log(f"{tag}: RESULT timed out: " + screen()); return False
 
 def cloned(uid, pkg):
-    return f"package:{pkg}\n" in sh(["shell", "pm", "list", "packages", "--user", uid])
+    r = subprocess.run(["adb", "shell", "pm", "list", "packages", "--user", uid, pkg], capture_output=True, text=True, timeout=60)
+    if r.stderr.strip() or "Exception" in r.stdout:
+        # this shell may not look into the other profile; a running or installed data directory is asked for instead
+        x = sh(["shell", "dumpsys", "package", pkg], 90)
+        return bool(re.search(rf"User {uid}:[^\n]*installed=true", x))
+    return f"package:{pkg}" in r.stdout.split()
 
 def clone_app(label, pkg):
     if not open_cloning(): return False
     if not tap(r"^Search apps$"): log("no search box: " + screen()); return False
     sh(["shell", "input", "text", label]); time.sleep(2); sh(["shell", "input", "keyevent", "4"]); time.sleep(2)
     if not tap(r"^Clone$", scroll=False): log(f"no Clone button for {label}: " + screen()); return False
-    uid = clone_user(); last = ""
+    uid = clone_user(); last = ""; installer_seen = False
     for i in range(20):
         time.sleep(3)
         now = top().split(" u")[-1][:110] + " :: " + screen()[:200]
         if now != last: log(f"  clone step {i}: {now}"); last = now
         if i == 2: peek(label)
+        if "packageinstaller" in top() and not installer_seen:
+            installer_seen = True; time.sleep(3); peek(label + " installer")
         if i >= 2 and not s_visible(): press_continue()
         if cloned(uid, pkg): log(f"RESULT {label}: installed in profile {uid}"); tap(r"^OK$", tries=1, scroll=False); return True
         s = screen()

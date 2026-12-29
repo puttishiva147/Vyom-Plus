@@ -210,9 +210,9 @@ private fun Player(t: Track) {
             }
         }
         Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-            MediaButton("previous") { t.controller.transportControls.skipToPrevious() }
-            MediaButton(if (t.playing) "pause" else "play") { if (t.playing) t.controller.transportControls.pause() else t.controller.transportControls.play() }
-            MediaButton("next") { t.controller.transportControls.skipToNext() }
+            MediaButton("previous") { pressedHere.add(t.controller.packageName); t.controller.transportControls.skipToPrevious() }
+            MediaButton(if (t.playing) "pause" else "play") { pressedHere.add(t.controller.packageName); if (t.playing) t.controller.transportControls.pause() else t.controller.transportControls.play() }
+            MediaButton("next") { pressedHere.add(t.controller.packageName); t.controller.transportControls.skipToNext() }
         }
     }
 }
@@ -262,8 +262,12 @@ private fun MediaButton(kind: String, label: String = kind, onClick: () -> Unit)
     }
 }
 
+/** Players paused or played from the lock screen since it appeared; only these stay while not playing. */
+private val pressedHere = mutableSetOf<String>()
+
 /** Runs a notification's button, going through the unlock first when it needs one. */
 private fun press(button: NoteButton, pkg: String, onOpen: (String, PendingIntent?) -> Unit) {
+    pressedHere.add(pkg)
     if (button.locked || pkg in LP.lockedApps) onOpen(pkg, button.intent)
     else try { button.intent.send() } catch (e: PendingIntent.CanceledException) {}
 }
@@ -304,9 +308,9 @@ private fun MediaCard(repo: AppRepo, m: LockMedia, onOpen: (String, PendingInten
             }
             // Some players list no buttons; the session itself can still be controlled.
             if (m.buttons.isEmpty()) m.controller?.let { c ->
-                MediaButton("previous") { c.transportControls.skipToPrevious() }
-                MediaButton("play") { if (c.playbackState?.state == PlaybackState.STATE_PLAYING) c.transportControls.pause() else c.transportControls.play() }
-                MediaButton("next") { c.transportControls.skipToNext() }
+                MediaButton("previous") { pressedHere.add(m.pkg); c.transportControls.skipToPrevious() }
+                MediaButton("play") { pressedHere.add(m.pkg); if (c.playbackState?.state == PlaybackState.STATE_PLAYING) c.transportControls.pause() else c.transportControls.play() }
+                MediaButton("next") { pressedHere.add(m.pkg); c.transportControls.skipToNext() }
             }
         }
     }
@@ -456,15 +460,22 @@ fun BoxScope.LockLive(repo: AppRepo, height: androidx.compose.ui.unit.Dp, top: F
     val all by NotifCounts.media.collectAsState()
     // The system may have dropped the notification connection while the phone slept; ask for it again.
     LaunchedEffect(Unit) { NotifListener.reconnect(ctx) }
-    // A player shows only while something is playing. One paused from this screen stays, so it can be resumed.
-    val seen = remember { mutableSetOf<String>() }
+    // A player shows only while something is playing, so one stopped elsewhere (Bluetooth or earphones gone,
+    // another app) disappears. One paused from this screen stays, so it can be resumed.
+    remember { pressedHere.clear() }
     var tick by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) { while (true) { delay(800); tick++ } }
+    // A player can open a new session when the sound moves to another speaker; the newest one is asked.
     fun running(pkg: String, state: Int?): Boolean {
-        if (state == PlaybackState.STATE_PLAYING || state == PlaybackState.STATE_BUFFERING || state == PlaybackState.STATE_CONNECTING ||
-            state == PlaybackState.STATE_SKIPPING_TO_NEXT || state == PlaybackState.STATE_SKIPPING_TO_PREVIOUS
-        ) seen.add(pkg)
-        return pkg in seen
+        val live = try {
+            ctx.getSystemService(MediaSessionManager::class.java).getActiveSessions(ComponentName(ctx, NotifListener::class.java))
+                .filter { it.packageName == pkg }.map { it.playbackState?.state }
+        } catch (e: SecurityException) { emptyList() }
+        val playingNow = (live + state).any {
+            it == PlaybackState.STATE_PLAYING || it == PlaybackState.STATE_BUFFERING || it == PlaybackState.STATE_CONNECTING ||
+                it == PlaybackState.STATE_SKIPPING_TO_NEXT || it == PlaybackState.STATE_SKIPPING_TO_PREVIOUS
+        }
+        return playingNow || pkg in pressedHere
     }
     // Reading the tick makes the players be checked again; their state is not observable by itself.
     val cards = if (music && tick >= 0) all.filter { it.pkg !in LP.hidden && (it.controller == null || running(it.pkg, it.controller.playbackState?.state)) }.take(2) else emptyList()

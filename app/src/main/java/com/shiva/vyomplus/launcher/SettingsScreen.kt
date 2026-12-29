@@ -57,7 +57,7 @@ private val SETTING_OPTIONS: List<Pair<String, Page>> by lazy {
     on(Page.KEYPAD, "Keypad style", "Key colour", "Keypad borders", "Letters under numbers", "Key press animation", "Keypad vibration") +
     on(Page.ICONS, "Icon artwork", "Dot density", "Icon shape", "Icon size", "Icon pack", "Show app names", "Label size", "Monochrome icon colour") +
     on(Page.EFFECTS, "Animations", "Page transition", "Haptics vibration", "Corner radius", "Blur behind panels") +
-    on(Page.GESTURES, "Assistive orb", "Floating ball", "Orb style", "Orb colour", "Vibration", "Buttons in the ring", "Stick to the screen edge", "Swipe up", "Swipe down", "Double tap", "Long press", "Two finger swipe", "Pinch", "Edge swipe", "Dock swipe", "Swipe sensitivity") +
+    on(Page.GESTURES, "Waterdrop notch", "Tide", "Assistive orb", "Floating ball", "Orb style", "Orb colour", "Vibration", "Buttons in the ring", "Stick to the screen edge", "Swipe up", "Swipe down", "Double tap", "Long press", "Two finger swipe", "Pinch", "Edge swipe", "Dock swipe", "Swipe sensitivity") +
     on(Page.PANEL, "Control centre tiles", "Tile columns", "Tile shape", "Media controls", "Brightness and volume sliders", "Battery details", "Control centre background", "Control centre transparency") +
     on(Page.PRIVACY, "App lock", "Folder lock", "Security PIN", "Hidden apps") +
     on(Page.TRANSPARENCY, "Privacy Policy", "Terms of Service", "Data Vyom+ uses", "Third party services", "Permissions explained", "Delete my data", "Security information", "Privacy support") +
@@ -89,7 +89,7 @@ private enum class Page(val section: String, val title: String, val summary: Str
     KEYPAD("Look", "PIN keypad", "Keypad style, colour and feel", "pin keypad password circle glass minimal buttons"),
     ICONS("Look", "Icons", "Packs, shapes, sizes, labels", "icon pack shape size label dot monochrome themed tint"),
     EFFECTS("Look", "Animations and effects", "Transitions, blur, corners, haptics", "animation transition effect blur corner radius haptics vibration"),
-    GESTURES("Controls", "Navigation and gestures", "Assistive orb, swipes, taps, edges", "orb assistive ball floating button gesture swipe up down left right double tap long press pinch edge dock sensitivity"),
+    GESTURES("Controls", "Navigation and gestures", "Assistive orb, swipes, taps, edges", "notch tide waterdrop orb assistive ball floating button gesture swipe up down left right double tap long press pinch edge dock sensitivity"),
     PANEL("Controls", "Quick settings", "Control centre tiles and look", "control centre center panel tiles quick settings media brightness volume transparency"),
     PRIVACY("System", "Privacy and security", "App lock, folder lock, PIN", "privacy security pin lock folder"),
     TRANSPARENCY("System", "Privacy and Transparency", "Privacy policy, your data, permissions, delete data", "privacy policy terms data collection third party permissions delete clear security support transparency google"),
@@ -188,7 +188,7 @@ fun SettingsScreen(
                     Page.DOCK -> DockPage(repo)
                     Page.THEME -> ThemePage(actions)
                     Page.CLOCK -> ClockPage(actions)
-                    Page.GESTURES -> { OrbCard(); GesturePage(repo, apps) }
+                    Page.GESTURES -> { TideCard(); OrbCard(); GesturePage(repo, apps) }
                     Page.LOCK -> LockStudio(repo, apps)
                     Page.PANEL -> PanelPage()
                     Page.WIDGETS -> Card("Widgets") {
@@ -612,6 +612,24 @@ private fun <T> Picker(title: String, options: List<T>, label: (T) -> String, on
 }
 
 @Composable
+private fun TideCard() {
+    val ctx = LocalContext.current
+    val navigation by VyomPlusA11y.enabled.collectAsState()
+    LaunchedEffect(LP.tide) { VyomPlusA11y.instance?.syncTide() }
+    Card("Waterdrop notch") {
+        Toggle("Tide around the notch", "tide", LP.tide)
+        Note("A rim around the camera shows charging, music and a countdown. News pours out below it. Touch just below the camera to open music, timers, torch and notifications; swipe up to close. Hidden when the phone is sideways and on the lock screen.")
+        if (LP.tide) {
+            Toggle("Show new notifications", "tideNotes", LP.tideNotes)
+            Note("Music and notifications need notification access.")
+            if (!navigation) VxButton("Turn on Vyom+ Navigation to show it", Modifier.fillMaxWidth(), accent = true) {
+                open(ctx, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            }
+        }
+    }
+}
+
+@Composable
 private fun OrbCard() {
     val ctx = LocalContext.current
     val navigation by VyomPlusA11y.enabled.collectAsState()
@@ -626,7 +644,7 @@ private fun OrbCard() {
     }
     if (!LP.orb) return
     Card("Orb look") {
-        Choice("Orb style", listOf("Orbit", "Solid", "Ring", "Dot"), LP.orbStyle) { LP.putInt("orbStyle", it) }
+        Choice("Orb style", listOf("Pearl", "Solid", "Ring", "Dot"), LP.orbStyle) { LP.putInt("orbStyle", it) }
         ColorRow("Orb colour", LP.orbColor, LocalAccent.current) { LP.putInt("orbColor", it) }
         Range("Size", "orbSize", LP.orbSize, 36..84, " dp")
         Range("Strength", "orbAlpha", LP.orbAlpha, 20..100, "%")

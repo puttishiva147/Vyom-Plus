@@ -128,8 +128,15 @@ object VoiceCommands {
     }
 
     /** The words after "hey TV" or "hey Vyom"; null when the sentence does not start with the wake phrase. */
-    fun afterWake(raw: String): String? = Regex(plain("^(?:hey|hay|hi|ok|okay|हे|अरे) (?:tv|t v|teevee|vyom|viom|byom|vayom|टीवी|व्योम)(?: (.*))?$"))
-        .find(clean(raw))?.let { it.groupValues[1].trim() }
+    fun afterWake(raw: String): String? {
+        // The person's own name for it works beside "TV" and "Vyom".
+        val own = wakeName.trim().lowercase().filter { it.isLetterOrDigit() || it == ' ' || Character.getType(it) == Character.NON_SPACING_MARK.toInt() || Character.getType(it) == Character.COMBINING_SPACING_MARK.toInt() }
+        val extra = if (own.isBlank()) "" else "|$own"
+        return Regex(plain("^(?:hey|hay|hi|ok|okay|हे|अरे) (?:tv|t v|teevee|vyom|viom|byom|vayom|टीवी|व्योम$extra)(?: (.*))?$"))
+            .find(clean(raw))?.let { it.groupValues[1].trim() }
+    }
+
+    @Volatile var wakeName = ""
 
     /** Returns null when the sentence is not a known command (caller may type it instead). */
     fun parse(raw: String): TvCommand? {

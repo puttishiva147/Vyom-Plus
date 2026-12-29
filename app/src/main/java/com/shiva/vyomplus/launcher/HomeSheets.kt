@@ -236,7 +236,9 @@ fun FolderPopup(
 @Composable
 fun AppPicker(repo: AppRepo, apps: List<AppInfo>, page: Int, onClose: () -> Unit) {
     var query by remember { mutableStateOf("") }
-    val visible = apps.filter { it.pkg !in LP.hidden && matchesQuery(repo.label(it), query) }
+    val ctx = LocalContext.current
+    val away = remember(apps) { appsInLockedFolders(ctx, apps) }
+    val visible = apps.filter { it.pkg !in LP.hidden && it.pkg !in away && matchesQuery(repo.label(it), query) }
     FullScreen("Add apps", onClose) {
         SearchBar(query, { query = it }, "Search apps")
         Spacer(Modifier.height(8.dp))

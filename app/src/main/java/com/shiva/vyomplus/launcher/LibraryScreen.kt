@@ -94,7 +94,7 @@ fun LeftAppLibrary(
         // Inside a folder the search looks in that folder; if nothing is there, in all apps.
         fun matching(list: List<AppInfo>) = list.filter { matchesQuery(repo.label(it), q) || it.pkg.contains(q, true) }
             .sortedByDescending { repo.label(it).startsWith(q, ignoreCase = true) }
-        val found = if (q.isEmpty()) emptyList() else open?.let { matching(members(it.id)).ifEmpty { null } } ?: matching(visible)
+        val found = if (q.isEmpty()) emptyList() else open?.let { matching(members(it.id)).ifEmpty { null } } ?: matching(visible).let { all -> val away = appsInLockedFolders(ctx, apps); all.filter { it.pkg !in away } }
         SearchBar(query, { query = it }, if (open != null) "Search ${open.name}" else "Search apps", onGo = { found.firstOrNull()?.let(::launch) })
 
         when {

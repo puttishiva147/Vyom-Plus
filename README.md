@@ -140,4 +140,5 @@ QR scanning uses Google Play services' code scanner (`play-services-code-scanner
 - 0.25.2: wakes after a phone restart, and warns when the phone did not bring back Vyom+ Navigation.
 - 0.25.3: the Vyom+ lock screen returns sooner when the phone keypad is swiped away.
 - 0.25.4: hidden apps open with a tap; unhiding moved to Settings, behind the PIN.
+- 0.27.0: Tide, a waterdrop notch display (off until switched on); friendlier assistive orb; one-at-a-time TV connect screen; own wake name, hands-free with the screen off; locked-folder apps left out of search; lock player hides when sound stops elsewhere.
 - 0.26.0: app cloning fixed: setup stays inside Android, and the launcher can now reach the clone space.

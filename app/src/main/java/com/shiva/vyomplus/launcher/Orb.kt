@@ -20,9 +20,7 @@ import android.content.Intent
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.provider.MediaStore
-import kotlin.math.cos
 import kotlin.math.hypot
-import kotlin.math.sin
 
 class OrbAction(val key: String, val label: String, val minSdk: Int = 26)
 
@@ -168,17 +166,17 @@ class Orb(private val service: AccessibilityService) {
             paint.strokeCap = Paint.Cap.ROUND
             when (style) {
                 0 -> {
-                    // Orbit and satellite, the same signature as Vyom+ folders.
-                    paint.strokeWidth = c * .07f
-                    paint.color = 0x55EDEDEA
-                    canvas.drawCircle(c, c, c * .84f, paint)
-                    paint.color = accent
-                    val r = c * .56f
-                    canvas.drawArc(RectF(c - r, c - r, c + r, c + r), 290f, 220f, false, paint)
+                    // A pearl in a soft ring: calm, round, easy to find.
+                    paint.strokeWidth = c * .05f
+                    paint.color = 0x66FFFFFF
+                    canvas.drawCircle(c, c, c * .83f, paint)
                     paint.style = Paint.Style.FILL
-                    canvas.drawCircle(c + r * cos(Math.toRadians(250.0)).toFloat(), c + r * sin(Math.toRadians(250.0)).toFloat(), c * .09f, paint)
-                    paint.color = 0xFFEDEDEA.toInt()
-                    canvas.drawCircle(c, c, c * .2f, paint)
+                    paint.color = 0x1FFFFFFF
+                    canvas.drawCircle(c, c, c * .62f, paint)
+                    paint.color = 0xFFF4F2EE.toInt()
+                    canvas.drawCircle(c, c, c * .42f, paint)
+                    paint.color = accent
+                    canvas.drawCircle(c + c * .14f, c - c * .14f, c * .1f, paint)
                 }
                 1 -> { paint.style = Paint.Style.FILL; paint.color = 0xFFFFFFFF.toInt(); canvas.drawCircle(c, c, c * .28f, paint) }
                 2 -> { paint.strokeWidth = c * .18f; paint.color = accent; canvas.drawCircle(c, c, c * .68f, paint) }
@@ -227,47 +225,62 @@ class Orb(private val service: AccessibilityService) {
     private inner class MenuView(context: Context) : View(context) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val actions = orbItems().mapNotNull { key -> ORB_ACTIONS.firstOrNull { it.key == key && Build.VERSION.SDK_INT >= it.minSdk } }
-        private fun ringRadius() = minOf(width, height) * .34f
-        private fun itemRadius() = (if (actions.size > 8) 27 else 31) * density
+        private val columns = if (actions.size <= 4) actions.size.coerceAtLeast(1) else if (actions.size <= 6 || actions.size == 9) 3 else 4
+        private val rows = (actions.size + columns - 1) / columns
+
+        private fun panel(): RectF {
+            val w = minOf(width - 32 * density, columns * 90 * density + 24 * density)
+            val h = rows * 92 * density + 28 * density
+            return RectF((width - w) / 2f, (height - h) / 2f, (width + w) / 2f, (height + h) / 2f)
+        }
+
         private fun centre(i: Int): Pair<Float, Float> {
-            val angle = Math.toRadians(-90.0 + i * 360.0 / actions.size)
-            return width / 2f + ringRadius() * cos(angle).toFloat() to height / 2f + ringRadius() * sin(angle).toFloat()
+            val p = panel()
+            val cell = (p.width() - 16 * density) / columns
+            return p.left + 8 * density + cell * (i % columns + .5f) to p.top + 14 * density + 92 * density * (i / columns) + 34 * density
+        }
+
+        /** A soft colour for each kind of action, so they are found by colour as well as by picture. */
+        private fun tint(key: String) = when (key) {
+            "back", "home", "recents" -> 0xFF7AA2FF
+            "notifications", "settings" -> 0xFFB893FF
+            "screenshot", "camera" -> 0xFF5FD0B5
+            "lock", "power" -> 0xFFFF8A80
+            "torch" -> 0xFFFFC857
+            else -> 0xFF8FD16A
+        }.toInt()
+
+        override fun onAttachedToWindow() {
+            super.onAttachedToWindow()
+            alpha = 0f; scaleX = .94f; scaleY = .94f
+            animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(180).start()
         }
 
         override fun onDraw(canvas: Canvas) {
-            canvas.drawColor(0xB3000000.toInt())
-            val accent = accentArgb()
-            paint.style = Paint.Style.STROKE
-            paint.strokeWidth = density
-            paint.color = 0x40EDEDEA
-            canvas.drawCircle(width / 2f, height / 2f, ringRadius(), paint)
-            paint.color = accent
-            canvas.drawCircle(width / 2f, height / 2f, 30 * density, paint)
+            canvas.drawColor(0x8A000000.toInt())
             paint.style = Paint.Style.FILL
-            canvas.drawCircle(width / 2f, height / 2f, 7 * density, paint)
+            paint.color = 0xF21B1B20.toInt()
+            canvas.drawRoundRect(panel(), 30 * density, 30 * density, paint)
             actions.forEachIndexed { i, action ->
                 val (x, y) = centre(i)
+                val half = 28 * density
                 paint.style = Paint.Style.FILL
-                paint.color = 0xF2141418.toInt()
-                canvas.drawCircle(x, y, itemRadius(), paint)
-                paint.style = Paint.Style.STROKE
-                paint.strokeWidth = density
-                paint.color = 0x55EDEDEA
-                canvas.drawCircle(x, y, itemRadius(), paint)
-                glyph(canvas, action.key, x, y, 12 * density)
+                paint.color = tint(action.key) and 0x00FFFFFF or 0x2E000000
+                canvas.drawRoundRect(x - half, y - half, x + half, y + half, 20 * density, 20 * density, paint)
+                glyph(canvas, action.key, x, y, 12 * density, tint(action.key))
                 paint.style = Paint.Style.FILL
                 paint.color = 0xFFEDEDEA.toInt()
-                paint.textSize = 11 * density
+                paint.textSize = 11.5f * density
                 paint.textAlign = Paint.Align.CENTER
-                canvas.drawText(action.label, x, y + itemRadius() + 15 * density, paint)
+                canvas.drawText(action.label, x, y + half + 17 * density, paint)
             }
         }
 
-        private fun glyph(canvas: Canvas, key: String, x: Float, y: Float, r: Float) {
+        private fun glyph(canvas: Canvas, key: String, x: Float, y: Float, r: Float, ink: Int) {
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = 2 * density
             paint.strokeCap = Paint.Cap.ROUND
-            paint.color = 0xFFEDEDEA.toInt()
+            paint.color = ink
             fun line(a: Float, b: Float, c: Float, d: Float) = canvas.drawLine(x + a * r, y + b * r, x + c * r, y + d * r, paint)
             fun circle(cx: Float, cy: Float, radius: Float) = canvas.drawCircle(x + cx * r, y + cy * r, radius * r, paint)
             fun box(l: Float, t: Float, rt: Float, b: Float) = canvas.drawRoundRect(x + l * r, y + t * r, x + rt * r, y + b * r, r * .2f, r * .2f, paint)
@@ -289,8 +302,8 @@ class Orb(private val service: AccessibilityService) {
 
         override fun onTouchEvent(event: MotionEvent): Boolean {
             if (event.actionMasked == MotionEvent.ACTION_UP) {
-                val hit = actions.indices.firstOrNull { val (x, y) = centre(it); hypot(event.x - x, event.y - y) < itemRadius() * 1.4f }
-                if (hit == null) closeMenu() else { orbBuzz(context); run(actions[hit].key) }
+                val hit = actions.indices.firstOrNull { val (x, y) = centre(it); hypot(event.x - x, event.y - y) < 40 * density }
+                if (hit == null) { if (!panel().contains(event.x, event.y)) closeMenu() } else { orbBuzz(context); run(actions[hit].key) }
             }
             return true
         }

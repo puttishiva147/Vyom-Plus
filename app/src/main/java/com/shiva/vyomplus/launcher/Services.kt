@@ -37,12 +37,31 @@ class VyomPlusA11y : AccessibilityService() {
         ContextCompat.registerReceiver(this, screenEvents, screen, ContextCompat.RECEIVER_NOT_EXPORTED)
         listening = true
         syncOrb()
+        syncTide()
         LockOverlay.prepare(this)
         com.shiva.vyomplus.KeepAlive.sync(this)
     }
 
     private var listening = false
     private var orb: Orb? = null
+    private var tide: Tide? = null
+
+    /** Shows, hides or redraws the notch display to match the settings. */
+    fun syncTide() {
+        guarded("tide") {
+            tide?.hide()
+            tide = null
+            if (LP.tide && !getSystemService(KeyguardManager::class.java).isKeyguardLocked) tide = Tide(this).also { it.show() }
+        }
+    }
+
+    private fun restoreTide() {
+        if (!LP.tide || lock != null || getSystemService(KeyguardManager::class.java).isKeyguardLocked) return
+        guarded("tide") {
+            val current = tide ?: Tide(this).also { tide = it }
+            if (!current.shown) current.show()
+        }
+    }
     private var lock: LockOverlay? = null
 
     private fun hideLock() { lock?.hide(); lock = null; restoreOrb(); LockOverlay.prepare(this) }
@@ -197,6 +216,7 @@ class VyomPlusA11y : AccessibilityService() {
 
     /** Brings the orb back after a lock, even where the phone skips the unlock broadcast. */
     private fun restoreOrb() {
+        restoreTide()
         if (!LP.orb || lock != null || getSystemService(KeyguardManager::class.java).isKeyguardLocked) return
         guarded("orb") {
             val current = orb ?: Orb(this).also { orb = it }
@@ -222,6 +242,7 @@ class VyomPlusA11y : AccessibilityService() {
                 Intent.ACTION_SCREEN_OFF -> {
                     stopWatching()
                     orb?.hide()
+                    tide?.hide()
                     // Drawn afresh every time, so a screen left over from before can never show an old design.
                     lock?.hide(); lock = null
                     // Drawn now it would cover an always-on display, so then it waits for the screen.
@@ -252,6 +273,8 @@ class VyomPlusA11y : AccessibilityService() {
         lock = null
         orb?.hide()
         orb = null
+        tide?.hide()
+        tide = null
         if (listening) { unregisterReceiver(screenEvents); listening = false }
     }
 

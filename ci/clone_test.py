@@ -3,6 +3,7 @@ import re, subprocess, time, sys, html
 
 PKG = "com.shiva.vyomplus"
 OUT = []
+SHOTS = []
 
 def sh(cmd, t=60):
     try:
@@ -91,6 +92,19 @@ def diagnose(tag):
     log("am start from user 0: " + both(["shell", "am", "start", "-W", "--user", "0", "-a", A, "-c", D])[:250])
     time.sleep(3); log("top: " + top()); sh(["shell", "input", "keyevent", "4"])
 
+def peek(label):
+    log("  dump says: " + both(["shell", "uiautomator", "dump", "/sdcard/u.xml"])[:200])
+    w = sh(["shell", "dumpsys", "window", "windows"], 90)
+    log("  windows: " + " / ".join(re.findall(r"Window #\d+ Window\{[^}]*(?:shiva|permission|packageinstaller|resolver)[^}]*\}", w))[:600])
+    subprocess.run("adb exec-out screencap -p > /tmp/s.png", shell=True, timeout=60)
+    try:
+        from PIL import Image
+        import base64, io
+        im = Image.open("/tmp/s.png").convert("RGB"); im.thumbnail((300, 700)); b = io.BytesIO(); im.save(b, "JPEG", quality=45)
+        SHOTS.append(base64.b64encode(b.getvalue()).decode())
+    except Exception as e:
+        log(f"  no screenshot: {e!r}")
+
 def open_cloning():
     sh(["shell", "am", "force-stop", PKG])
     sh(["shell", "am", "start", "-W", "-n", f"{PKG}/.launcher.HomeActivity"]); time.sleep(10)
@@ -143,6 +157,7 @@ def clone_app(label, pkg):
         time.sleep(3)
         now = top().split(" u")[-1][:110] + " :: " + screen()[:200]
         if now != last: log(f"  clone step {i}: {now}"); last = now
+        if i == 2: peek(label)
         if cloned(uid, pkg): log(f"RESULT {label}: installed in profile {uid}"); tap(r"^OK$", tries=1, scroll=False); return True
         s = screen()
         if re.search(r"did not work|refused|does not allow|cannot be cloned|not reachable", s, re.I): break
@@ -209,3 +224,5 @@ text = "\n".join(OUT)
 for i in range(0, min(len(text), 27000), 3000):
     part = text[i:i+3000].replace("%", "%25").replace("\r", "").replace("\n", "%0A")
     print(f"::notice title={sys.argv[1]} part {i//3000}::{part}", flush=True)
+for i, b in enumerate(SHOTS[:2]):
+    print(f"::notice title={sys.argv[1]} shot {i}::{b}", flush=True)

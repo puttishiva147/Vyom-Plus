@@ -58,6 +58,7 @@ def clone_user():
         if m.group(1) != "0": return m.group(1)
 
 def mp_log(tag):
+    if "OLD" in tag and "OLD BUILD: RESULT failed" not in OUT: log("(old build log skipped)"); return
     lines = sh(["logcat", "-d", "-v", "brief"], 90).splitlines()
     keep = [l for l in lines if re.search(r"ManagedProvisioning|clouddpc", l) and
             re.search(r"allowOffline|Provisioning via|E/ManagedProvisioning|not allowed|Cannot delegate|Installing the device policy management role holder", l, re.I)]
@@ -67,6 +68,29 @@ def mp_log(tag):
         if l not in seen: seen.append(l)
     log(f"--- {tag}: provisioning log ---")
     for l in seen[:22]: log(l)
+
+def diagnose(tag):
+    u = clone_user() or "10"
+    log(f"--- {tag}: why not ready ---")
+    for who in ("0", u):
+        q = sh(["shell", "cmd", "package", "query-activities", "--brief", "--user", who, "-a", PKG + ".CLONE_AGENT", "-c", "android.intent.category.DEFAULT"])
+        log(f"agent for user {who}: " + " ".join(q.split())[:250])
+    d = sh(["shell", "dumpsys", "package", PKG], 90)
+    for m in re.finditer(r"User \d+:.*(?:\n {6}.*)*", d):
+        block = m.group(0)
+        log(block.splitlines()[0].strip()[:200])
+        c = re.search(r"(disabledComponents|enabledComponents):(\s+\S+)+", block)
+        if c: log("  " + " ".join(block[c.start():].split())[:300])
+    x = sh(["shell", "dumpsys", "package"], 120)
+    i = x.find("CLONE_AGENT", x.find("Cross-Profile") if "Cross-Profile" in x else 0)
+    log("cross-profile filter present: " + str("CrossProfileIntentFilter" in x and i >= 0))
+    for m in list(re.finditer(r".*CLONE_AGENT.*", x))[:6]: log("pm: " + m.group(0).strip()[:200])
+    dp = sh(["shell", "dumpsys", "device_policy"], 90)
+    for l in dp.splitlines():
+        if re.search(r"Profile Owner|admin=ComponentInfo\{com\.shiva|mUserSetupComplete|mUserProvisioningState|mUserRestrictions|profile-owner", l, re.I): log("dp: " + l.strip()[:200])
+    lc = sh(["logcat", "-d", "-v", "brief"], 90).splitlines()
+    hits = [l for l in lc if re.search(r"shiva\.vyomplus|AndroidRuntime|CrossProfile", l) and re.search(r"Exception|E/|denied|not allowed|PROVISIONING|Clone|crash", l, re.I)]
+    for l in hits[-15:]: log(re.sub(r"\(\s*\d+\)", "", l)[:220])
 
 def open_cloning():
     sh(["shell", "am", "force-stop", PKG])
@@ -88,6 +112,7 @@ def provision(tag):
         s = screen()
         ok = "Clone space is ready" in s
         log(f"{tag}: after setup, App cloning page says: {s[:200]}")
+        if not ok: diagnose(tag)
         log(f"{tag}: RESULT {'ready' if ok else 'NOT ready'}; users: " + " ".join(re.findall(r"UserInfo\{[^}]*\}[^\n]*", users())))
         return ok
     while time.time() - start < 300:

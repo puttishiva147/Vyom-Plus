@@ -21,28 +21,22 @@ def run():
     sh(["shell", "settings", "put", "secure", "enabled_accessibility_services", f"{PKG}/{PKG}.launcher.VyomPlusA11y"])
     sh(["shell", "settings", "put", "secure", "accessibility_enabled", "1"])
     time.sleep(5); sh(["logcat", "-c"]); home(); time.sleep(5)
-    for y in (1500, 1300, 1650):
-        if find(r"^Settings$"): break
-        sh(["shell", "input", "swipe", "980", str(y), "980", str(y), "1200"]); time.sleep(2.5)
-    tap(r"^Settings$", scroll=False)
-    log("navigation entry: " + str(tap(r"^Navigation and gestures", tries=6)))
-    for label in (r"^Tide around the notch", r"^Floating assistive orb"):
-        f = find(label)
-        if f: sh(["shell", "input", "tap", "960", str(f[2])]); time.sleep(3); log("switched " + label)
-        else: log("not found " + label + " :: " + screen())
-    sh(["shell", "dumpsys", "battery", "set", "ac", "1"]); sh(["shell", "dumpsys", "battery", "set", "level", "65"])
-    sh(["shell", "input", "keyevent", "3"]); time.sleep(8); snap("rim while charging")
-    sh(["shell", "cmd", "notification", "post", "-t", "'Riya'", "t1", "'Are we meeting at seven?'"]); time.sleep(1.2); snap("news pouring")
-    time.sleep(5)
-    notch = re.search(r"boundingRectTop|DisplayCutout\{insets=Rect\(0, (\d+)", sh(["shell", "dumpsys", "window", "displays"], 90))
-    y = int(notch.group(1)) + 15 if notch and notch.group(1) else 140
-    log(f"touching below the notch at y={y}")
-    sh(["shell", "input", "tap", "540", str(y)]); time.sleep(2.5); snap("panel open")
-    sh(["shell", "input", "swipe", "540", "700", "540", "150", "200"]); time.sleep(2)
-    sh(["shell", "input", "tap", "1010", "1150"]); time.sleep(2.5); snap("orb menu")
-    sh(["shell", "input", "tap", "60", "2000"]); time.sleep(1.5)
-    sh(["shell", "am", "start", "-W", "-n", f"{PKG}/.ConnectActivity"]); time.sleep(5)
-    tap(r"^TV$", tries=2, scroll=False); snap("tv connect")
+    def settings():
+        home()
+        for y in (1500, 1300, 1650):
+            if find(r"^Settings$"): break
+            sh(["shell", "input", "swipe", "980", str(y), "980", str(y), "1200"]); time.sleep(2.5)
+        tap(r"^Settings$", scroll=False); time.sleep(3)
+    settings(); snap("settings")
+    log("about: " + str(tap(r"^About Vyom", tries=12))); time.sleep(3.5); snap("about")
+    sh(["shell", "input", "keyevent", "4"]); time.sleep(2)
+    log("effects: " + str(tap(r"^Animations and effects", tries=12))); time.sleep(2)
+    f = find(r"^Animations$")
+    if f: sh(["shell", "input", "tap", "940", str(f[2])]); time.sleep(1.5); sh(["shell", "input", "tap", "940", str(f[2])]); time.sleep(1.5)
+    snap("effects")
+    home(); sh(["shell", "input", "tap", "540", "2200"]); time.sleep(3); snap("library")
+    home(); log("clock tile: " + str(tap(r"^Clock$", tries=1, scroll=False))); time.sleep(4); snap("app launched")
+    home(); snap("home after return")
     lc = sh(["logcat", "-d", "-v", "brief"], 90).splitlines()
     bad = [l for l in lc if re.search(r"AndroidRuntime.*(FATAL|shiva|Exception)|FATAL EXCEPTION", l)]
     log("crash lines: " + str(len(bad)))

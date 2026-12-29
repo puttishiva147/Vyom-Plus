@@ -319,7 +319,12 @@ class Tide(private val service: AccessibilityService) {
                 val h = notch.bottom + dp(52f) * poured
                 paint.style = Paint.Style.FILL
                 paint.color = 0xFF050506.toInt()
-                canvas.drawPath(liquid(notch.centerX(), w, h, dp(16f) * sin(PI * poured).toFloat()), paint)
+                val basin = liquid(notch.centerX(), w, h, dp(16f) * sin(PI * poured).toFloat())
+                canvas.drawPath(basin, paint)
+                paint.style = Paint.Style.STROKE // a fine edge, so it reads on a dark wallpaper
+                paint.strokeWidth = dp(1f)
+                paint.color = 0x40FFFFFF
+                canvas.drawPath(basin, paint)
                 if (poured > .8f) {
                     val left = notch.centerX() - w / 2 + dp(18f)
                     var x = left
@@ -355,6 +360,8 @@ class Tide(private val service: AccessibilityService) {
                 paint.style = Paint.Style.STROKE
                 paint.strokeCap = Paint.Cap.ROUND
                 paint.strokeWidth = dp(2.5f)
+                paint.color = color and 0x00FFFFFF or 0x33000000 // whole outline, faint, so a part arc does not look like a stray line
+                canvas.drawPath(around, paint)
                 paint.color = color
                 canvas.drawPath(some, paint)
             }
@@ -486,7 +493,13 @@ class Tide(private val service: AccessibilityService) {
             val h = notch.bottom + (height - notch.bottom) * poured
             paint.style = Paint.Style.FILL
             paint.color = 0xFA070708.toInt()
-            canvas.drawPath(liquid(notch.centerX() + (cx - notch.centerX()) * poured, w, h, dp(26f) * sin(PI * poured).toFloat()), paint)
+            val panel = liquid(notch.centerX() + (cx - notch.centerX()) * poured, w, h, dp(26f) * sin(PI * poured).toFloat())
+            canvas.drawPath(panel, paint)
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = dp(1f)
+            paint.color = 0x40FFFFFF
+            canvas.drawPath(panel, paint)
+            paint.style = Paint.Style.FILL
             if (poured < .85f) return
             // Time and charge sit either side of the camera.
             val time = java.text.SimpleDateFormat(if (android.text.format.DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm", java.util.Locale.getDefault()).format(java.util.Date())

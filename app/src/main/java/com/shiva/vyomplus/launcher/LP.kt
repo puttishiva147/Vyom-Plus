@@ -13,7 +13,7 @@ val ACCENTS = listOf(
 private val LOOK_KEYS = setOf(
     "themeMode", "accent", "fontStyle", "wallpaper", "wallId", "wallpaperDim", "shape", "iconThemeMode", "dotDensity", "iconScale",
     "labels", "labelScale", "cAccent", "cBg", "cBg2", "cPanel", "cText", "cIcon", "cClock", "cLibrary", "cQuick",
-    "libraryAlpha", "quickAlpha", "corner", "blur", "gridSpacing", "pageIndicator", "transitionStyle",
+    "libraryAlpha", "quickAlpha", "corner", "blur", "gridSpacing", "pageIndicator", "transitionStyle", "motionStyle",
     "dockStyle", "dockAlpha", "dockRadius", "dockHeight", "dockIconScale", "dockLabels",
     "clockStyle", "clockPosition", "clockAlign", "clockScale", "clockColor", "clockDate", "clockBattery", "clockX", "clockY",
     "clockWidth", "clockFont", "clockWeight", "clockSpacing", "clockEffect", "clockBackdrop", "dateFormat", "datePlace",
@@ -99,6 +99,7 @@ object LP {
     val lockLayout by bool("lockLayout", false)
     val pageIndicator by int("pageIndicator", 0, 0..2)  // dots, numbers, hidden
     val transitionStyle by int("transitionStyle", 0, 0..4) // slide, fade, instant, cube, depth
+    val motionStyle by int("motionStyle", 1, 0..2) // calm, alive, playful
     // dock
     val dockSlots by int("dockSlots", 4, 3..7)          // app slots + 1 for the library button
     val dockStyle by int("dockStyle", 1, 0..3)          // clear, panel, floating, outline

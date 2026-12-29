@@ -78,7 +78,8 @@ fun VyomPlusTheme(content: @Composable () -> Unit) {
             bodyMedium = TextStyle(fontFamily = Vx.font, fontSize = 13.sp, color = Vx.Ivory),
             labelLarge = TextStyle(fontFamily = Vx.font, fontSize = 12.sp, letterSpacing = 1.5.sp),
         ),
-        content = content,
+        // Every clickable in the app answers with the same spring.
+        content = { androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.LocalIndication provides PressIndication) { content() } },
     )
 }
 
@@ -94,7 +95,7 @@ fun VxButton(label: String, modifier: Modifier = Modifier, accent: Boolean = fal
     Box(
         modifier
             .clip(shape)
-            .background(if (accent) Vx.Ember else if (active) Vx.Ghost else Vx.Panel)
+            .background(androidx.compose.animation.animateColorAsState(if (accent) Vx.Ember else if (active) Vx.Ghost else Vx.Panel, label = "button").value)
             .border(1.dp, if (active) Vx.Ember else Vx.Edge, shape)
             .clickable {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)

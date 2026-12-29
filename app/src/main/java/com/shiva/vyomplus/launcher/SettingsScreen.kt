@@ -1,5 +1,15 @@
 package com.shiva.vyomplus.launcher
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.scaleIn
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import com.shiva.vyomplus.ui.Motion
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -56,7 +66,7 @@ private val SETTING_OPTIONS: List<Pair<String, Page>> by lazy {
     on(Page.LOCK, "Vyom+ lock screen", "Notifications on lock screen", "Music player on lock screen", "Charging animation", "Fingerprint button", "Double-tap to sleep", "Swipe to unlock length", "Lock screen clock style", "Depth effect", "Lock screen wallpaper", "Lock screen shortcuts", "Lock screen text") +
     on(Page.KEYPAD, "Keypad style", "Key colour", "Keypad borders", "Letters under numbers", "Key press animation", "Keypad vibration") +
     on(Page.ICONS, "Icon artwork", "Dot density", "Icon shape", "Icon size", "Icon pack", "Show app names", "Label size", "Monochrome icon colour") +
-    on(Page.EFFECTS, "Animations", "Page transition", "Haptics vibration", "Corner radius", "Blur behind panels") +
+    on(Page.EFFECTS, "Animations", "Motion personality", "Page transition", "Haptics vibration", "Corner radius", "Blur behind panels") +
     on(Page.GESTURES, "Waterdrop notch", "Tide", "Assistive orb", "Floating ball", "Orb style", "Orb colour", "Vibration", "Buttons in the ring", "Stick to the screen edge", "Swipe up", "Swipe down", "Double tap", "Long press", "Two finger swipe", "Pinch", "Edge swipe", "Dock swipe", "Swipe sensitivity") +
     on(Page.PANEL, "Control centre tiles", "Tile columns", "Tile shape", "Media controls", "Brightness and volume sliders", "Battery details", "Control centre background", "Control centre transparency") +
     on(Page.PRIVACY, "App lock", "Folder lock", "Security PIN", "Hidden apps") +
@@ -95,6 +105,7 @@ private enum class Page(val section: String, val title: String, val summary: Str
     TRANSPARENCY("System", "Privacy and Transparency", "Privacy policy, your data, permissions, delete data", "privacy policy terms data collection third party permissions delete clear security support transparency google"),
     PROFILES("System", "Profiles", "Three independent home screens", "profile branch work personal rename switch"),
     ACCESS("System", "Permissions", "Default home, badges, navigation", "default home permission notification badges accessibility brightness do not disturb"),
+    ABOUT("Vyom+", "About Vyom+", "Created by Shiva", "about version creator shiva stg signature"),
     BACKUP("System", "Backup and restore", "Save or restore your setup", "backup restore export import file"),
 }
 
@@ -127,10 +138,10 @@ fun SettingsScreen(
         AnimatedContent(
             targetState = page, modifier = Modifier.weight(1f).fillMaxWidth(), label = "settings",
             transitionSpec = {
-                val time = if (LP.anim) 240 else 0
                 val side = if (targetState == null) -1 else 1
-                (slideInHorizontally(tween(time, easing = LinearOutSlowInEasing)) { side * it / 5 } + fadeIn(tween(time))) togetherWith
-                    (slideOutHorizontally(tween(time)) { -side * it / 5 } + fadeOut(tween(time / 2)))
+                val slide = IntOffset.VisibilityThreshold
+                (slideInHorizontally(Motion.page(slide)) { side * it / 3 } + fadeIn(Motion.page()) + scaleIn(Motion.page(), .96f)) togetherWith
+                    (slideOutHorizontally(Motion.page(slide)) { -side * it / 4 } + fadeOut(Motion.leave()))
             },
         ) { shownPage ->
             Column(
@@ -208,6 +219,7 @@ fun SettingsScreen(
                     Page.PROFILES -> ProfilesPage()
                     Page.ACCESS -> AccessPage()
                     Page.BACKUP -> BackupPage(repo)
+                    Page.ABOUT -> AboutPage()
                 }
                 }
                 Spacer(Modifier.height(24.dp))
@@ -220,7 +232,7 @@ fun SettingsScreen(
 
 @Composable
 private fun Card(title: String, content: @Composable ColumnScope.() -> Unit) {
-    VxCard {
+    VxCard(Modifier.animateContentSize(Motion.page())) {
         Mono(title, LocalAccent.current, 11, 1.5f)
         content()
     }
@@ -308,7 +320,7 @@ private val Page.icon: String get() = when (this) {
     Page.DOCK -> "shade"; Page.WIDGETS -> "edit"; Page.THEME -> "theme"; Page.CLOCK -> "alarm"; Page.LOCK -> "lock"
     Page.KEYPAD -> "security"; Page.ICONS -> "media"; Page.EFFECTS -> "sun"; Page.GESTURES -> "rotation"
     Page.PANEL -> "settings"; Page.PRIVACY -> "security"; Page.TRANSPARENCY -> "search"; Page.PROFILES -> "people"
-    Page.ACCESS -> "bell"; Page.BACKUP -> "data"
+    Page.ACCESS -> "bell"; Page.BACKUP -> "data"; Page.ABOUT -> "people"
 }
 
 private val Page.row get() = icon to tint
@@ -345,11 +357,26 @@ private fun Range(label: String, key: String, value: Int, range: IntRange, unit:
 }
 
 @Composable
+private fun VxSwitch(on: Boolean, change: (Boolean) -> Unit) {
+    val accent = LocalAccent.current
+    val x by animateDpAsState(if (on) 22.dp else 0.dp, Motion.control(Dp.VisibilityThreshold), label = "thumb")
+    // The thumb stretches while it travels, like something elastic.
+    val stretch = (minOf(x.value, 22f - x.value).coerceAtLeast(0f) * .6f).dp
+    val track by animateColorAsState(if (on) accent else Vx.Edge, label = "track")
+    Box(
+        Modifier.size(52.dp, 30.dp).clip(CircleShape).background(track)
+            .toggleable(on, role = Role.Switch, onValueChange = change).padding(3.dp),
+    ) {
+        Box(Modifier.offset(x = (x - stretch / 2).coerceIn(0.dp, 22.dp - stretch)).size(24.dp + stretch, 24.dp).clip(CircleShape).background(Color.White))
+    }
+}
+
+@Composable
 private fun Toggle(label: String, key: String, value: Boolean) {
     Found(label) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Mono(label, Vx.Ivory, 12, 0f, Modifier.weight(1f))
-        Switch(value, { LP.putBool(key, it) }, colors = SwitchDefaults.colors(checkedTrackColor = LocalAccent.current))
+        VxSwitch(value) { LP.putBool(key, it) }
     }
     }
 }
@@ -744,6 +771,7 @@ private fun PanelPage() {
 private fun EffectsPage() {
     Card("Motion") {
         Toggle("Animations", "anim", LP.anim)
+        Choice("Motion personality", listOf("Calm", "Alive", "Playful"), LP.motionStyle) { LP.putInt("motionStyle", it) }
         Choice("Page transition", listOf("Slide", "Fade", "Instant home", "Cube", "Depth"), LP.transitionStyle) { LP.putInt("transitionStyle", it) }
         Toggle("Haptics", "haptics", LP.haptics)
     }
@@ -752,7 +780,7 @@ private fun EffectsPage() {
         Range("Blur behind panels", "blur", LP.blur, 0..30)
         Note("Blur needs Android 12 or newer.")
     }
-    Reset("Reset effects", "anim", "transitionStyle", "haptics", "corner", "blur")
+    Reset("Reset effects", "anim", "motionStyle", "transitionStyle", "haptics", "corner", "blur")
 }
 
 @Composable

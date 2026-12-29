@@ -173,14 +173,23 @@ def clone_app(label, pkg):
     if not tap(r"^Search apps$"): log("no search box: " + screen()); return False
     sh(["shell", "input", "text", label]); time.sleep(2); sh(["shell", "input", "keyevent", "4"]); time.sleep(2)
     if not tap(r"^Clone$", scroll=False): log(f"no Clone button for {label}: " + screen()); return False
-    uid = clone_user(); last = ""; installer_seen = False
-    for i in range(20):
+    uid = clone_user(); last = ""; installer_seen = False; allowed = False; confirmed = 0
+    for i in range(30):
         time.sleep(3)
         now = top().split(" u")[-1][:110] + " :: " + screen()[:200]
         if now != last: log(f"  clone step {i}: {now}"); last = now
         if i == 2: peek(label)
         if "packageinstaller" in top() and not installer_seen:
             installer_seen = True; time.sleep(3); peek(label + " installer")
+        t = top()
+        if "com.android.settings" in t and not allowed:
+            allowed = True; time.sleep(3); peek(label + " permission screen")
+            # stands for the person turning on "Allow from this source", then going back
+            log("  allow switch: " + both(["shell", "appops", "set", "--user", uid, PKG, "REQUEST_INSTALL_PACKAGES", "allow"])[:150])
+            time.sleep(2); sh(["shell", "input", "keyevent", "4"]); time.sleep(4); log("  clone step back from Settings: " + top().split(" u")[-1][:100])
+            continue
+        if "packageinstaller" in t and confirmed < 3:
+            confirmed += 1
         if i >= 2 and not s_visible(): press_continue()
         if cloned(uid, pkg): log(f"RESULT {label}: installed in profile {uid}"); tap(r"^OK$", tries=1, scroll=False); return True
         s = screen()

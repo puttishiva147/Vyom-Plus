@@ -174,6 +174,7 @@ class CloneSetupActivity : Activity() {
  * only installs APKs of apps that are already installed on this phone.
  */
 class CloneAgentActivity : Activity() {
+    private val ALLOW_INSTALLS = 7
     private var session = -1
     private var receiver: BroadcastReceiver? = null
     private val statusAction = "com.shiva.vyomplus.CLONE_STATUS"
@@ -230,6 +231,11 @@ class CloneAgentActivity : Activity() {
         val genuine = paths.isNotEmpty() && paths.all { File(it).canonicalPath.startsWith("/data/app/") && it.endsWith(".apk") } &&
             packageManager.getPackageArchiveInfo(paths[0], 0)?.packageName == pkg
         if (!genuine) { done("This app cannot be cloned"); return }
+        // The clone space has its own "install unknown apps" switch, and copying an app needs it.
+        if (!packageManager.canRequestPackageInstalls()) {
+            ask("One permission first", "Android needs you to allow Vyom+ to install apps in the clone space. On the next screen turn on \"Allow from this source\", then go back.") { openInstallPermission() }
+            return
+        }
         Toast.makeText(this, "Copying the app…", Toast.LENGTH_SHORT).show()
         val sender = listen()
         Thread {
@@ -248,6 +254,21 @@ class CloneAgentActivity : Activity() {
                 }
             } catch (e: Exception) { runOnUiThread { done("Clone failed: ${e.message}") } }
         }.start()
+    }
+
+    private fun openInstallPermission() {
+        try {
+            @Suppress("DEPRECATION")
+            startActivityForResult(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, android.net.Uri.parse("package:$packageName")), ALLOW_INSTALLS)
+        } catch (e: Exception) { done("Open the phone's Settings, search \"Install unknown apps\", and allow the Vyom+ that carries the work badge. Then clone again.") }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != ALLOW_INSTALLS) return
+        if (packageManager.canRequestPackageInstalls()) install(intent.getStringExtra("pkg").orEmpty())
+        else done("Installing was not allowed, so the app was not cloned. Clone it again to try once more.")
     }
 
     private fun uninstall(pkg: String) {

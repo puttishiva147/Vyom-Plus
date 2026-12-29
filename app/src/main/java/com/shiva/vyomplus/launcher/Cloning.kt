@@ -50,9 +50,7 @@ object Cloning {
     private fun agentIntent() = Intent(ACTION_AGENT).addCategory(Intent.CATEGORY_DEFAULT)
 
     /** True once the clone space exists and can be reached from here. */
-    fun ready(ctx: Context) = ctx.packageManager.queryIntentActivities(agentIntent(), 0).also { found ->
-        android.util.Log.i("VYOMTEST", "agent from user ${Process.myUserHandle()}: " + found.map { it.activityInfo.packageName + "/" + it.activityInfo.name })
-    }.isNotEmpty()
+    fun ready(ctx: Context) = ctx.packageManager.queryIntentActivities(agentIntent(), 0).isNotEmpty()
 
     fun canSetUp(ctx: Context) = try {
         policy(ctx).isProvisioningAllowed(DevicePolicyManager.ACTION_PROVISION_MANAGED_PROFILE)
@@ -108,7 +106,7 @@ object Cloning {
             if (policy(ctx).isProfileOwnerApp(ctx.packageName)) finishSetUp(ctx)
             // Outside the clone space the agent must not answer, or it would compete with the forwarder.
             else setEnabled(ctx, CloneAgentActivity::class.java, false)
-        } catch (e: Exception) { android.util.Log.i("VYOMTEST", "setup failed: $e") }
+        } catch (_: Exception) { }
     }
 
     /** Only does anything inside the profile Vyom+ owns. */
@@ -117,24 +115,18 @@ object Cloning {
         if (!dpm.isProfileOwnerApp(ctx.packageName)) return
         val admin = admin(ctx)
         dpm.setProfileName(admin, "Vyom+ Clones")
-        android.util.Log.i("VYOMTEST", "step ok: dpm.setProfileName user ${Process.myUserHandle()}")
         dpm.clearCrossProfileIntentFilters(admin)
-        android.util.Log.i("VYOMTEST", "step ok: dpm.clearCrossProfileIntentFilters user ${Process.myUserHandle()}")
         dpm.addCrossProfileIntentFilter(
             admin, IntentFilter(ACTION_AGENT).apply { addCategory(Intent.CATEGORY_DEFAULT) },
-            DevicePolicyManager.FLAG_PARENT_CAN_ACCESS_MANAGED,
+            // The name reads backwards: this is the direction "asked in the parent, answered in the clone space".
+            DevicePolicyManager.FLAG_MANAGED_CAN_ACCESS_PARENT,
         )
-        android.util.Log.i("VYOMTEST", "step ok: add filter user ${Process.myUserHandle()}")
         dpm.clearUserRestriction(admin, UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES)
-        android.util.Log.i("VYOMTEST", "step ok: dpm.clearUserRestriction user ${Process.myUserHandle()}")
         dpm.setProfileEnabled(admin)
-        android.util.Log.i("VYOMTEST", "step ok: dpm.setProfileEnabled user ${Process.myUserHandle()}")
         // The app may have started before it owned the profile, which switches the agent off; turn it on again.
         setEnabled(ctx, CloneAgentActivity::class.java, true)
-        android.util.Log.i("VYOMTEST", "step ok: setEnabled user ${Process.myUserHandle()}")
         // The clone space needs no second launcher.
         setEnabled(ctx, HomeActivity::class.java, false)
-        android.util.Log.i("VYOMTEST", "step ok: setEnabled user ${Process.myUserHandle()}")
     }
 
     private fun setEnabled(ctx: Context, component: Class<*>, enabled: Boolean) {

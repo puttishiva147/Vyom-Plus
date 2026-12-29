@@ -147,6 +147,9 @@ def clone_app(label, pkg):
         tap(r"^(Continue|Install|OK)$", tries=1, scroll=False)
     log(f"RESULT {label}: NOT cloned :: " + screen()); return False
 
+def launch_clone_of(label, pkg):
+    u = clone_user(); log(f"RESULT {label}: present in profile {u}: {cloned(u, pkg)}")
+
 def launch_clone(label, pkg):
     uid = clone_user()
     sh(["shell", "am", "force-stop", "--user", "all", pkg])
@@ -181,6 +184,7 @@ def main(target):
     install("new.apk"); ok = provision("NEW BUILD"); mp_log("NEW BUILD")
     if not ok: return
     time.sleep(10)
+    if clone_app("Clock", "com.google.android.deskclock"): launch_clone_of("system app Clock", "com.google.android.deskclock")
     if clone_app("F-Droid", "org.fdroid.fdroid"):
         launch_clone("F-Droid", "org.fdroid.fdroid"); open_original("org.fdroid.fdroid")
         sh(["reboot"], 30); time.sleep(20); sh(["wait-for-device"], 300)

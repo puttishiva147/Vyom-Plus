@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [google_apis]
+        target: [google_apis, google_apis_playstore]
     steps:
       - uses: actions/checkout@v4
         with:

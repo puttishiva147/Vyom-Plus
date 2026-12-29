@@ -138,14 +138,20 @@ def clone_app(label, pkg):
     if not tap(r"^Search apps$"): log("no search box: " + screen()); return False
     sh(["shell", "input", "text", label]); time.sleep(2); sh(["shell", "input", "keyevent", "4"]); time.sleep(2)
     if not tap(r"^Clone$", scroll=False): log(f"no Clone button for {label}: " + screen()); return False
-    uid = clone_user()
+    uid = clone_user(); last = ""
     for i in range(20):
         time.sleep(3)
+        now = top().split(" u")[-1][:110] + " :: " + screen()[:200]
+        if now != last: log(f"  clone step {i}: {now}"); last = now
         if cloned(uid, pkg): log(f"RESULT {label}: installed in profile {uid}"); tap(r"^OK$", tries=1, scroll=False); return True
         s = screen()
         if re.search(r"did not work|refused|does not allow|cannot be cloned|not reachable", s, re.I): break
         tap(r"^(Continue|Install|OK)$", tries=1, scroll=False)
-    log(f"RESULT {label}: NOT cloned :: " + screen()); return False
+    log(f"RESULT {label}: NOT cloned :: " + screen())
+    lc = sh(["logcat", "-d", "-v", "brief"], 90).splitlines()
+    hits = [l for l in lc if re.search(r"CloneAgent|CLONE_AGENT|IntentForwarder|AndroidRuntime|PackageInstaller.*(shiva|fail)|shiva.*(Exception|denied|Denial|blocked)|Background activity|BAL_BLOCK", l, re.I)]
+    for l in hits[-14:]: log(re.sub(r"\(\s*\d+\)", "", l)[:260])
+    return False
 
 def launch_clone_of(label, pkg):
     u = clone_user(); log(f"RESULT {label}: present in profile {u}: {cloned(u, pkg)}")

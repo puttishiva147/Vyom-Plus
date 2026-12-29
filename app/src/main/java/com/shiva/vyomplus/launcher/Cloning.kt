@@ -118,7 +118,8 @@ object Cloning {
         dpm.clearCrossProfileIntentFilters(admin)
         dpm.addCrossProfileIntentFilter(
             admin, IntentFilter(ACTION_AGENT).apply { addCategory(Intent.CATEGORY_DEFAULT) },
-            DevicePolicyManager.FLAG_PARENT_CAN_ACCESS_MANAGED,
+            // The name reads backwards: this is the direction "asked in the parent, answered in the clone space".
+            DevicePolicyManager.FLAG_MANAGED_CAN_ACCESS_PARENT,
         )
         dpm.clearUserRestriction(admin, UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES)
         dpm.setProfileEnabled(admin)

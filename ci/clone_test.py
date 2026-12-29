@@ -69,25 +69,27 @@ def mp_log(tag):
     log(f"--- {tag}: provisioning log ---")
     for l in seen[:22]: log(l)
 
+def both(cmd, t=90):
+    r = subprocess.run(["adb"] + cmd, capture_output=True, text=True, timeout=t, errors="replace")
+    return " ".join((r.stdout + " " + r.stderr).split())
+
 def diagnose(tag):
     log(f"--- {tag}: why not ready ---")
-    seen = []
-    for l in sh(["logcat", "-d", "-v", "brief", "-s", "VYOMTEST"], 90).splitlines():
-        l = re.sub(r"^.*?: ", "", l)[:200]
-        if l not in seen: seen.append(l)
-    for l in seen[:25]: log("app: " + l)
-    d = sh(["shell", "dumpsys", "package"], 120)
-    for l in [l.strip() for l in d.splitlines() if re.search(r"cross|forward", l, re.I)][:12]: log("pm cross: " + l[:200])
-    log("query shell u0: " + " ".join(sh(["shell", "pm", "query-activities", "--user", "0", "-a", "android.intent.action.DIAL"]).split())[:200])
-    x = sh(["shell", "dumpsys", "package"], 120).splitlines()
-    for i, l in enumerate(x):
-        if re.search(r"cross.?profile ?intent|CrossProfileIntent", l, re.I):
-            log("pm: " + " / ".join(z.strip() for z in x[i:i+8])[:400]); break
-    else: log("pm: no cross-profile section")
-    n = [l.strip() for l in x if "CLONE_AGENT" in l or "IntentForwarder" in l]
-    log("pm lines: " + str(n[:8])[:500])
-    log("am start from user 0: " + " ".join(sh(["shell", "am", "start", "-W", "--user", "0", "-a", PKG + ".CLONE_AGENT", "-c", "android.intent.category.DEFAULT"]).split())[:300])
-    time.sleep(3); log("top: " + top() + " :: " + screen()[:150]); sh(["shell", "input", "keyevent", "4"])
+    u = clone_user() or "10"
+    A = PKG + ".CLONE_AGENT"; D = "android.intent.category.DEFAULT"
+    log("root: " + both(["root"])); time.sleep(8); sh(["wait-for-device"])
+    log("u" + u + " query: " + both(["shell", "cmd", "package", "query-activities", "--user", u, "-a", A, "-c", D])[:400])
+    log("u0 query: " + both(["shell", "cmd", "package", "query-activities", "--user", "0", "-a", A, "-c", D])[:300])
+    x = both(["shell", "abx2xml /data/system/users/0/package-restrictions.xml /data/local/tmp/r.xml; cat /data/local/tmp/r.xml"])
+    k = x.find("crossProfile-intent-filters")
+    log("stored in user 0: " + (x[k:k+200] if k >= 0 else "no cross-profile section"))
+    for m in re.finditer(r"<item [^>]*targetUserId[^>]*>.{0,260}", x):
+        if "shiva" in m.group(0): log("our filter: " + m.group(0)[:420]); break
+    else: log("our filter is NOT stored; filters: " + str(len(re.findall("targetUserId", x))))
+    log("user state: " + both(["shell", "dumpsys user | grep -E -A6 'UserInfo\\{" + u + ":' | head -20"])[:500])
+    log("forward dial from profile: " + both(["shell", "cmd", "package", "query-activities", "--brief", "--user", u, "-a", "android.intent.action.DIAL"])[:200])
+    log("am start from user 0: " + both(["shell", "am", "start", "-W", "--user", "0", "-a", A, "-c", D])[:250])
+    time.sleep(3); log("top: " + top()); sh(["shell", "input", "keyevent", "4"])
 
 def open_cloning():
     sh(["shell", "am", "force-stop", PKG])

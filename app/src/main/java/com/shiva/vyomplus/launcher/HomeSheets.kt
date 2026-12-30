@@ -2,6 +2,7 @@
 
 package com.shiva.vyomplus.launcher
 
+import com.shiva.vyomplus.ui.fall
 import com.shiva.vyomplus.ui.arrive
 import android.appwidget.AppWidgetProviderInfo
 import android.content.Context
@@ -215,7 +216,7 @@ fun FolderPopup(
             Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
                 row.forEach { app ->
                     Column(
-                        Modifier.weight(1f).combinedClickable(onClick = { onClose(); onLaunch(app) }, onLongClick = { removing = app.pkg }),
+                        Modifier.weight(1f).fall(members.indexOf(app)).combinedClickable(onClick = { onClose(); onLaunch(app) }, onLongClick = { removing = app.pkg }),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         AppIcon(repo, app.pkg, 52.dp)

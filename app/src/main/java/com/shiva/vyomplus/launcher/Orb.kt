@@ -135,6 +135,28 @@ class Orb(private val service: AccessibilityService) {
         }
     }
 
+    /** A thrown ball keeps going, then settles against the edge with a bounce. */
+    private fun throwBall(view: View, p: WindowManager.LayoutParams, vx: Float, vy: Float, done: () -> Unit) {
+        val screen = service.resources.displayMetrics
+        val fromX = p.x
+        val fromY = p.y
+        var toX = (p.x + vx * .16f).toInt().coerceIn(0, screen.widthPixels - p.width)
+        val toY = (p.y + vy * .16f).toInt().coerceIn((screen.heightPixels * .03f).toInt(), (screen.heightPixels * .9f).toInt())
+        if (LP.orbSnap) toX = if (toX + p.width / 2 > screen.widthPixels / 2) screen.widthPixels - p.width else 0
+        android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 460
+            interpolator = android.view.animation.OvershootInterpolator(1.5f)
+            addUpdateListener {
+                val t = it.animatedValue as Float
+                p.x = (fromX + (toX - fromX) * t).toInt()
+                p.y = (fromY + (toY - fromY) * t).toInt()
+                try { windows.updateViewLayout(view, p) } catch (e: Exception) { it.cancel() }
+                if (it.animatedFraction >= 1f) { p.x = toX; p.y = toY; done() }
+            }
+            start()
+        }
+    }
+
     @SuppressLint("ViewConstructor", "ClickableViewAccessibility")
     private inner class ButtonView(context: Context, private val p: WindowManager.LayoutParams) : View(context) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -143,6 +165,7 @@ class Orb(private val service: AccessibilityService) {
         private var startX = 0
         private var startY = 0
         private var dragging = false
+        private val speed = android.view.VelocityTracker.obtain()
         private val rest = Runnable { if (LP.orbIdle) animate().alpha(LP.orbAlpha / 100f * .65f).setDuration(400).start() }
         private var held = false
         private var waitingSecond = false
@@ -210,6 +233,8 @@ class Orb(private val service: AccessibilityService) {
         }
 
         override fun onTouchEvent(event: MotionEvent): Boolean {
+            // Measured on screen positions: the window itself moves under the finger.
+            MotionEvent.obtain(event).let { it.setLocation(event.rawX, event.rawY); if (event.actionMasked == MotionEvent.ACTION_DOWN) speed.clear(); speed.addMovement(it); it.recycle() }
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     removeCallbacks(rest); animate().cancel(); alpha = 1f
@@ -226,13 +251,14 @@ class Orb(private val service: AccessibilityService) {
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     removeCallbacks(hold)
                     if (dragging) {
-                        val screen = context.resources.displayMetrics
-                        val right = p.x + width / 2 > screen.widthPixels / 2
-                        if (LP.orbSnap) p.x = if (right) screen.widthPixels - width else 0
-                        windows.updateViewLayout(this, p)
-                        store.edit().putBoolean("right", right).putFloat("x", (p.x.toFloat() / screen.widthPixels).coerceIn(0f, .95f))
-                            .putFloat("y", (p.y.toFloat() / screen.heightPixels).coerceIn(.03f, .9f)).apply()
-                        orbBuzz(context)
+                        speed.computeCurrentVelocity(1000)
+                        throwBall(this, p, speed.xVelocity, speed.yVelocity) {
+                            val screen = context.resources.displayMetrics
+                            store.edit().putBoolean("right", p.x + width / 2 > screen.widthPixels / 2)
+                                .putFloat("x", (p.x.toFloat() / screen.widthPixels).coerceIn(0f, .95f))
+                                .putFloat("y", (p.y.toFloat() / screen.heightPixels).coerceIn(.03f, .9f)).apply()
+                            orbBuzz(context)
+                        }
                     } else if (event.actionMasked == MotionEvent.ACTION_UP && !held) {
                         // A single tap only waits for a second one when a double tap does something.
                         if (LP.orbDouble == 1) act(LP.orbTap)

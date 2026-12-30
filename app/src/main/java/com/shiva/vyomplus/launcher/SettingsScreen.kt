@@ -645,7 +645,7 @@ private fun TideCard() {
     LaunchedEffect(LP.tide) { VyomPlusA11y.instance?.syncTide() }
     Card("Waterdrop notch") {
         Toggle("Tide around the notch", "tide", LP.tide)
-        Note("A rim around the camera shows charging, music and a countdown. News pours out below it. Touch just below the camera to open music, timers, torch and notifications; swipe up to close. Hidden when the phone is sideways and on the lock screen.")
+        Note("Music shows as a small pill around the camera. News, notifications and calls drop out of it. Touch just below the camera to open music, timers, torch and notifications; swipe up to close. Hidden when the phone is sideways and on the lock screen.")
         if (LP.tide) {
             Toggle("Show new notifications", "tideNotes", LP.tideNotes)
             Note("Music and notifications need notification access.")

@@ -145,4 +145,14 @@ QR scanning uses Google Play services' code scanner (`play-services-code-scanner
 - 0.28.1: Tide cards cover the system popup, with call Answer/Decline and notification buttons and smooth exit; music pill; redrawn assistive ball.
 - 0.29.0: icons fall with gravity and bounce; the ball can be thrown; lighter home swiping; lock player play/pause follows the player; volume slider on the lock screen.
 - 0.29.1: ball looks as before; its menu is plain and single-colour; smaller notch cards.
+- 0.29.2: switch knobs visible with any accent colour; ball menu buttons drop in.
+- 0.30.0: control centre from a right-side pull in any app; TV mouse tab always listed; unknown voice sentences are searched; copyable TV report.
+- 0.30.1: App Library opens without bounce or falling icons; calmer press feedback.
+- 0.31.0: circular action dial from the ball or a chosen edge; notification card with sender picture; faster page turning.
+- 0.32.0: edge sidebar replaces the floating ball; left pull shows Vyom+ notifications; control centre editor with colours, shapes, icons and drag; compact floating notification card.
+- 0.29.2: switches stay visible with a light accent colour.
+- 0.30.0: control centre from a right-side pull in any app; TV mouse tab always listed; unknown voice sentences are searched; copyable TV report.
+- 0.30.1: App Library opens without bounce or falling icons; calmer press feedback.
+- 0.31.0: circular action dial from the ball or a chosen edge; notification card with sender picture; faster page turning.
+- 0.32.0: edge sidebar replaces the floating ball; left pull shows Vyom+ notifications; control centre editor with colours, shapes, icons and drag; compact floating notification card.
 - 0.26.0: app cloning fixed: setup stays inside Android, and the launcher can now reach the clone space.

@@ -495,7 +495,7 @@ fun HomeRoot(vm: HomeViewModel, widgets: WidgetController, onAddWidget: (AppWidg
         ) {
             val depth by animateFloatAsState(if (overlay != Overlay.None) 1f else 0f, Motion.page(), label = "depth")
             LaunchedEffect(HomeSignal.resume) { Motion.drop() }
-            LaunchedEffect(overlay) { if (overlay == Overlay.Library || overlay is Overlay.Folder) Motion.drop() }
+            LaunchedEffect(overlay) { if (overlay is Overlay.Folder) Motion.drop() }
             Box(Modifier.fillMaxSize().graphicsLayer {
                 val s = 1f - depth * .07f
                 scaleX = s; scaleY = s
@@ -528,8 +528,10 @@ fun HomeRoot(vm: HomeViewModel, widgets: WidgetController, onAddWidget: (AppWidg
                     HorizontalPager(
                         state = pager,
                         // Stiff and without bounce, so a page is where the finger sent it at once.
-                        flingBehavior = PagerDefaults.flingBehavior(pager, snapAnimationSpec = androidx.compose.animation.core.spring(1f, 900f, .5f)),
-                        beyondBoundsPageCount = 1, // neighbours are ready before the swipe reaches them
+                        flingBehavior = PagerDefaults.flingBehavior(pager, snapAnimationSpec = androidx.compose.animation.core.spring(1f, 900f, .5f),
+                            // A fifth of the way is enough to turn the page.
+                            snapPositionalThreshold = .2f),
+                        beyondBoundsPageCount = 4, // every page stays built, so no widget is created in the middle of a swipe
                         modifier = Modifier.fillMaxSize(),
                         userScrollEnabled = drag == null && resizing == null,
                     ) { page ->

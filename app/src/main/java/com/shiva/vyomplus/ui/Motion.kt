@@ -110,7 +110,7 @@ object Motion {
 
     private val slide get() = IntOffset.VisibilityThreshold
 
-    fun fromLeft(): EnterTransition = slideInHorizontally(panel(slide)) { -it / 3 } + fadeIn(page()) + scaleIn(panel(), .94f)
+    fun fromLeft(): EnterTransition = slideInHorizontally(androidx.compose.animation.core.spring(1f, 600f, slide)) { -it / 4 } + fadeIn(page())
     fun toLeft(): ExitTransition = slideOutHorizontally(leave(slide)) { -it / 3 } + fadeOut(leave())
     fun fromTop(): EnterTransition = slideInVertically(panel(slide)) { -it / 3 } + fadeIn(page())
     fun toTop(): ExitTransition = slideOutVertically(leave(slide)) { -it / 3 } + fadeOut(leave())
@@ -170,7 +170,7 @@ object PressIndication : Indication {
                 interactionSource.interactions.collect { i ->
                     when (i) {
                         is PressInteraction.Press -> launch { depth.animateTo(1f, spring(1f, 1400f)) }
-                        is PressInteraction.Release, is PressInteraction.Cancel -> launch { depth.animateTo(0f, Motion.control()) }
+                        is PressInteraction.Release, is PressInteraction.Cancel -> launch { depth.animateTo(0f, spring(1f, 700f)) }
                     }
                 }
             }

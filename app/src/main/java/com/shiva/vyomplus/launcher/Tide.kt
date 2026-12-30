@@ -72,6 +72,7 @@ class Tide(private val service: AccessibilityService) {
         val title: String, val text: String, val icon: Drawable?, val open: PendingIntent?,
         val app: String = "", val key: String = "", val big: Boolean = false, val reply: Boolean = false,
         val actions: List<NoteButton> = emptyList(), val call: IncomingCall? = null,
+        val face: Drawable? = null,
     )
     private var card: CardView? = null
     private val answered = HashSet<String>()
@@ -181,7 +182,7 @@ class Tide(private val service: AccessibilityService) {
                 answered.retainAll(notes.map { it.key }.toSet())
                 val fresh = visible.firstOrNull { !it.ongoing && it.call == null && seenNotes.add(it.key + it.text) }
                 if (ringing != null && LP.tideNotes) {
-                    if (card?.news?.key != ringing.key) say(News(ringing.title.ifBlank { ringing.app }, "Incoming call", icon(ringing.pkg), ringing.open, ringing.app, ringing.key, big = true, call = ringing.call))
+                    if (card?.news?.key != ringing.key) say(News(ringing.title.ifBlank { ringing.app }, "Incoming call", icon(ringing.pkg), ringing.open, ringing.app, ringing.key, big = true, call = ringing.call, face = ringing.face))
                 } else {
                     // The call was answered, missed or ended: its card leaves at once.
                     if (card?.news?.call != null) card?.leave()
@@ -191,6 +192,7 @@ class Tide(private val service: AccessibilityService) {
                             if (secret) fresh.app else fresh.title.ifBlank { fresh.app }, if (secret) "New notification" else fresh.text,
                             icon(fresh.pkg), fresh.open, fresh.app, fresh.key, big = fresh.loud,
                             reply = !secret && fresh.canReply, actions = if (secret) emptyList() else fresh.buttons,
+                            face = if (secret) null else fresh.face,
                         ))
                     }
                 }
@@ -408,7 +410,7 @@ class Tide(private val service: AccessibilityService) {
         private var leaving = false
 
         /** Tall enough to hide the system popup and its buttons. */
-        val tall = if (news.big) maxOf(notch.bottom + dp(116f), dp(172f)) else maxOf(notch.bottom + dp(6f), dp(34f))
+        val tall = if (news.big) notch.bottom + dp(130f) else maxOf(notch.bottom + dp(6f), dp(34f))
 
         private fun run(to: Float, time: Long, curve: android.view.animation.Interpolator, end: () -> Unit = {}) {
             animator?.cancel()
@@ -454,9 +456,10 @@ class Tide(private val service: AccessibilityService) {
             val l = mix(notch.left, margin, shownBy)
             val r = mix(notch.right, if (n.big) width - margin else notch.right + side, shownBy)
             val h = mix(notch.bottom, tall, shownBy)
-            val shape = drop(l, r, h, dp(if (n.big) 26f else 18f))
+            val shape = if (n.big) Path().apply { addRoundRect(l, mix(notch.top, notch.bottom, shownBy), r, h, dp(26f), dp(26f), Path.Direction.CW) }
+            else drop(l, r, h, dp(18f))
             paint.style = Paint.Style.FILL
-            paint.color = 0xFF000000.toInt()
+            paint.color = if (n.big) 0xFF18181B.toInt() else 0xFF000000.toInt()
             canvas.drawPath(shape, paint)
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = dp(1f)
@@ -477,20 +480,28 @@ class Tide(private val service: AccessibilityService) {
             } else {
                 val x = margin + dp(16f)
                 val end = width - margin - dp(16f)
-                // The app and its name sit beside the camera, so no band is left empty.
-                val line = maxOf(notch.centerY(), dp(16f))
+                val top = notch.bottom
+                val size = dp(42f)
                 val icon = n.icon
-                if (icon != null) { icon.setBounds(x.toInt(), (line - dp(9f)).toInt(), (x + dp(18f)).toInt(), (line + dp(9f)).toInt()); icon.draw(canvas) }
-                canvas.words(paint, n.app, x + dp(24f), line + dp(4f), 11f, 0x99FFFFFF.toInt(), notch.left - dp(8f) - x - dp(24f))
-                val top = maxOf(notch.bottom, line + dp(14f))
-                canvas.words(paint, n.title, x, top + dp(20f), if (n.call != null) 19f else 15f, -1, end - x, bold = true)
-                paint.textSize = dp(13f)
+                val picture = n.face ?: icon
+                var tx = x
+                if (picture != null) {
+                    canvas.save()
+                    canvas.clipPath(Path().apply { addCircle(x + size / 2, top + dp(12f) + size / 2, size / 2, Path.Direction.CW) })
+                    picture.setBounds(x.toInt(), (top + dp(12f)).toInt(), (x + size).toInt(), (top + dp(12f) + size).toInt())
+                    picture.draw(canvas)
+                    canvas.restore()
+                    tx = x + size + dp(12f)
+                }
+                canvas.words(paint, n.app, end, top + dp(27f), 10.5f, 0x80FFFFFF.toInt(), dp(80f), Paint.Align.RIGHT)
+                canvas.words(paint, n.title, tx, top + dp(28f), 15f, -1, end - tx - dp(86f), bold = true)
                 val message = n.text.replace('\n', ' ')
-                var cutAt = paint.breakText(message, true, end - x, null)
+                paint.textSize = dp(13f)
+                var cutAt = paint.breakText(message, true, end - tx, null)
                 if (cutAt < message.length) message.lastIndexOf(' ', cutAt).let { if (it > 0) cutAt = it }
-                canvas.words(paint, message.take(cutAt), x, top + dp(42f), 13f, 0xCCFFFFFF.toInt(), end - x)
-                if (cutAt < message.length) canvas.words(paint, message.drop(cutAt).trim(), x, top + dp(60f), 13f, 0xCCFFFFFF.toInt(), end - x)
-                val y = tall - dp(46f)
+                canvas.words(paint, message.take(cutAt), tx, top + dp(48f), 13f, 0xD9FFFFFF.toInt(), end - tx)
+                if (cutAt < message.length) canvas.words(paint, message.drop(cutAt).trim(), tx, top + dp(65f), 13f, 0xD9FFFFFF.toInt(), end - tx)
+                val y = tall - dp(48f)
                 val call = n.call
                 if (call != null) {
                     val half = (end - x - dp(12f)) / 2

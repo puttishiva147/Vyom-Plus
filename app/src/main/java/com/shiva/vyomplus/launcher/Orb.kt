@@ -1,6 +1,6 @@
 package com.shiva.vyomplus.launcher
 
-/* The Vyom Orb: a floating button that opens a ring of phone actions, drawn over every app by the
+/* The edge sidebar: a swipe from one edge opens a slim rail of phone actions, drawn over every app by the
    accessibility service. */
 
 import android.accessibilityservice.AccessibilityService
@@ -51,7 +51,7 @@ class Orb(private val service: AccessibilityService) {
     private val windows = service.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val store = service.getSharedPreferences("vyomplus_orb", Context.MODE_PRIVATE)
     private val torch = Torch(service)
-    private var button: ButtonView? = null
+    private var button: View? = null
     private var menu: MenuView? = null
     private val density = service.resources.displayMetrics.density
 
@@ -65,14 +65,7 @@ class Orb(private val service: AccessibilityService) {
     fun show() {
         hide()
         torch.start()
-        val size = (LP.orbSize * density).toInt()
-        val screen = service.resources.displayMetrics
-        val p = params(size, size)
-        p.x = if (LP.orbSnap) { if (store.getBoolean("right", true)) screen.widthPixels - size else 0 }
-        else (store.getFloat("x", .85f) * screen.widthPixels).toInt()
-        p.y = (store.getFloat("y", .45f) * screen.heightPixels).toInt()
-        button = try { ButtonView(service, p).also { windows.addView(it, p) } }
-        catch (e: Exception) { com.shiva.vyomplus.Health.note(service, "orb", e); null }
+        showHandle(LP.orbEdge)
     }
 
     fun hide() {
@@ -82,11 +75,57 @@ class Orb(private val service: AccessibilityService) {
         torch.stop()
     }
 
-    private fun openMenu() {
+    /** Instead of the ball: a thin mark on one edge; a swipe inward from it opens the circle there. */
+    @SuppressLint("ClickableViewAccessibility")
+    private fun showHandle(side: Int) {
+        val screen = service.resources.displayMetrics
+        val upright = side <= 2
+        val long = (150 * density).toInt()
+        val thick = (20 * density).toInt()
+        val p = params(if (upright) thick else long, if (upright) long else thick)
+        p.x = when (side) { 1 -> screen.widthPixels - thick; 2 -> 0; else -> (screen.widthPixels - long) / 2 }
+        p.y = when (side) { 3 -> (36 * density).toInt(); 4 -> (screen.heightPixels * .93f).toInt(); else -> (screen.heightPixels - long) / 2 }
+        val view = object : View(service) {
+            private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+            private var fromX = 0f
+            private var fromY = 0f
+            private var opened = false
+            override fun onDraw(canvas: Canvas) {
+                val bar = 4 * density
+                val length = 64 * density
+                val box = when (side) {
+                    1 -> RectF(width - bar - 2 * density, (height - length) / 2, width - 2 * density, (height + length) / 2)
+                    2 -> RectF(2 * density, (height - length) / 2, bar + 2 * density, (height + length) / 2)
+                    3 -> RectF((width - length) / 2, 2 * density, (width + length) / 2, bar + 2 * density)
+                    else -> RectF((width - length) / 2, height - bar - 2 * density, (width + length) / 2, height - 2 * density)
+                }
+                paint.color = 0x80FFFFFF.toInt()
+                canvas.drawRoundRect(box, bar / 2, bar / 2, paint)
+            }
+            override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+                // Keeps the phone's own back gesture off this short stretch of the edge.
+                if (Build.VERSION.SDK_INT >= 29) systemGestureExclusionRects = listOf(android.graphics.Rect(0, 0, width, height))
+            }
+            override fun onTouchEvent(event: MotionEvent): Boolean {
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> { fromX = event.rawX; fromY = event.rawY; opened = false }
+                    MotionEvent.ACTION_MOVE -> {
+                        val inward = when (side) { 1 -> fromX - event.rawX; 2 -> event.rawX - fromX; 3 -> event.rawY - fromY; else -> fromY - event.rawY }
+                        if (!opened && inward > 24 * density) { opened = true; orbBuzz(context); openMenu(side) }
+                    }
+                }
+                return true
+            }
+        }
+        button = try { view.also { windows.addView(it, p) } }
+        catch (e: Exception) { com.shiva.vyomplus.Health.note(service, "orb", e); null }
+    }
+
+    private fun openMenu(side: Int = LP.orbEdge) {
         closeMenu()
         val p = params(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT)
         button?.visibility = View.INVISIBLE
-        menu = try { MenuView(service).also { windows.addView(it, p) } }
+        menu = try { MenuView(service, side).also { windows.addView(it, p) } }
         catch (e: Exception) { button?.visibility = View.VISIBLE; null }
     }
 
@@ -127,172 +166,69 @@ class Orb(private val service: AccessibilityService) {
         try { service.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) { toast(service, "Could not open that") }
     }
 
-    private fun act(index: Int) {
-        when (val key = ORB_DOES[index.coerceIn(0, ORB_DOES.lastIndex)].first) {
-            "menu" -> openMenu()
-            "none" -> {}
-            else -> run(key)
-        }
-    }
-
-    /** A thrown ball keeps going, then settles against the edge with a bounce. */
-    private fun throwBall(view: View, p: WindowManager.LayoutParams, vx: Float, vy: Float, done: () -> Unit) {
-        val screen = service.resources.displayMetrics
-        val fromX = p.x
-        val fromY = p.y
-        var toX = (p.x + vx * .16f).toInt().coerceIn(0, screen.widthPixels - p.width)
-        val toY = (p.y + vy * .16f).toInt().coerceIn((screen.heightPixels * .03f).toInt(), (screen.heightPixels * .9f).toInt())
-        if (LP.orbSnap) toX = if (toX + p.width / 2 > screen.widthPixels / 2) screen.widthPixels - p.width else 0
-        android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 460
-            interpolator = android.view.animation.OvershootInterpolator(1.5f)
-            addUpdateListener {
-                val t = it.animatedValue as Float
-                p.x = (fromX + (toX - fromX) * t).toInt()
-                p.y = (fromY + (toY - fromY) * t).toInt()
-                try { windows.updateViewLayout(view, p) } catch (e: Exception) { it.cancel() }
-                if (it.animatedFraction >= 1f) { p.x = toX; p.y = toY; done() }
-            }
-            start()
-        }
-    }
-
     @SuppressLint("ViewConstructor", "ClickableViewAccessibility")
-    private inner class ButtonView(context: Context, private val p: WindowManager.LayoutParams) : View(context) {
-        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        private var downX = 0f
-        private var downY = 0f
-        private var startX = 0
-        private var startY = 0
-        private var dragging = false
-        private val speed = android.view.VelocityTracker.obtain()
-        private val rest = Runnable { if (LP.orbIdle) animate().alpha(LP.orbAlpha / 100f * .45f).setDuration(400).start() }
-        private var held = false
-        private var waitingSecond = false
-        private val hold = Runnable { if (!dragging && LP.orbHold != 1) { held = true; orbBuzz(context); act(LP.orbHold) } }
-        private val single = Runnable { waitingSecond = false; act(LP.orbTap) }
-
-        init {
-            contentDescription = "Vyom Orb"
-            alpha = LP.orbAlpha / 100f
-            postDelayed(rest, 3000)
-        }
-
-        override fun onDraw(canvas: Canvas) {
-            val c = width / 2f
-            val accent = accentArgb()
-            val style = LP.orbStyle
-            paint.style = Paint.Style.FILL
-            paint.color = when (style) { 1 -> accent; 2 -> 0x33101013; else -> 0xE6101013.toInt() }
-            canvas.drawCircle(c, c, c * .86f, paint)
-            paint.style = Paint.Style.STROKE
-            paint.strokeCap = Paint.Cap.ROUND
-            when (style) {
-                0 -> {
-                    // A pearl in a soft ring: calm, round, easy to find.
-                    paint.strokeWidth = c * .05f
-                    paint.color = 0x66FFFFFF
-                    canvas.drawCircle(c, c, c * .83f, paint)
-                    paint.style = Paint.Style.FILL
-                    paint.color = 0x1FFFFFFF
-                    canvas.drawCircle(c, c, c * .62f, paint)
-                    paint.color = 0xFFF4F2EE.toInt()
-                    canvas.drawCircle(c, c, c * .42f, paint)
-                    paint.color = accent
-                    canvas.drawCircle(c + c * .14f, c - c * .14f, c * .1f, paint)
-                }
-                1 -> { paint.style = Paint.Style.FILL; paint.color = 0xFFFFFFFF.toInt(); canvas.drawCircle(c, c, c * .28f, paint) }
-                2 -> { paint.strokeWidth = c * .18f; paint.color = accent; canvas.drawCircle(c, c, c * .68f, paint) }
-                else -> { paint.style = Paint.Style.FILL; paint.color = accent; canvas.drawCircle(c, c, c * .42f, paint) }
-            }
-        }
-
-        override fun onTouchEvent(event: MotionEvent): Boolean {
-            // Measured on screen positions: the window itself moves under the finger.
-            MotionEvent.obtain(event).let { it.setLocation(event.rawX, event.rawY); if (event.actionMasked == MotionEvent.ACTION_DOWN) speed.clear(); speed.addMovement(it); it.recycle() }
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    removeCallbacks(rest); animate().cancel(); alpha = 1f
-                    downX = event.rawX; downY = event.rawY; startX = p.x; startY = p.y; dragging = false; held = false
-                    orbBuzz(context)
-                    postDelayed(hold, ViewConfiguration.getLongPressTimeout().toLong())
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    val dx = event.rawX - downX
-                    val dy = event.rawY - downY
-                    if (!held && !dragging && hypot(dx, dy) > ViewConfiguration.get(context).scaledTouchSlop) { dragging = true; removeCallbacks(hold) }
-                    if (dragging) { p.x = startX + dx.toInt(); p.y = startY + dy.toInt(); windows.updateViewLayout(this, p) }
-                }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    removeCallbacks(hold)
-                    if (dragging) {
-                        speed.computeCurrentVelocity(1000)
-                        throwBall(this, p, speed.xVelocity, speed.yVelocity) {
-                            val screen = context.resources.displayMetrics
-                            store.edit().putBoolean("right", p.x + width / 2 > screen.widthPixels / 2)
-                                .putFloat("x", (p.x.toFloat() / screen.widthPixels).coerceIn(0f, .95f))
-                                .putFloat("y", (p.y.toFloat() / screen.heightPixels).coerceIn(.03f, .9f)).apply()
-                            orbBuzz(context)
-                        }
-                    } else if (event.actionMasked == MotionEvent.ACTION_UP && !held) {
-                        // A single tap only waits for a second one when a double tap does something.
-                        if (LP.orbDouble == 1) act(LP.orbTap)
-                        else if (waitingSecond) { removeCallbacks(single); waitingSecond = false; orbBuzz(context); act(LP.orbDouble) }
-                        else { waitingSecond = true; postDelayed(single, ViewConfiguration.getDoubleTapTimeout().toLong()) }
-                    }
-                    postDelayed(rest, 3000)
-                }
-            }
-            return true
-        }
-    }
-
-    @SuppressLint("ViewConstructor", "ClickableViewAccessibility")
-    private inner class MenuView(context: Context) : View(context) {
+    private inner class MenuView(context: Context, private val side: Int) : View(context) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val actions = orbItems().mapNotNull { key -> ORB_ACTIONS.firstOrNull { it.key == key && Build.VERSION.SDK_INT >= it.minSdk } }
-        private val columns = if (actions.size <= 4) actions.size.coerceAtLeast(1) else if (actions.size <= 6 || actions.size == 9) 3 else 4
-        private val rows = (actions.size + columns - 1) / columns
+        private val upright = side <= 2
+        private var grown = 0f
 
-        private fun panel(): RectF {
-            val w = minOf(width - 32 * density, columns * 90 * density + 24 * density)
-            val h = rows * 92 * density + 28 * density
-            return RectF((width - w) / 2f, (height - h) / 2f, (width + w) / 2f, (height + h) / 2f)
+        private val columns get() = if (upright) 1 else minOf(6, actions.size.coerceAtLeast(1))
+        private val rows get() = (actions.size + columns - 1) / columns
+        private val cellW get() = if (upright) 70 * density else (width - 24 * density) / columns
+        private val cellH get() = if (upright) minOf(60 * density, (height * .82f) / actions.size.coerceAtLeast(1)) else 66 * density
+
+        /** A slim rail on the chosen edge, floating a little clear of it. */
+        private fun rail(): RectF {
+            val w = cellW * columns + 8 * density
+            val h = cellH * rows + 16 * density
+            return when (side) {
+                1 -> RectF(width - w - 8 * density, (height - h) / 2, width - 8 * density, (height + h) / 2)
+                2 -> RectF(8 * density, (height - h) / 2, w + 8 * density, (height + h) / 2)
+                3 -> RectF((width - w) / 2, 40 * density, (width + w) / 2, 40 * density + h)
+                else -> RectF((width - w) / 2, height - h - 56 * density, (width + w) / 2, height - 56 * density)
+            }
         }
 
         private fun centre(i: Int): Pair<Float, Float> {
-            val p = panel()
-            val cell = (p.width() - 16 * density) / columns
-            return p.left + 8 * density + cell * (i % columns + .5f) to p.top + 14 * density + 92 * density * (i / columns) + 34 * density
+            val r = rail()
+            return r.left + 4 * density + cellW * (i % columns + .5f) to r.top + 8 * density + cellH * (i / columns + .5f)
         }
 
         override fun onAttachedToWindow() {
             super.onAttachedToWindow()
-            alpha = 0f; scaleX = .94f; scaleY = .94f
-            animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(180).start()
+            if (!LP.anim) { grown = 1f; return }
+            android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = 190
+                interpolator = android.view.animation.DecelerateInterpolator(2f)
+                addUpdateListener { grown = it.animatedValue as Float; invalidate() }
+                start()
+            }
         }
 
         override fun onDraw(canvas: Canvas) {
-            canvas.drawColor(0x99000000.toInt())
-            val box = panel()
+            canvas.drawColor((0x66 * grown).toInt() shl 24)
+            val box = rail()
+            val away = (1f - grown) * 90 * density
+            canvas.save()
+            canvas.translate(when (side) { 1 -> away; 2 -> -away; else -> 0f }, when (side) { 3 -> -away; 4 -> away; else -> 0f })
             paint.style = Paint.Style.FILL
-            paint.color = 0xFA111113.toInt()
-            canvas.drawRoundRect(box, 24 * density, 24 * density, paint)
+            paint.color = 0xF5161619.toInt()
+            canvas.drawRoundRect(box, 26 * density, 26 * density, paint)
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = density
-            paint.color = 0x1FFFFFFF
-            canvas.drawRoundRect(box, 24 * density, 24 * density, paint)
-            // Hairlines between the rows keep it orderly.
-            for (row in 1 until rows) canvas.drawLine(box.left + 20 * density, box.top + 14 * density + 92 * density * row - 4 * density, box.right - 20 * density, box.top + 14 * density + 92 * density * row - 4 * density, paint)
+            paint.color = 0x24FFFFFF
+            canvas.drawRoundRect(box, 26 * density, 26 * density, paint)
             actions.forEachIndexed { i, action ->
                 val (x, y) = centre(i)
-                glyph(canvas, action.key, x, y, 11 * density, 0xFFEDEDEA.toInt())
+                glyph(canvas, action.key, x, y - 7 * density, 9.5f * density, 0xFFF2F2EF.toInt())
                 paint.style = Paint.Style.FILL
-                paint.color = 0xFF9A9AA0.toInt()
-                paint.textSize = 11 * density
+                paint.color = 0xFF8E8E95.toInt()
+                paint.textSize = 9 * density
                 paint.textAlign = Paint.Align.CENTER
-                canvas.drawText(action.label, x, y + 36 * density, paint)
+                canvas.drawText(action.label, x, y + 18 * density, paint)
             }
+            canvas.restore()
         }
 
         private fun glyph(canvas: Canvas, key: String, x: Float, y: Float, r: Float, ink: Int) {
@@ -321,8 +257,8 @@ class Orb(private val service: AccessibilityService) {
 
         override fun onTouchEvent(event: MotionEvent): Boolean {
             if (event.actionMasked == MotionEvent.ACTION_UP) {
-                val hit = actions.indices.firstOrNull { val (x, y) = centre(it); hypot(event.x - x, event.y - y) < 40 * density }
-                if (hit == null) { if (!panel().contains(event.x, event.y)) closeMenu() } else { orbBuzz(context); run(actions[hit].key) }
+                val hit = actions.indices.firstOrNull { val (x, y) = centre(it); kotlin.math.abs(event.x - x) < cellW / 2 && kotlin.math.abs(event.y - y) < cellH / 2 }
+                if (hit != null) { orbBuzz(context); run(actions[hit].key) } else if (!rail().contains(event.x, event.y)) closeMenu()
             }
             return true
         }

@@ -69,9 +69,11 @@ object LP {
     val wallId by int("wallId", 0, 0..5)                // which Vyom+ wallpaper
     val tide by bool("tide", false)                     // the waterdrop notch display
     val tideNotes by bool("tideNotes", true)
+    val pullPanel by bool("pullPanel", true)
     val orb by bool("orb", false)                       // floating assistive button
     val orbSize by int("orbSize", 56, 36..84)
     val orbAlpha by int("orbAlpha", 90, 20..100)
+    val orbEdge by int("orbEdge", 1, 1..4)              // swipe from right, left, top, bottom
     val orbStyle by int("orbStyle", 0, 0..3)            // orbit, solid, ring, dot
     val orbColor by color("orbColor")
     val orbIdle by bool("orbIdle", true)
@@ -175,6 +177,7 @@ object LP {
     val sensitivity by int("sensitivity", 3, 1..5)
     // control centre
     val tiles by str("tiles")
+    val tileIcons by str("tileIcons")
     val tileColumns by int("tileColumns", 4, 3..5)
     val tileShape by int("tileShape", 0, 0..2)
     val panelMedia by bool("panelMedia", true)

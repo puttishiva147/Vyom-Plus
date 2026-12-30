@@ -38,6 +38,7 @@ class VyomPlusA11y : AccessibilityService() {
         listening = true
         syncOrb()
         syncTide()
+        syncPull()
         LockOverlay.prepare(this)
         com.shiva.vyomplus.KeepAlive.sync(this)
     }
@@ -45,6 +46,17 @@ class VyomPlusA11y : AccessibilityService() {
     private var listening = false
     private var orb: Orb? = null
     private var tide: Tide? = null
+
+    private var pull: PullPanel? = null
+
+    /** The right-hand pull for the control centre: on unless switched off, never over the lock screen. */
+    fun syncPull() {
+        guarded("panel") {
+            if (!LP.pullPanel || lock != null || getSystemService(KeyguardManager::class.java).isKeyguardLocked) { pull?.hide(); return@guarded }
+            val current = pull ?: PullPanel(this).also { pull = it }
+            if (!current.shown) current.show()
+        }
+    }
 
     /** Shows, hides or redraws the notch display to match the settings. */
     fun syncTide() {
@@ -216,6 +228,7 @@ class VyomPlusA11y : AccessibilityService() {
 
     /** Brings the orb back after a lock, even where the phone skips the unlock broadcast. */
     private fun restoreOrb() {
+        syncPull()
         restoreTide()
         if (!LP.orb || lock != null || getSystemService(KeyguardManager::class.java).isKeyguardLocked) return
         guarded("orb") {
@@ -243,6 +256,7 @@ class VyomPlusA11y : AccessibilityService() {
                     stopWatching()
                     orb?.hide()
                     tide?.hide()
+                    pull?.hide()
                     // Drawn afresh every time, so a screen left over from before can never show an old design.
                     lock?.hide(); lock = null
                     // Drawn now it would cover an always-on display, so then it waits for the screen.
@@ -275,6 +289,8 @@ class VyomPlusA11y : AccessibilityService() {
         orb = null
         tide?.hide()
         tide = null
+        pull?.hide()
+        pull = null
         if (listening) { unregisterReceiver(screenEvents); listening = false }
     }
 
@@ -318,6 +334,8 @@ class LockNote(
     val ongoing: Boolean = false, val buttons: List<NoteButton> = emptyList(), val progress: Float? = null,
     /** Important enough for Android to pop it up. */
     val loud: Boolean = false, val canReply: Boolean = false, val call: IncomingCall? = null,
+    /** The sender's picture, when the notification carries one. */
+    val face: android.graphics.drawable.Drawable? = null,
 )
 
 /** The two buttons of a ringing call, taken from its own notification. */
@@ -325,7 +343,9 @@ class IncomingCall(val answer: PendingIntent, val decline: PendingIntent)
 
 @Suppress("DEPRECATION")
 private fun incomingCall(n: Notification): IncomingCall? {
-    if (n.category != Notification.CATEGORY_CALL) return null
+    // Some apps do not mark a call as one; "Answer" beside "Decline" says it just as clearly.
+    val titles = n.actions.orEmpty().map { it.title?.toString()?.trim()?.lowercase().orEmpty() }
+    if (n.category != Notification.CATEGORY_CALL && !("answer" in titles && "decline" in titles)) return null
     // 2 and 3 are Android's "ongoing" and "screening" call styles: already answered.
     if (n.extras.getInt("android.callType") >= 2) return null
     fun action(words: String) = n.actions.orEmpty().firstOrNull { Regex(words, RegexOption.IGNORE_CASE).containsMatchIn(it.title ?: "") }?.actionIntent
@@ -369,6 +389,7 @@ object NotifCounts {
                 n.extras.getInt(Notification.EXTRA_PROGRESS_MAX).takeIf { max -> max > 0 }
                     ?.let { max -> (n.extras.getInt(Notification.EXTRA_PROGRESS).toFloat() / max).coerceIn(0f, 1f) },
                 loud(ctx, it.key), n.actions.orEmpty().any { a -> !a.remoteInputs.isNullOrEmpty() }, incomingCall(n),
+                try { n.getLargeIcon()?.loadDrawable(ctx) } catch (e: Exception) { null },
             )
         }
 

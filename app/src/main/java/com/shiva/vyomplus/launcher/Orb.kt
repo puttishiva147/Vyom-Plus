@@ -268,8 +268,23 @@ class Orb(private val service: AccessibilityService) {
 
         override fun onAttachedToWindow() {
             super.onAttachedToWindow()
-            alpha = 0f; scaleX = .94f; scaleY = .94f
-            animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(180).start()
+            alpha = 0f
+            animate().alpha(1f).setDuration(150).start()
+            if (!LP.anim) { time = 1f; return }
+            android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = 620
+                interpolator = android.view.animation.LinearInterpolator()
+                addUpdateListener { time = it.animatedValue as Float; invalidate() }
+                start()
+            }
+        }
+
+        private var time = 0f
+
+        /** How far above its place a button still is: it falls, hits, and bounces once. */
+        private fun lift(i: Int): Float {
+            val t = ((time - i * .03f) / .65f).coerceIn(0f, 1f)
+            return if (t < .65f) 1f - (t / .65f) * (t / .65f) else { val u = (t - .825f) / .175f; .12f * (1f - u * u) }
         }
 
         override fun onDraw(canvas: Canvas) {
@@ -285,7 +300,8 @@ class Orb(private val service: AccessibilityService) {
             // Hairlines between the rows keep it orderly.
             for (row in 1 until rows) canvas.drawLine(box.left + 20 * density, box.top + 14 * density + 92 * density * row - 4 * density, box.right - 20 * density, box.top + 14 * density + 92 * density * row - 4 * density, paint)
             actions.forEachIndexed { i, action ->
-                val (x, y) = centre(i)
+                val (x, rest) = centre(i)
+                val y = rest - lift(i) * 90 * density
                 glyph(canvas, action.key, x, y, 11 * density, 0xFFEDEDEA.toInt())
                 paint.style = Paint.Style.FILL
                 paint.color = 0xFF9A9AA0.toInt()

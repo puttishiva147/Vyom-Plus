@@ -73,6 +73,7 @@ object LP {
     val orb by bool("orb", false)                       // floating assistive button
     val orbSize by int("orbSize", 56, 36..84)
     val orbAlpha by int("orbAlpha", 90, 20..100)
+    val orbEdge by int("orbEdge", 0, 0..4)              // ball, or a swipe from right, left, top, bottom
     val orbStyle by int("orbStyle", 0, 0..3)            // orbit, solid, ring, dot
     val orbColor by color("orbColor")
     val orbIdle by bool("orbIdle", true)

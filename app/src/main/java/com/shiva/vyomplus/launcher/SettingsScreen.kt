@@ -661,10 +661,11 @@ private fun OrbCard() {
     val ctx = LocalContext.current
     val navigation by VyomPlusA11y.enabled.collectAsState()
     var picking by remember { mutableStateOf<Pair<String, String>?>(null) }
-    LaunchedEffect(LP.orb, LP.orbSize, LP.orbAlpha, LP.orbStyle, LP.orbColor, LP.orbIdle, LP.orbSnap, LP.orbItems) { VyomPlusA11y.instance?.syncOrb() }
+    LaunchedEffect(LP.orb, LP.orbSize, LP.orbAlpha, LP.orbStyle, LP.orbColor, LP.orbIdle, LP.orbSnap, LP.orbItems, LP.orbEdge) { VyomPlusA11y.instance?.syncOrb() }
     Card("Vyom Orb") {
         Toggle("Floating assistive orb", "orb", LP.orb)
-        Note("A small button over every app. Drag it where you want it.")
+        Note("A small button over every app, or a swipe from one edge. Both open a circle of actions.")
+        if (LP.orb) Choice("Opens from", listOf("Ball", "Right", "Left", "Top", "Bottom"), LP.orbEdge) { LP.putInt("orbEdge", it) }
         if (LP.orb && !navigation) VxButton("Turn on Vyom+ Navigation to show it", Modifier.fillMaxWidth(), accent = true) {
             open(ctx, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }

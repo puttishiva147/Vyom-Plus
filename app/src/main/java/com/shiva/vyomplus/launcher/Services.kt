@@ -334,6 +334,8 @@ class LockNote(
     val ongoing: Boolean = false, val buttons: List<NoteButton> = emptyList(), val progress: Float? = null,
     /** Important enough for Android to pop it up. */
     val loud: Boolean = false, val canReply: Boolean = false, val call: IncomingCall? = null,
+    /** The sender's picture, when the notification carries one. */
+    val face: android.graphics.drawable.Drawable? = null,
 )
 
 /** The two buttons of a ringing call, taken from its own notification. */
@@ -341,7 +343,9 @@ class IncomingCall(val answer: PendingIntent, val decline: PendingIntent)
 
 @Suppress("DEPRECATION")
 private fun incomingCall(n: Notification): IncomingCall? {
-    if (n.category != Notification.CATEGORY_CALL) return null
+    // Some apps do not mark a call as one; "Answer" beside "Decline" says it just as clearly.
+    val titles = n.actions.orEmpty().map { it.title?.toString()?.trim()?.lowercase().orEmpty() }
+    if (n.category != Notification.CATEGORY_CALL && !("answer" in titles && "decline" in titles)) return null
     // 2 and 3 are Android's "ongoing" and "screening" call styles: already answered.
     if (n.extras.getInt("android.callType") >= 2) return null
     fun action(words: String) = n.actions.orEmpty().firstOrNull { Regex(words, RegexOption.IGNORE_CASE).containsMatchIn(it.title ?: "") }?.actionIntent
@@ -385,6 +389,7 @@ object NotifCounts {
                 n.extras.getInt(Notification.EXTRA_PROGRESS_MAX).takeIf { max -> max > 0 }
                     ?.let { max -> (n.extras.getInt(Notification.EXTRA_PROGRESS).toFloat() / max).coerceIn(0f, 1f) },
                 loud(ctx, it.key), n.actions.orEmpty().any { a -> !a.remoteInputs.isNullOrEmpty() }, incomingCall(n),
+                try { n.getLargeIcon()?.loadDrawable(ctx) } catch (e: Exception) { null },
             )
         }
 

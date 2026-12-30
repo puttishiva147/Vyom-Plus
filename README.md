@@ -148,7 +148,9 @@ QR scanning uses Google Play services' code scanner (`play-services-code-scanner
 - 0.29.2: switch knobs visible with any accent colour; ball menu buttons drop in.
 - 0.30.0: control centre from a right-side pull in any app; TV mouse tab always listed; unknown voice sentences are searched; copyable TV report.
 - 0.30.1: App Library opens without bounce or falling icons; calmer press feedback.
+- 0.31.0: circular action dial from the ball or a chosen edge; notification card with sender picture; faster page turning.
 - 0.29.2: switches stay visible with a light accent colour.
 - 0.30.0: control centre from a right-side pull in any app; TV mouse tab always listed; unknown voice sentences are searched; copyable TV report.
 - 0.30.1: App Library opens without bounce or falling icons; calmer press feedback.
+- 0.31.0: circular action dial from the ball or a chosen edge; notification card with sender picture; faster page turning.
 - 0.26.0: app cloning fixed: setup stays inside Android, and the launcher can now reach the clone space.

@@ -72,6 +72,7 @@ class Tide(private val service: AccessibilityService) {
         val title: String, val text: String, val icon: Drawable?, val open: PendingIntent?,
         val app: String = "", val key: String = "", val big: Boolean = false, val reply: Boolean = false,
         val actions: List<NoteButton> = emptyList(), val call: IncomingCall? = null,
+        val face: Drawable? = null,
     )
     private var card: CardView? = null
     private val answered = HashSet<String>()
@@ -181,7 +182,7 @@ class Tide(private val service: AccessibilityService) {
                 answered.retainAll(notes.map { it.key }.toSet())
                 val fresh = visible.firstOrNull { !it.ongoing && it.call == null && seenNotes.add(it.key + it.text) }
                 if (ringing != null && LP.tideNotes) {
-                    if (card?.news?.key != ringing.key) say(News(ringing.title.ifBlank { ringing.app }, "Incoming call", icon(ringing.pkg), ringing.open, ringing.app, ringing.key, big = true, call = ringing.call))
+                    if (card?.news?.key != ringing.key) say(News(ringing.title.ifBlank { ringing.app }, "Incoming call", icon(ringing.pkg), ringing.open, ringing.app, ringing.key, big = true, call = ringing.call, face = ringing.face))
                 } else {
                     // The call was answered, missed or ended: its card leaves at once.
                     if (card?.news?.call != null) card?.leave()
@@ -191,6 +192,7 @@ class Tide(private val service: AccessibilityService) {
                             if (secret) fresh.app else fresh.title.ifBlank { fresh.app }, if (secret) "New notification" else fresh.text,
                             icon(fresh.pkg), fresh.open, fresh.app, fresh.key, big = fresh.loud,
                             reply = !secret && fresh.canReply, actions = if (secret) emptyList() else fresh.buttons,
+                            face = if (secret) null else fresh.face,
                         ))
                     }
                 }
@@ -483,13 +485,29 @@ class Tide(private val service: AccessibilityService) {
                 if (icon != null) { icon.setBounds(x.toInt(), (line - dp(9f)).toInt(), (x + dp(18f)).toInt(), (line + dp(9f)).toInt()); icon.draw(canvas) }
                 canvas.words(paint, n.app, x + dp(24f), line + dp(4f), 11f, 0x99FFFFFF.toInt(), notch.left - dp(8f) - x - dp(24f))
                 val top = maxOf(notch.bottom, line + dp(14f))
-                canvas.words(paint, n.title, x, top + dp(20f), if (n.call != null) 19f else 15f, -1, end - x, bold = true)
-                paint.textSize = dp(13f)
+                // The sender's picture and larger words fill the card, however short the message.
+                val size = dp(52f)
+                val picture = n.face ?: icon
+                var tx = x
+                if (picture != null) {
+                    canvas.save()
+                    canvas.clipPath(Path().apply { addCircle(x + size / 2, top + dp(8f) + size / 2, size / 2, Path.Direction.CW) })
+                    picture.setBounds(x.toInt(), (top + dp(8f)).toInt(), (x + size).toInt(), (top + dp(8f) + size).toInt())
+                    picture.draw(canvas)
+                    canvas.restore()
+                    tx = x + size + dp(12f)
+                }
+                canvas.words(paint, n.title, tx, top + dp(27f), if (n.call != null) 20f else 17f, -1, end - tx, bold = true)
                 val message = n.text.replace('\n', ' ')
-                var cutAt = paint.breakText(message, true, end - x, null)
-                if (cutAt < message.length) message.lastIndexOf(' ', cutAt).let { if (it > 0) cutAt = it }
-                canvas.words(paint, message.take(cutAt), x, top + dp(42f), 13f, 0xCCFFFFFF.toInt(), end - x)
-                if (cutAt < message.length) canvas.words(paint, message.drop(cutAt).trim(), x, top + dp(60f), 13f, 0xCCFFFFFF.toInt(), end - x)
+                paint.textSize = dp(19f)
+                if (paint.measureText(message) <= end - tx) canvas.words(paint, message, tx, top + dp(55f), 19f, 0xE6FFFFFF.toInt(), end - tx)
+                else {
+                    paint.textSize = dp(14f)
+                    var cutAt = paint.breakText(message, true, end - tx, null)
+                    if (cutAt < message.length) message.lastIndexOf(' ', cutAt).let { if (it > 0) cutAt = it }
+                    canvas.words(paint, message.take(cutAt), tx, top + dp(49f), 14f, 0xCCFFFFFF.toInt(), end - tx)
+                    if (cutAt < message.length) canvas.words(paint, message.drop(cutAt).trim(), tx, top + dp(68f), 14f, 0xCCFFFFFF.toInt(), end - tx)
+                }
                 val y = tall - dp(46f)
                 val call = n.call
                 if (call != null) {

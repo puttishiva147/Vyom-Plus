@@ -142,4 +142,5 @@ QR scanning uses Google Play services' code scanner (`play-services-code-scanner
 - 0.25.4: hidden apps open with a tap; unhiding moved to Settings, behind the PIN.
 - 0.27.0: Tide, a waterdrop notch display (off until switched on); friendlier assistive orb; one-at-a-time TV connect screen; own wake name, hands-free with the screen off; locked-folder apps left out of search; lock player hides when sound stops elsewhere.
 - 0.28.0: one motion engine (springs, press response, screens growing from the touch, app launch reveal, landing bounce, motion personality setting); About Vyom+ page.
+- 0.28.1: Tide cards cover the system popup, with call Answer/Decline and notification buttons and smooth exit; music pill; redrawn assistive ball.
 - 0.26.0: app cloning fixed: setup stays inside Android, and the launcher can now reach the clone space.

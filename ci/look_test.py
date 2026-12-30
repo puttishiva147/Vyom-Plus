@@ -21,22 +21,20 @@ def run():
     sh(["shell", "settings", "put", "secure", "enabled_accessibility_services", f"{PKG}/{PKG}.launcher.VyomPlusA11y"])
     sh(["shell", "settings", "put", "secure", "accessibility_enabled", "1"])
     time.sleep(5); sh(["logcat", "-c"]); home(); time.sleep(5)
-    def settings():
-        home()
-        for y in (1500, 1300, 1650):
-            if find(r"^Settings$"): break
-            sh(["shell", "input", "swipe", "980", str(y), "980", str(y), "1200"]); time.sleep(2.5)
-        tap(r"^Settings$", scroll=False); time.sleep(3)
-    settings(); snap("settings")
-    log("about: " + str(tap(r"^About Vyom", tries=12))); time.sleep(3.5); snap("about")
-    sh(["shell", "input", "keyevent", "4"]); time.sleep(2)
-    log("effects: " + str(tap(r"^Animations and effects", tries=12))); time.sleep(2)
-    f = find(r"^Animations$")
-    if f: sh(["shell", "input", "tap", "940", str(f[2])]); time.sleep(1.5); sh(["shell", "input", "tap", "940", str(f[2])]); time.sleep(1.5)
-    snap("effects")
-    home(); sh(["shell", "input", "tap", "540", "2200"]); time.sleep(3); snap("library")
-    home(); log("clock tile: " + str(tap(r"^Clock$", tries=1, scroll=False))); time.sleep(4); snap("app launched")
-    home(); snap("home after return")
+    for y in (1500, 1300, 1650):
+        if find(r"^Settings$"): break
+        sh(["shell", "input", "swipe", "980", str(y), "980", str(y), "1200"]); time.sleep(2.5)
+    tap(r"^Settings$", scroll=False)
+    log("nav: " + str(tap(r"^Navigation and gestures", tries=10)))
+    for label in (r"^Tide around the notch", r"^Floating assistive orb"):
+        f = find(label)
+        if f: sh(["shell", "input", "tap", "960", str(f[2])]); time.sleep(3); log("switched " + label)
+        else: log("not found " + label)
+    home(); time.sleep(4); snap("orb on home")
+    sh(["emu", "sms", "send", "5551234", "Are we still meeting at seven tonight? Please bring the documents with you."]); time.sleep(3.5); snap("message card")
+    time.sleep(10); snap("after card left")
+    sh(["emu", "gsm", "call", "5551234"]); time.sleep(6); snap("call card")
+    sh(["emu", "gsm", "cancel", "5551234"]); time.sleep(3); snap("call ended")
     lc = sh(["logcat", "-d", "-v", "brief"], 90).splitlines()
     bad = [l for l in lc if re.search(r"AndroidRuntime.*(FATAL|shiva|Exception)|FATAL EXCEPTION", l)]
     log("crash lines: " + str(len(bad)))

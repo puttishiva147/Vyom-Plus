@@ -1,8 +1,8 @@
 package com.shiva.vyomplus.launcher
 
 /*
- * Tide: the waterdrop notch treated as a drop of liquid. What is happening shows as a fine rim around the
- * notch; news makes the liquid sag into a basin; a touch just below the camera pours it into a panel that
+ * Tide: the waterdrop notch treated as a drop. Music shows as a small pill around it; news, notifications
+ * and calls drop out of it as a card; a touch just below the camera pours it into a panel that
  * hangs from the top edge. Drawn by the accessibility service. Nothing is stored or sent.
  */
 
@@ -18,7 +18,6 @@ import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.PathMeasure
 import android.graphics.PixelFormat
 import android.graphics.RectF
 import android.graphics.drawable.Drawable
@@ -45,7 +44,6 @@ import android.view.animation.DecelerateInterpolator
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
-import kotlin.math.PI
 import kotlin.math.sin
 
 class Tide(private val service: AccessibilityService) {
@@ -68,8 +66,13 @@ class Tide(private val service: AccessibilityService) {
     private var timerLength = 0L
     private var timerAwake: PowerManager.WakeLock? = null
 
-    private class News(val title: String, val text: String, val icon: Drawable?, val open: PendingIntent?)
-    private var news: News? = null
+    private class News(
+        val title: String, val text: String, val icon: Drawable?, val open: PendingIntent?,
+        val app: String = "", val key: String = "", val big: Boolean = false, val reply: Boolean = false,
+        val actions: List<NoteButton> = emptyList(), val call: IncomingCall? = null,
+    )
+    private var card: CardView? = null
+    private val answered = HashSet<String>()
     private val seenNotes = HashSet<String>()
 
     val shown get() = rim != null
@@ -121,6 +124,7 @@ class Tide(private val service: AccessibilityService) {
     fun hide() {
         main.removeCallbacksAndMessages(null)
         close(false)
+        dropCard()
         scope.cancel()
         unwatch()
         listOf(rim, touch).forEach { v -> v?.let { try { windows.removeView(it) } catch (e: Exception) {} } }
@@ -170,8 +174,24 @@ class Tide(private val service: AccessibilityService) {
         NotifCounts.notes.value.forEach { seenNotes.add(it.key + it.text) }
         scope.launch {
             NotifCounts.notes.collect { notes ->
-                val fresh = notes.firstOrNull { !it.ongoing && it.pkg !in LP.hidden && seenNotes.add(it.key + it.text) }
-                if (fresh != null && LP.tideNotes) say(fresh.app, if (fresh.private || fresh.pkg in LP.lockedApps) "New notification" else fresh.title.ifBlank { fresh.text }, icon(fresh.pkg), fresh.open)
+                val visible = notes.filter { it.pkg !in LP.hidden }
+                val ringing = visible.firstOrNull { it.call != null && it.key !in answered }
+                answered.retainAll(notes.map { it.key }.toSet())
+                val fresh = visible.firstOrNull { !it.ongoing && it.call == null && seenNotes.add(it.key + it.text) }
+                if (ringing != null && LP.tideNotes) {
+                    if (card?.news?.key != ringing.key) say(News(ringing.title.ifBlank { ringing.app }, "Incoming call", icon(ringing.pkg), ringing.open, ringing.app, ringing.key, big = true, call = ringing.call))
+                } else {
+                    // The call was answered, missed or ended: its card leaves at once.
+                    if (card?.news?.call != null) card?.leave()
+                    if (fresh != null && LP.tideNotes) {
+                        val secret = fresh.private || fresh.pkg in LP.lockedApps
+                        say(News(
+                            if (secret) fresh.app else fresh.title.ifBlank { fresh.app }, if (secret) "New notification" else fresh.text,
+                            icon(fresh.pkg), fresh.open, fresh.app, fresh.key, big = fresh.loud,
+                            reply = !secret && fresh.canReply, actions = if (secret) emptyList() else fresh.buttons,
+                        ))
+                    }
+                }
                 sheet?.invalidate()
             }
         }
@@ -242,14 +262,35 @@ class Tide(private val service: AccessibilityService) {
 
     // ---- news
 
-    private val forget = Runnable { news = null; rim?.pour(false) }
+    private val forget = Runnable { card?.leave() }
 
-    private fun say(title: String, text: String, icon: Drawable?, open: PendingIntent?) {
+    private fun say(title: String, text: String, icon: Drawable?, open: PendingIntent?) = say(News(title, text, icon, open))
+
+    private fun say(n: News) {
         if (rim == null || sheet != null) return
-        news = News(title, text, icon, open)
-        rim?.pour(true)
+        // A ringing call is not pushed aside by smaller news.
+        if (card?.news?.call != null && n.call == null) return
         main.removeCallbacks(forget)
-        main.postDelayed(forget, 3200)
+        val old = card
+        if (old != null && old.news.big == n.big && (old.news.call == null) == (n.call == null)) old.change(n)
+        else {
+            dropCard()
+            val view = CardView(service, n)
+            try { windows.addView(view, params(WindowManager.LayoutParams.MATCH_PARENT, view.tall.toInt() + dp(12f).toInt(), true)) }
+            catch (e: Exception) { com.shiva.vyomplus.Health.note(service, "tide card", e); return }
+            card = view
+            touch?.visibility = View.GONE
+            view.enter()
+        }
+        // Longer than Android's own popup, so that one is never uncovered. A call stays while it rings.
+        if (n.call == null) main.postDelayed(forget, if (n.big) 7000L else 3200L)
+    }
+
+    private fun dropCard() {
+        main.removeCallbacks(forget)
+        card?.let { try { windows.removeView(it) } catch (e: Exception) {} }
+        card = null
+        if (sheet == null) touch?.visibility = View.VISIBLE
     }
 
     // ---- drawing
@@ -259,24 +300,13 @@ class Tide(private val service: AccessibilityService) {
         return android.graphics.Color.argb(255, (c.red * 255).toInt(), (c.green * 255).toInt(), (c.blue * 255).toInt())
     }
 
-    /** The liquid: it leaves the top edge in two curved shoulders and ends in a belly that sags while moving. */
-    private fun liquid(cx: Float, w: Float, h: Float, sag: Float): Path {
-        val shoulder = minOf(dp(18f), h / 2)
-        val r = minOf(dp(30f), h / 2, w / 2)
-        val l = cx - w / 2
-        val right = cx + w / 2
-        return Path().apply {
-            moveTo(l - shoulder, 0f)
-            quadTo(l, 0f, l, shoulder)
-            lineTo(l, h - r)
-            quadTo(l, h, l + r, h)
-            cubicTo(cx - w / 5, h + sag, cx + w / 5, h + sag, right - r, h)
-            quadTo(right, h, right, h - r)
-            lineTo(right, shoulder)
-            quadTo(right, 0f, right + shoulder, 0f)
-            close()
-        }
+    /** One clean shape that grows out of the top edge: square above, round below. */
+    private fun drop(l: Float, r: Float, h: Float, radius: Float): Path {
+        val c = minOf(radius, h / 2, (r - l) / 2)
+        return Path().apply { addRoundRect(l, -dp(2f), r, h, floatArrayOf(0f, 0f, 0f, 0f, c, c, c, c), Path.Direction.CW) }
     }
+
+    private fun mix(a: Float, b: Float, t: Float) = a + (b - a) * t
 
     private fun Canvas.words(paint: Paint, text: String, x: Float, y: Float, size: Float, color: Int, room: Float, align: Paint.Align = Paint.Align.LEFT, bold: Boolean = false) {
         paint.style = Paint.Style.FILL
@@ -296,15 +326,19 @@ class Tide(private val service: AccessibilityService) {
     @SuppressLint("ViewConstructor")
     private inner class RimView(context: Context) : View(context) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        private var poured = 0f
+        private var open = 0f
+        private var aim = 0f
+        private var art: android.graphics.Bitmap? = null
         private var animator: android.animation.ValueAnimator? = null
 
-        fun pour(on: Boolean) {
+        private fun grow(to: Float) {
+            if (to == aim) return
+            aim = to
             animator?.cancel()
-            animator = android.animation.ValueAnimator.ofFloat(poured, if (on) 1f else 0f).apply {
-                duration = 340
-                interpolator = DecelerateInterpolator(1.8f)
-                addUpdateListener { poured = it.animatedValue as Float; invalidate() }
+            animator = android.animation.ValueAnimator.ofFloat(open, to).apply {
+                duration = 320
+                interpolator = DecelerateInterpolator(1.6f)
+                addUpdateListener { open = it.animatedValue as Float; invalidate() }
                 start()
             }
         }
@@ -312,76 +346,177 @@ class Tide(private val service: AccessibilityService) {
         override fun onConfigurationChanged(newConfig: Configuration) { main.post { this@Tide.show() } }
 
         override fun onDraw(canvas: Canvas) {
-            if (sheet != null) return
+            val m = music
+            val playing = m?.playbackState?.state == PlaybackState.STATE_PLAYING
+            grow(if (playing && card == null && sheet == null) 1f else 0f)
+            if (card != null || sheet != null) return
+            val side = dp(46f) * open
+            if (open > 0f) {
+                // A small black pill around the camera: cover art on one side, moving bars on the other.
+                val l = notch.left - side
+                val r = notch.right + side
+                val h = notch.bottom + dp(5f) * open
+                paint.style = Paint.Style.FILL
+                paint.color = 0xFF000000.toInt()
+                canvas.drawPath(drop(l, r, h, dp(18f)), paint)
+                val data = m?.metadata
+                (data?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: data?.getBitmap(MediaMetadata.METADATA_KEY_ART))?.let { art = it }
+                if (open > .8f) {
+                    val size = minOf(h - dp(10f), dp(24f))
+                    val box = RectF(l + dp(12f), h / 2 - size / 2, l + dp(12f) + size, h / 2 + size / 2)
+                    val picture = art
+                    if (picture != null) {
+                        canvas.save()
+                        canvas.clipPath(Path().apply { addRoundRect(box, dp(6f), dp(6f), Path.Direction.CW) })
+                        canvas.drawBitmap(picture, null, box, paint)
+                        canvas.restore()
+                    } else { paint.color = accent(); canvas.drawCircle(box.centerX(), box.centerY(), size / 4, paint) }
+                    paint.color = accent()
+                    val t = SystemClock.elapsedRealtime() / 170.0
+                    for (i in 0..3) {
+                        val tall = if (playing) dp(4f) + dp(10f) * kotlin.math.abs(sin(t + i * 1.7)).toFloat() else dp(4f)
+                        val at = r - dp(30f) + i * dp(5f)
+                        canvas.drawRoundRect(at, h / 2 - tall / 2, at + dp(3f), h / 2 + tall / 2, dp(1.5f), dp(1.5f), paint)
+                    }
+                }
+            }
+            if (playing && open > .8f) postInvalidateDelayed(90)
+            if (timerEnd != 0L) {
+                paint.style = Paint.Style.FILL
+                paint.color = 0xFF000000.toInt()
+                val r = notch.left - side - dp(4f)
+                canvas.drawRoundRect(r - dp(52f), notch.centerY() - dp(10f), r, notch.centerY() + dp(10f), dp(10f), dp(10f), paint)
+                canvas.words(paint, left(), r - dp(26f), notch.centerY() + dp(4f), 11f, accent(), dp(48f), Paint.Align.CENTER, true)
+            }
+        }
+    }
+
+    /**
+     * News, a notification or a ringing call. It drops out of the camera, sits over Android's own popup
+     * so only one is seen, and flows back in when it leaves.
+     */
+    @SuppressLint("ViewConstructor", "ClickableViewAccessibility")
+    private inner class CardView(context: Context, var news: News) : View(context) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private var shownBy = 0f
+        private var animator: android.animation.ValueAnimator? = null
+        private val buttons = ArrayList<Pair<RectF, () -> Unit>>()
+        private var downY = 0f
+        private var leaving = false
+
+        /** Tall enough to hide the system popup and its buttons. */
+        val tall = notch.bottom + dp(if (news.big) 156f else 46f)
+
+        private fun run(to: Float, time: Long, curve: android.view.animation.Interpolator, end: () -> Unit = {}) {
+            animator?.cancel()
+            animator = android.animation.ValueAnimator.ofFloat(shownBy, to).apply {
+                duration = time
+                interpolator = curve
+                addUpdateListener { shownBy = it.animatedValue as Float; invalidate(); if (shownBy == to) main.post(end) }
+                start()
+            }
+        }
+
+        fun enter() = run(1f, 440, android.view.animation.OvershootInterpolator(.8f))
+
+        fun leave() {
+            if (leaving) return
+            leaving = true
+            run(0f, 300, android.view.animation.AccelerateDecelerateInterpolator()) {
+                if (card === this) { dropCard(); rim?.invalidate() }
+            }
+        }
+
+        fun change(next: News) {
+            news = next
+            if (leaving) { leaving = false; enter() }
+            invalidate()
+        }
+
+        private fun chip(canvas: Canvas, box: RectF, label: String, fill: Int, ink: Int, action: () -> Unit) {
+            paint.style = Paint.Style.FILL
+            paint.color = fill
+            canvas.drawRoundRect(box, box.height() / 2, box.height() / 2, paint)
+            canvas.words(paint, label, box.centerX(), box.centerY() + dp(4.5f), 13f, ink, box.width() - dp(12f), Paint.Align.CENTER, true)
+            buttons.add(box to action)
+        }
+
+        private fun done(intent: PendingIntent) { send(intent); leave() }
+
+        override fun onDraw(canvas: Canvas) {
+            buttons.clear()
             val n = news
-            if (n != null && poured > 0f) {
-                val w = notch.width() + (minOf(width - dp(48f), dp(300f)) - notch.width()) * poured
-                val h = notch.bottom + dp(52f) * poured
-                paint.style = Paint.Style.FILL
-                paint.color = 0xFF050506.toInt()
-                val basin = liquid(notch.centerX(), w, h, dp(16f) * sin(PI * poured).toFloat())
-                canvas.drawPath(basin, paint)
-                paint.style = Paint.Style.STROKE // a fine edge, so it reads on a dark wallpaper
-                paint.strokeWidth = dp(1f)
-                paint.color = 0x40FFFFFF
-                canvas.drawPath(basin, paint)
-                if (poured > .8f) {
-                    val left = notch.centerX() - w / 2 + dp(18f)
-                    var x = left
-                    val top = notch.bottom + dp(8f)
-                    if (n.icon != null) { n.icon.setBounds(left.toInt(), top.toInt(), (left + dp(32f)).toInt(), (top + dp(32f)).toInt()); n.icon.draw(canvas); x += dp(42f) }
-                    else { paint.color = accent(); canvas.drawCircle(left + dp(6f), top + dp(16f), dp(5f), paint); x += dp(22f) }
-                    val room = notch.centerX() + w / 2 - dp(18f) - x
-                    canvas.words(paint, n.title, x, top + if (n.text.isBlank()) dp(21f) else dp(13f), 13f, -1, room, bold = true)
-                    if (n.text.isNotBlank()) canvas.words(paint, n.text, x, top + dp(31f), 12f, 0xB3FFFFFF.toInt(), room)
-                }
-                return
-            }
-            // The rim: one fine line that follows the under side of the notch.
-            val gap = dp(4f)
-            val around = Path().apply {
-                val l = notch.left - gap
-                val r = notch.right + gap
-                val b = notch.bottom + gap
-                val c = minOf(dp(14f), notch.width() / 2)
-                moveTo(l - dp(6f), dp(2f))
-                quadTo(l, dp(2f), l, dp(10f))
-                lineTo(l, b - c)
-                quadTo(l, b, l + c, b)
-                lineTo(r - c, b)
-                quadTo(r, b, r, b - c)
-                lineTo(r, dp(10f))
-                quadTo(r, dp(2f), r + dp(6f), dp(2f))
-            }
-            fun part(fraction: Float, color: Int) {
-                val measure = PathMeasure(around, false)
-                val some = Path()
-                measure.getSegment(0f, measure.length * fraction.coerceIn(0f, 1f), some, true)
-                paint.style = Paint.Style.STROKE
-                paint.strokeCap = Paint.Cap.ROUND
-                paint.strokeWidth = dp(2.5f)
-                paint.color = color and 0x00FFFFFF or 0x33000000 // whole outline, faint, so a part arc does not look like a stray line
-                canvas.drawPath(around, paint)
-                paint.color = color
-                canvas.drawPath(some, paint)
-            }
-            when {
-                timerEnd != 0L -> part((timerEnd - SystemClock.elapsedRealtime()).toFloat() / timerLength, accent())
-                charging -> part(level / 100f, 0xFF4ADE80.toInt())
-                level in 1..15 -> part(level / 100f, 0xFFFF6B6B.toInt())
-                music != null -> part(1f, accent() and 0x00FFFFFF or 0x66000000)
-            }
-            if (music != null) {
-                // Three beads that rise and fall beside the drop while sound plays.
-                paint.style = Paint.Style.FILL
-                paint.color = accent()
-                val t = SystemClock.elapsedRealtime() / 180.0
-                for (i in 0..2) {
-                    val up = dp(3f) * sin(t + i * 2.1).toFloat()
-                    canvas.drawCircle(notch.right + dp(14f) + i * dp(7f), notch.centerY() + up, dp(2.2f), paint)
+            val margin = if (n.big) dp(8f) else (width - minOf(width - dp(40f), dp(290f))) / 2f
+            val l = mix(notch.left, margin, shownBy)
+            val r = mix(notch.right, width - margin, shownBy)
+            val h = mix(notch.bottom, tall, shownBy)
+            val shape = drop(l, r, h, dp(30f))
+            paint.style = Paint.Style.FILL
+            paint.color = 0xFF000000.toInt()
+            canvas.drawPath(shape, paint)
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = dp(1f)
+            paint.color = 0x33FFFFFF
+            canvas.drawPath(shape, paint)
+            if (shownBy < .6f) return
+            canvas.save()
+            canvas.clipPath(shape)
+            val x = margin + dp(18f)
+            val end = width - margin - dp(18f)
+            val top = notch.bottom + dp(if (n.big) 14f else 8f)
+            val size = dp(if (n.big) 44f else 30f)
+            val icon = n.icon
+            if (icon != null) { icon.setBounds(x.toInt(), top.toInt(), (x + size).toInt(), (top + size).toInt()); icon.draw(canvas) }
+            else { paint.style = Paint.Style.FILL; paint.color = accent(); canvas.drawCircle(x + size / 2, top + size / 2, dp(6f), paint) }
+            val tx = x + size + dp(12f)
+            if (!n.big) {
+                canvas.words(paint, n.title, tx, top + if (n.text.isBlank()) dp(20f) else dp(12f), 13f, -1, end - tx, bold = true)
+                if (n.text.isNotBlank()) canvas.words(paint, n.text, tx, top + dp(28f), 12f, 0xB3FFFFFF.toInt(), end - tx)
+            } else {
+                canvas.words(paint, n.app, tx, top + dp(11f), 11f, 0x80FFFFFF.toInt(), end - tx)
+                canvas.words(paint, n.title, tx, top + dp(31f), if (n.call != null) 18f else 15f, -1, end - tx, bold = true)
+                // The message gets two lines, so the card carries something to read.
+                paint.textSize = dp(13f)
+                val message = n.text.replace('\n', ' ')
+                var cutAt = paint.breakText(message, true, end - x, null)
+                if (cutAt < message.length) message.lastIndexOf(' ', cutAt).let { if (it > 0) cutAt = it }
+                canvas.words(paint, message.take(cutAt), x, top + dp(65f), 13f, 0xCCFFFFFF.toInt(), end - x)
+                if (cutAt < message.length) canvas.words(paint, message.drop(cutAt).trim(), x, top + dp(83f), 13f, 0xCCFFFFFF.toInt(), end - x)
+                val y = tall - dp(52f)
+                val call = n.call
+                if (call != null) {
+                    val half = (end - x - dp(12f)) / 2
+                    chip(canvas, RectF(x, y, x + half, y + dp(40f)), "Decline", 0xFFE5484D.toInt(), -1) { answered.add(n.key); done(call.decline) }
+                    chip(canvas, RectF(end - half, y, end, y + dp(40f)), "Answer", 0xFF30A46C.toInt(), -1) { answered.add(n.key); done(call.answer) }
+                } else {
+                    val row = ArrayList<Pair<String, () -> Unit>>()
+                    n.open?.let { open -> row.add((if (n.reply) "Reply" else "Open") to { done(open) }) }
+                    n.actions.take(2).forEach { a -> row.add(a.label to { done(a.intent) }) }
+                    row.add("Close" to { leave() })
+                    val each = (end - x - dp(8f) * (row.size - 1)) / row.size
+                    row.forEachIndexed { i, (label, action) ->
+                        val at = x + i * (each + dp(8f))
+                        chip(canvas, RectF(at, y, at + each, y + dp(38f)), label, 0x24FFFFFF, -1, action)
+                    }
                 }
             }
-            if (timerEnd != 0L) canvas.words(paint, left(), notch.left - dp(12f), notch.centerY() + dp(4f), 11f, accent(), dp(60f), Paint.Align.RIGHT, true)
+            canvas.restore()
+        }
+
+        override fun onTouchEvent(event: MotionEvent): Boolean {
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> downY = event.y
+                MotionEvent.ACTION_UP -> {
+                    val hit = buttons.firstOrNull { it.first.contains(event.x, event.y) }
+                    when {
+                        downY - event.y > dp(28f) && news.call == null -> leave()
+                        hit != null -> { orbBuzz(service, 1); hit.second() }
+                        news.open != null -> done(news.open!!)
+                        else -> leave()
+                    }
+                }
+            }
+            return true
         }
     }
 
@@ -390,23 +525,23 @@ class Tide(private val service: AccessibilityService) {
     private inner class TouchView(context: Context) : View(context) {
         init { contentDescription = "Open Tide" }
         override fun onTouchEvent(event: MotionEvent): Boolean {
-            if (event.actionMasked == MotionEvent.ACTION_UP) {
-                val tapped = news?.open
-                if (tapped != null) { news = null; rim?.pour(false); send(tapped) } else open()
-            }
+            if (event.actionMasked == MotionEvent.ACTION_UP) open()
             return true
         }
     }
 
     private fun send(intent: PendingIntent) {
-        try { intent.send() } catch (e: PendingIntent.CanceledException) {}
+        try {
+            if (Build.VERSION.SDK_INT >= 34) intent.send(android.app.ActivityOptions.makeBasic()
+                .setPendingIntentBackgroundActivityStartMode(android.app.ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED).toBundle())
+            else intent.send()
+        } catch (e: PendingIntent.CanceledException) {}
     }
 
     private fun open() {
         if (sheet != null) return
         orbBuzz(service, 1)
-        news = null
-        main.removeCallbacks(forget)
+        dropCard()
         val view = SheetView(service)
         try { windows.addView(view, params(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT, true)) }
         catch (e: Exception) { com.shiva.vyomplus.Health.note(service, "tide", e); return }
@@ -493,7 +628,8 @@ class Tide(private val service: AccessibilityService) {
             val h = notch.bottom + (height - notch.bottom) * poured
             paint.style = Paint.Style.FILL
             paint.color = 0xFA070708.toInt()
-            val panel = liquid(notch.centerX() + (cx - notch.centerX()) * poured, w, h, dp(26f) * sin(PI * poured).toFloat())
+            val middle = notch.centerX() + (cx - notch.centerX()) * poured
+            val panel = drop(middle - w / 2, middle + w / 2, h, dp(30f))
             canvas.drawPath(panel, paint)
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = dp(1f)

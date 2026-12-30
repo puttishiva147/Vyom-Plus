@@ -410,7 +410,7 @@ class Tide(private val service: AccessibilityService) {
         private var leaving = false
 
         /** Tall enough to hide the system popup and its buttons. */
-        val tall = if (news.big) maxOf(notch.bottom + dp(116f), dp(172f)) else maxOf(notch.bottom + dp(6f), dp(34f))
+        val tall = if (news.big) notch.bottom + dp(130f) else maxOf(notch.bottom + dp(6f), dp(34f))
 
         private fun run(to: Float, time: Long, curve: android.view.animation.Interpolator, end: () -> Unit = {}) {
             animator?.cancel()
@@ -456,9 +456,10 @@ class Tide(private val service: AccessibilityService) {
             val l = mix(notch.left, margin, shownBy)
             val r = mix(notch.right, if (n.big) width - margin else notch.right + side, shownBy)
             val h = mix(notch.bottom, tall, shownBy)
-            val shape = drop(l, r, h, dp(if (n.big) 26f else 18f))
+            val shape = if (n.big) Path().apply { addRoundRect(l, mix(notch.top, notch.bottom, shownBy), r, h, dp(26f), dp(26f), Path.Direction.CW) }
+            else drop(l, r, h, dp(18f))
             paint.style = Paint.Style.FILL
-            paint.color = 0xFF000000.toInt()
+            paint.color = if (n.big) 0xFF18181B.toInt() else 0xFF000000.toInt()
             canvas.drawPath(shape, paint)
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = dp(1f)
@@ -479,36 +480,28 @@ class Tide(private val service: AccessibilityService) {
             } else {
                 val x = margin + dp(16f)
                 val end = width - margin - dp(16f)
-                // The app and its name sit beside the camera, so no band is left empty.
-                val line = maxOf(notch.centerY(), dp(16f))
+                val top = notch.bottom
+                val size = dp(42f)
                 val icon = n.icon
-                if (icon != null) { icon.setBounds(x.toInt(), (line - dp(9f)).toInt(), (x + dp(18f)).toInt(), (line + dp(9f)).toInt()); icon.draw(canvas) }
-                canvas.words(paint, n.app, x + dp(24f), line + dp(4f), 11f, 0x99FFFFFF.toInt(), notch.left - dp(8f) - x - dp(24f))
-                val top = maxOf(notch.bottom, line + dp(14f))
-                // The sender's picture and larger words fill the card, however short the message.
-                val size = dp(52f)
                 val picture = n.face ?: icon
                 var tx = x
                 if (picture != null) {
                     canvas.save()
-                    canvas.clipPath(Path().apply { addCircle(x + size / 2, top + dp(8f) + size / 2, size / 2, Path.Direction.CW) })
-                    picture.setBounds(x.toInt(), (top + dp(8f)).toInt(), (x + size).toInt(), (top + dp(8f) + size).toInt())
+                    canvas.clipPath(Path().apply { addCircle(x + size / 2, top + dp(12f) + size / 2, size / 2, Path.Direction.CW) })
+                    picture.setBounds(x.toInt(), (top + dp(12f)).toInt(), (x + size).toInt(), (top + dp(12f) + size).toInt())
                     picture.draw(canvas)
                     canvas.restore()
                     tx = x + size + dp(12f)
                 }
-                canvas.words(paint, n.title, tx, top + dp(27f), if (n.call != null) 20f else 17f, -1, end - tx, bold = true)
+                canvas.words(paint, n.app, end, top + dp(27f), 10.5f, 0x80FFFFFF.toInt(), dp(80f), Paint.Align.RIGHT)
+                canvas.words(paint, n.title, tx, top + dp(28f), 15f, -1, end - tx - dp(86f), bold = true)
                 val message = n.text.replace('\n', ' ')
-                paint.textSize = dp(19f)
-                if (paint.measureText(message) <= end - tx) canvas.words(paint, message, tx, top + dp(55f), 19f, 0xE6FFFFFF.toInt(), end - tx)
-                else {
-                    paint.textSize = dp(14f)
-                    var cutAt = paint.breakText(message, true, end - tx, null)
-                    if (cutAt < message.length) message.lastIndexOf(' ', cutAt).let { if (it > 0) cutAt = it }
-                    canvas.words(paint, message.take(cutAt), tx, top + dp(49f), 14f, 0xCCFFFFFF.toInt(), end - tx)
-                    if (cutAt < message.length) canvas.words(paint, message.drop(cutAt).trim(), tx, top + dp(68f), 14f, 0xCCFFFFFF.toInt(), end - tx)
-                }
-                val y = tall - dp(46f)
+                paint.textSize = dp(13f)
+                var cutAt = paint.breakText(message, true, end - tx, null)
+                if (cutAt < message.length) message.lastIndexOf(' ', cutAt).let { if (it > 0) cutAt = it }
+                canvas.words(paint, message.take(cutAt), tx, top + dp(48f), 13f, 0xD9FFFFFF.toInt(), end - tx)
+                if (cutAt < message.length) canvas.words(paint, message.drop(cutAt).trim(), tx, top + dp(65f), 13f, 0xD9FFFFFF.toInt(), end - tx)
+                val y = tall - dp(48f)
                 val call = n.call
                 if (call != null) {
                     val half = (end - x - dp(12f)) / 2

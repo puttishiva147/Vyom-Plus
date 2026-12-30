@@ -660,38 +660,17 @@ private fun TideCard() {
 private fun OrbCard() {
     val ctx = LocalContext.current
     val navigation by VyomPlusA11y.enabled.collectAsState()
-    var picking by remember { mutableStateOf<Pair<String, String>?>(null) }
     LaunchedEffect(LP.orb, LP.orbSize, LP.orbAlpha, LP.orbStyle, LP.orbColor, LP.orbIdle, LP.orbSnap, LP.orbItems, LP.orbEdge) { VyomPlusA11y.instance?.syncOrb() }
-    Card("Vyom Orb") {
-        Toggle("Floating assistive orb", "orb", LP.orb)
-        Note("A small button over every app, or a swipe from one edge. Both open a circle of actions.")
-        if (LP.orb) Choice("Opens from", listOf("Ball", "Right", "Left", "Top", "Bottom"), LP.orbEdge) { LP.putInt("orbEdge", it) }
+    Card("Edge sidebar") {
+        Toggle("Swipe from an edge for quick actions", "orb", LP.orb)
+        Note("A thin mark stays on the edge. Swipe inward from it to open the sidebar.")
+        if (LP.orb) Choice("Edge", listOf("Right", "Left", "Top", "Bottom"), LP.orbEdge - 1) { LP.putInt("orbEdge", it + 1) }
         if (LP.orb && !navigation) VxButton("Turn on Vyom+ Navigation to show it", Modifier.fillMaxWidth(), accent = true) {
             open(ctx, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }
     }
     if (!LP.orb) return
-    Card("Orb look") {
-        Choice("Orb style", listOf("Pearl", "Solid", "Ring", "Dot"), LP.orbStyle) { LP.putInt("orbStyle", it) }
-        ColorRow("Orb colour", LP.orbColor, LocalAccent.current) { LP.putInt("orbColor", it) }
-        Range("Size", "orbSize", LP.orbSize, 36..84, " dp")
-        Range("Strength", "orbAlpha", LP.orbAlpha, 20..100, "%")
-        Toggle("Fade when not used", "orbIdle", LP.orbIdle)
-        Toggle("Stick to the screen edge", "orbSnap", LP.orbSnap)
-    }
-    Card("Orb touch and feel") {
-        listOf(Triple("Single tap", "orbTap", LP.orbTap), Triple("Double tap", "orbDouble", LP.orbDouble), Triple("Touch and hold", "orbHold", LP.orbHold)).forEach { (label, key, value) ->
-            Row(Modifier.fillMaxWidth().clickable { picking = label to key }.padding(vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-                Mono(label, Vx.Ivory, 12, 0f, Modifier.weight(1f))
-                Mono(ORB_DOES[value].second, LocalAccent.current, 11)
-            }
-        }
-        Choice("Vibration", listOf("Off", "Light", "Medium", "Strong"), LP.orbHaptics) {
-            LP.putInt("orbHaptics", it)
-            orbBuzz(ctx, it)
-        }
-    }
-    Card("Buttons in the ring") {
+    Card("Buttons in the sidebar") {
         val chosen = orbItems()
         Note("Pick up to $ORB_MAX. ${chosen.size} chosen.")
         ORB_ACTIONS.forEach { action ->
@@ -706,10 +685,7 @@ private fun OrbCard() {
             }
         }
     }
-    Reset("Reset the orb", "orbSize", "orbAlpha", "orbStyle", "orbColor", "orbIdle", "orbSnap", "orbTap", "orbDouble", "orbHold", "orbHaptics", "orbItems")
-    picking?.let { (label, key) ->
-        Picker(label, ORB_DOES.indices.toList(), { ORB_DOES[it].second }, { picking = null }) { LP.putInt(key, it); picking = null }
-    }
+    Reset("Reset the sidebar", "orbEdge", "orbItems")
 }
 
 @Composable
@@ -749,9 +725,9 @@ private fun GesturePage(repo: AppRepo, apps: List<AppInfo>) {
 @Composable
 private fun PanelPage() {
     Card("Open from anywhere") {
-        Toggle("Pull down on the right in any app", "pullPanel", LP.pullPanel)
+        Toggle("Pull down from the top in any app", "pullPanel", LP.pullPanel)
         LaunchedEffect(LP.pullPanel) { VyomPlusA11y.instance?.syncPull() }
-        Note("Start at the very top, right of the camera. The left side still opens Android's notifications. Needs Vyom+ Navigation.")
+        Note("Left of the camera: notifications. Right of it: the control centre. Needs Vyom+ Navigation.")
     }
     Card("Tiles") {
         Range("Columns", "tileColumns", LP.tileColumns, 4..5)

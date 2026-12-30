@@ -41,26 +41,26 @@ private class PanelOwner : LifecycleOwner, SavedStateRegistryOwner {
 }
 
 /**
- * Pulling down from the right half of the status bar opens the Vyom+ control centre over any app.
- * The left half is left alone, so Android's notifications still come down there.
+ * Pulling down from the top opens Vyom+ over any app: notifications on the left of the camera,
+ * the control centre on the right.
  */
 class PullPanel(private val service: AccessibilityService) {
     private val windows = service.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-    private var edge: View? = null
+    private val edges = ArrayList<View>()
     private var panel: ComposeView? = null
     private var owner: PanelOwner? = null
 
-    private fun params(w: Int, h: Int) = WindowManager.LayoutParams(
+    private fun params(w: Int, h: Int, at: Int = Gravity.END) = WindowManager.LayoutParams(
         w, h, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
         WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
             WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS, PixelFormat.TRANSLUCENT,
     ).apply {
-        gravity = Gravity.TOP or Gravity.END
+        gravity = Gravity.TOP or at
         if (Build.VERSION.SDK_INT >= 28) layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         if (Build.VERSION.SDK_INT >= 30) fitInsetsTypes = 0
     }
 
-    val shown get() = edge != null
+    val shown get() = edges.isNotEmpty()
 
     @SuppressLint("ClickableViewAccessibility")
     fun show() {
@@ -70,29 +70,36 @@ class PullPanel(private val service: AccessibilityService) {
         val screen = service.resources.displayMetrics
         val bar = service.resources.getIdentifier("status_bar_height", "dimen", "android")
             .let { if (it > 0) service.resources.getDimensionPixelSize(it) else (28 * screen.density).toInt() }
-        val view = object : View(service) {
-            private var downY = 0f
-            override fun onTouchEvent(event: MotionEvent): Boolean {
-                when (event.actionMasked) {
-                    MotionEvent.ACTION_DOWN -> downY = event.rawY
-                    MotionEvent.ACTION_MOVE -> if (event.rawY - downY > 18 * screen.density) open()
+        // The two halves together leave no gap where Android's own shade could be caught instead.
+        for (left in listOf(true, false)) {
+            val view = object : View(service) {
+                private var downY = 0f
+                override fun onTouchEvent(event: MotionEvent): Boolean {
+                    when (event.actionMasked) {
+                        MotionEvent.ACTION_DOWN -> downY = event.rawY
+                        MotionEvent.ACTION_MOVE -> if (event.rawY - downY > 14 * screen.density) open(left)
+                    }
+                    return true
                 }
-                return true
+                override fun onConfigurationChanged(newConfig: Configuration) { post { if (this in edges) this@PullPanel.show() } }
             }
-            override fun onConfigurationChanged(newConfig: Configuration) { post { if (edge === this) this@PullPanel.show() } }
+            windows.addView(view, params(screen.widthPixels / 2, bar, if (left) Gravity.START else Gravity.END))
+            edges.add(view)
         }
-        // 40% of the width, well clear of the camera in the middle.
-        windows.addView(view, params((screen.widthPixels * .4f).toInt(), bar))
-        edge = view
     }
 
     fun hide() {
         close()
-        edge?.let { try { windows.removeView(it) } catch (e: Exception) {} }
-        edge = null
+        edges.forEach { try { windows.removeView(it) } catch (e: Exception) {} }
+        edges.clear()
     }
 
-    private fun open() {
+    /** Some phones pull their own shade down from the same swipe; it is sent away again. */
+    private fun dismissSystemShade() {
+        if (Build.VERSION.SDK_INT >= 31) service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
+    }
+
+    private fun open(left: Boolean) {
         if (panel != null) return
         orbBuzz(service, 1)
         Motion.drop()
@@ -100,12 +107,14 @@ class PullPanel(private val service: AccessibilityService) {
         val view = ComposeView(service).apply {
             setViewTreeLifecycleOwner(life)
             setViewTreeSavedStateRegistryOwner(life)
-            setContent { VyomPlusTheme { Sliding { QuickPanel(onClose = ::close, onSettings = ::settings) } } }
+            setContent { VyomPlusTheme { Sliding { if (left) NotePanel(::close) else QuickPanel(onClose = ::close, onSettings = ::settings) } } }
         }
         try { windows.addView(view, params(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT)) }
         catch (e: Exception) { com.shiva.vyomplus.Health.note(service, "panel", e); life.end(); return }
         panel = view
         owner = life
+        dismissSystemShade()
+        view.postDelayed(::dismissSystemShade, 350)
     }
 
     fun close() {

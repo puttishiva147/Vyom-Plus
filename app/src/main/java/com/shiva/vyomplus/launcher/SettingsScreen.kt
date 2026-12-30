@@ -747,6 +747,11 @@ private fun GesturePage(repo: AppRepo, apps: List<AppInfo>) {
 
 @Composable
 private fun PanelPage() {
+    Card("Open from anywhere") {
+        Toggle("Pull down on the right in any app", "pullPanel", LP.pullPanel)
+        LaunchedEffect(LP.pullPanel) { VyomPlusA11y.instance?.syncPull() }
+        Note("Start at the very top, right of the camera. The left side still opens Android's notifications. Needs Vyom+ Navigation.")
+    }
     Card("Tiles") {
         Range("Columns", "tileColumns", LP.tileColumns, 4..5)
         Choice("Shape", listOf("Circle", "Rounded", "Square"), LP.tileShape) { LP.putInt("tileShape", it) }

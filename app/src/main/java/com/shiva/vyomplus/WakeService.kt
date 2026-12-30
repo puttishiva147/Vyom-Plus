@@ -126,7 +126,7 @@ class WakeService : Service() {
         }
         armedUntil = 0
         val commands = said.firstNotNullOfOrNull { text -> VoiceCommands.parseAll(text).takeIf { it.isNotEmpty() } }
-        if (commands == null) { show(tr("Did not understand: %s").format(said.first())); return }
+            ?: listOf(VoiceCommands.lookUp(said.first()))
         val app = applicationContext
         Thread {
             var problem: String? = null

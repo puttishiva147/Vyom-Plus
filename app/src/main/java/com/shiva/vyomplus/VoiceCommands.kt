@@ -138,6 +138,9 @@ object VoiceCommands {
 
     @Volatile var wakeName = ""
 
+    /** For anything that is not a command: show what YouTube has for it. */
+    fun lookUp(said: String) = search(clean(said), true)
+
     /** Returns null when the sentence is not a known command (caller may type it instead). */
     fun parse(raw: String): TvCommand? {
         val s = clean(raw)

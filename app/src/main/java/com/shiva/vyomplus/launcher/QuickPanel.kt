@@ -1,5 +1,6 @@
 package com.shiva.vyomplus.launcher
 
+import com.shiva.vyomplus.ui.fall
 import android.accessibilityservice.AccessibilityService
 import android.app.NotificationManager
 import android.bluetooth.BluetoothAdapter
@@ -59,8 +60,8 @@ private val DEFAULT_TILES = listOf(
 private fun controls(ctx: Context, torch: Torch, canWrite: Boolean, changed: () -> Unit, close: () -> Unit, openSettings: () -> Unit): List<Control> {
     val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     val notifications = ctx.getSystemService(NotificationManager::class.java)
-    fun system(action: String) = open(ctx, Intent(action))
-    fun writeAccess() = open(ctx, Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:${ctx.packageName}")))
+    fun system(action: String) { open(ctx, Intent(action)); close() }
+    fun writeAccess() { open(ctx, Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:${ctx.packageName}"))); close() }
     fun global(name: String) = Settings.Global.getInt(ctx.contentResolver, name, 0) == 1
     fun rotating() = Settings.System.getInt(ctx.contentResolver, Settings.System.ACCELEROMETER_ROTATION, 0) == 1
     fun safely(read: () -> Boolean) = { try { read() } catch (e: Exception) { false } }
@@ -178,7 +179,7 @@ fun QuickPanel(onClose: () -> Unit, onSettings: () -> Unit) {
                         row.forEach { spec ->
                             val control = all.getValue(spec.id)
                             Column(Modifier.weight(if (spec.wide) 2f else 1f)) {
-                                RoundKey(control, tick, Modifier.fillMaxWidth(), 52.dp, spec.wide) { if (!editing) control.press() }
+                                RoundKey(control, tick, Modifier.fillMaxWidth().fall(row.indexOf(spec) + 4), 52.dp, spec.wide) { if (!editing) control.press() }
                                 if (editing) TileEditor(
                                     onLeft = { val i = tiles.indexOf(spec); if (i > 0) save(tiles.toMutableList().apply { add(i - 1, removeAt(i)) }) },
                                     onSize = { save(tiles.map { if (it.id == spec.id) it.copy(wide = !it.wide) else it }) },

@@ -163,8 +163,8 @@ private fun Field(value: String, hint: String, modifier: Modifier = Modifier.fil
 fun RemoteScreen(vm: VyomViewModel, onVoice: () -> Unit) {
     val ui by vm.ui.collectAsState()
     var mode by remember { mutableStateOf(0) } // 0 buttons, 1 swipe, 2 mouse
-    // The pointer needs the VYOM app on the TV.
-    val modes = if (ui.pairing != null) listOf("Buttons", "Swipe", "Mouse") else listOf("Buttons", "Swipe")
+    // The pointer needs the VYOM app on the TV; without it the tab says so.
+    val modes = listOf("Buttons", "Swipe", "Mouse")
     if (mode >= modes.size) mode = 0
     fun key(k: String) = vm.send("key", "k" to k, label = k.replaceFirstChar { it.uppercase() })
 
@@ -175,7 +175,9 @@ fun RemoteScreen(vm: VyomViewModel, onVoice: () -> Unit) {
             Segments(modes, mode, Modifier.weight(1f)) { mode = it }
         }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            if (mode == 0) DPad(minOf(maxWidth, maxHeight), ::key) else TouchPad(vm, pointer = mode == 2, ::key)
+            if (mode == 0) DPad(minOf(maxWidth, maxHeight), ::key)
+            else if (mode == 2 && ui.pairing == null) Say(tr("The mouse needs the Vyom app on the TV. Pair it in the TV tab under \"Vyom TV app\"."), 15, Vx.Dim, center = true)
+            else TouchPad(vm, pointer = mode == 2, ::key)
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
             Key("back", "Back") { vm.send("global", "a" to "back", label = "Back") }
@@ -321,8 +323,8 @@ fun VoiceScreen(vm: VyomViewModel) {
         }
         // Any of the recogniser's guesses may be the one that is a command.
         val command = said.firstNotNullOfOrNull { t -> VoiceCommands.parseAll(t).takeIf { it.isNotEmpty() }?.let { t to it } }
-        heard = command?.first ?: said.first()
-        if (command == null) { note = tr("Command not understood"); return }
+            ?: (said.first() to listOf(VoiceCommands.lookUp(said.first())))
+        heard = command.first
         note = command.second.joinToString { it.label } + "…"
         scope.launch {
             command.second.forEachIndexed { i, c ->
@@ -436,6 +438,13 @@ fun PairScreen(vm: VyomViewModel) {
         ui.error?.let { Card { Say(it, 14, Vx.Ember) } }
         if (vyom) VyomAppPairing(vm) else GooglePairing(vm)
         val ctx = LocalContext.current
+        val log by vm.log.collectAsState()
+        Wide(tr("Copy TV report")) {
+            val report = "Vyom+ TV report\nButtons go to: " + (if (ui.google != null) "Google TV, online: ${ui.googleOnline}" else if (ui.pairing != null) "Vyom TV app, ${ui.conn}, TV accessibility: ${ui.tvInput}" else "nothing paired") +
+                "\nVyom app paired: ${ui.pairing != null}\nLast error: ${ui.error}\n" + log.take(15).joinToString("\n") { "${it.time} ${it.text}" }
+            ctx.getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText("TV report", report))
+            com.shiva.vyomplus.launcher.toast(ctx, "Report copied")
+        }
         Card {
             Say(tr("App language"), 15, bold = true)
             Segments(listOf("English", "हिन्दी"), if (Lang.hindi) 1 else 0, Modifier.fillMaxWidth()) { Lang.choose(ctx, it == 1) }

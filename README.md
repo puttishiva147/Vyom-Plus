@@ -146,5 +146,7 @@ QR scanning uses Google Play services' code scanner (`play-services-code-scanner
 - 0.29.0: icons fall with gravity and bounce; the ball can be thrown; lighter home swiping; lock player play/pause follows the player; volume slider on the lock screen.
 - 0.29.1: ball looks as before; its menu is plain and single-colour; smaller notch cards.
 - 0.29.2: switch knobs visible with any accent colour; ball menu buttons drop in.
+- 0.30.0: control centre from a right-side pull in any app; TV mouse tab always listed; unknown voice sentences are searched; copyable TV report.
 - 0.29.2: switches stay visible with a light accent colour.
+- 0.30.0: control centre from a right-side pull in any app; TV mouse tab always listed; unknown voice sentences are searched; copyable TV report.
 - 0.26.0: app cloning fixed: setup stays inside Android, and the launcher can now reach the clone space.

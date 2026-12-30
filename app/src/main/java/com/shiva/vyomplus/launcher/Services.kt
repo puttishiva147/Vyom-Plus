@@ -38,6 +38,7 @@ class VyomPlusA11y : AccessibilityService() {
         listening = true
         syncOrb()
         syncTide()
+        syncPull()
         LockOverlay.prepare(this)
         com.shiva.vyomplus.KeepAlive.sync(this)
     }
@@ -45,6 +46,17 @@ class VyomPlusA11y : AccessibilityService() {
     private var listening = false
     private var orb: Orb? = null
     private var tide: Tide? = null
+
+    private var pull: PullPanel? = null
+
+    /** The right-hand pull for the control centre: on unless switched off, never over the lock screen. */
+    fun syncPull() {
+        guarded("panel") {
+            if (!LP.pullPanel || lock != null || getSystemService(KeyguardManager::class.java).isKeyguardLocked) { pull?.hide(); return@guarded }
+            val current = pull ?: PullPanel(this).also { pull = it }
+            if (!current.shown) current.show()
+        }
+    }
 
     /** Shows, hides or redraws the notch display to match the settings. */
     fun syncTide() {
@@ -216,6 +228,7 @@ class VyomPlusA11y : AccessibilityService() {
 
     /** Brings the orb back after a lock, even where the phone skips the unlock broadcast. */
     private fun restoreOrb() {
+        syncPull()
         restoreTide()
         if (!LP.orb || lock != null || getSystemService(KeyguardManager::class.java).isKeyguardLocked) return
         guarded("orb") {
@@ -243,6 +256,7 @@ class VyomPlusA11y : AccessibilityService() {
                     stopWatching()
                     orb?.hide()
                     tide?.hide()
+                    pull?.hide()
                     // Drawn afresh every time, so a screen left over from before can never show an old design.
                     lock?.hide(); lock = null
                     // Drawn now it would cover an always-on display, so then it waits for the screen.
@@ -275,6 +289,8 @@ class VyomPlusA11y : AccessibilityService() {
         orb = null
         tide?.hide()
         tide = null
+        pull?.hide()
+        pull = null
         if (listening) { unregisterReceiver(screenEvents); listening = false }
     }
 

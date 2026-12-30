@@ -18,12 +18,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.shiva.vyomplus.ui.*
 
 /** The notifications, Vyom+'s way: tap to open, swipe sideways to clear. */
 @Composable
-fun NotePanel(onClose: () -> Unit) {
+fun NotePanel(onClose: () -> Unit, top: Dp = 0.dp) {
     val ctx = LocalContext.current
     val all by NotifCounts.notes.collectAsState()
     val notes = all.filter { it.pkg !in LP.hidden }
@@ -31,9 +32,9 @@ fun NotePanel(onClose: () -> Unit) {
         try { intent?.send() } catch (e: PendingIntent.CanceledException) {}
         onClose()
     }
-    Box(Modifier.fillMaxSize().background(Color(0x99000000)).pointerInput(Unit) { detectTapGestures { onClose() } }) {
+    Box(Modifier.fillMaxSize().background(Vx.Graphite.copy(alpha = .97f)).pointerInput(Unit) { detectTapGestures { onClose() } }) {
         Column(
-            Modifier.fillMaxWidth().statusBarsPadding().heightIn(max = 640.dp).verticalScroll(rememberScrollState()).padding(12.dp),
+            Modifier.fillMaxWidth().statusBarsPadding().padding(top = top).heightIn(max = 640.dp).verticalScroll(rememberScrollState()).padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

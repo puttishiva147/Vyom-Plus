@@ -32,14 +32,12 @@ def run():
     f = find(r"^Tide around the notch")
     if f: sh(["shell", "input", "tap", "960", str(f[2])]); time.sleep(3)
     home(); time.sleep(3)
-    sh(["emu", "sms", "send", "5551234", "Are we still meeting at seven tonight? Please bring the documents with you."]); time.sleep(3.5); snap("message card")
-    time.sleep(10)
-    sh(["shell", "input", "swipe", "1076", "1200", "700", "1200", "300"]); time.sleep(2.5); snap("sidebar")
-    sh(["shell", "input", "tap", "300", "1200"]); time.sleep(2)
-    sh(["shell", "input", "swipe", "200", "15", "200", "800", "400"]); time.sleep(3); snap("left pull")
-    home()
-    sh(["shell", "input", "swipe", "850", "15", "850", "800", "400"]); time.sleep(3); snap("right pull")
-    sh(["shell", "input", "tap", "985", "250"]); time.sleep(3); snap("editor")
+    sh(["emu", "sms", "send", "5551234", "Are we still meeting at seven tonight?"]); time.sleep(12)
+    def swipe(x): sh(["shell", "input", "swipe", x, "15", x, "800", "400"]); time.sleep(3)
+    def outside(): sh(["shell", "input", "tap", "540", "2200"]); time.sleep(2)
+    swipe("200"); snap("left pull")
+    outside(); swipe("850"); snap("right pull")
+    sh(["shell", "input", "tap", "983", "225"]); time.sleep(3); snap("editor")
     sh(["shell", "input", "swipe", "540", "1900", "540", "700", "500"]); time.sleep(2); snap("editor scrolled")
     lc = sh(["logcat", "-d", "-v", "brief"], 90).splitlines()
     bad = [l for l in lc if re.search(r"AndroidRuntime.*(FATAL|shiva|Exception)|FATAL EXCEPTION", l)]
@@ -54,6 +52,6 @@ sheet = Image.new("RGB", (270 * len(SHOTS) + 6 * len(SHOTS), 600), (255, 0, 255)
 for i, s in enumerate(SHOTS): sheet.paste(s, (i * 276, 0))
 for q in (60, 50, 40, 30, 22, 16, 12):
     b = io.BytesIO(); sheet.save(b, "JPEG", quality=q); data = base64.b64encode(b.getvalue()).decode()
-    if len(data) <= 36000: break
+    if len(data) <= 30000: break
 for i in range((len(data) + 3999) // 4000):
     print(f"::notice title=shot {i:02d}::{data[i*4000:(i+1)*4000]}", flush=True)

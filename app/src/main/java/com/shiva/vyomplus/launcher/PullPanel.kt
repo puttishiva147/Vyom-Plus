@@ -19,6 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -104,10 +105,14 @@ class PullPanel(private val service: AccessibilityService) {
         orbBuzz(service, 1)
         Motion.drop()
         val life = PanelOwner()
+        // An overlay is given no status bar inset, so the room for it is measured here.
+        val screen = service.resources.displayMetrics
+        val id = service.resources.getIdentifier("status_bar_height", "dimen", "android")
+        val top = (if (id > 0) service.resources.getDimensionPixelSize(id) / screen.density else 28f).dp
         val view = ComposeView(service).apply {
             setViewTreeLifecycleOwner(life)
             setViewTreeSavedStateRegistryOwner(life)
-            setContent { VyomPlusTheme { Sliding { if (left) NotePanel(::close) else QuickPanel(onClose = ::close, onSettings = ::settings) } } }
+            setContent { VyomPlusTheme { Sliding { if (left) NotePanel(::close, top) else QuickPanel(onClose = ::close, onSettings = ::settings, top = top) } } }
         }
         try { windows.addView(view, params(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT)) }
         catch (e: Exception) { com.shiva.vyomplus.Health.note(service, "panel", e); life.end(); return }

@@ -125,7 +125,7 @@ private fun controls(ctx: Context, torch: Torch, canWrite: Boolean, changed: () 
 }
 
 @Composable
-fun QuickPanel(onClose: () -> Unit, onSettings: () -> Unit) {
+fun QuickPanel(onClose: () -> Unit, onSettings: () -> Unit, top: Dp = 0.dp) {
     val ctx = LocalContext.current
     val torch = remember { Torch(ctx) }
     DisposableEffect(Unit) { torch.start(); onDispose { torch.stop() } }
@@ -148,7 +148,7 @@ fun QuickPanel(onClose: () -> Unit, onSettings: () -> Unit) {
                 .background(Brush.verticalGradient(listOf(LocalAccent.current.copy(alpha = .14f), Color.Transparent)))
                 .border(1.dp, Vx.Edge, shape)
                 .pointerInput(Unit) { detectTapGestures {} } // taps on blank space must not close the panel
-                .statusBarsPadding().then(if (LP.anim) Modifier.animateContentSize() else Modifier)
+                .statusBarsPadding().padding(top = top).then(if (LP.anim) Modifier.animateContentSize() else Modifier)
                 .heightIn(max = 720.dp).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {

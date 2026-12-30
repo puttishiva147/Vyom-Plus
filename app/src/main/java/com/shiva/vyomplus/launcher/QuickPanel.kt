@@ -52,6 +52,7 @@ private class Control(val id: String, val label: String, val isOn: (() -> Boolea
 
 private val DEFAULT_TILES = listOf(
     TileSpec("wifi", false), TileSpec("data", false), TileSpec("bluetooth", false), TileSpec("airplane", false),
+    TileSpec("people", false),
     TileSpec("torch", false), TileSpec("rotation", false), TileSpec("dnd", false), TileSpec("ringer", false),
     TileSpec("location", false), TileSpec("saver", false), TileSpec("theme", false), TileSpec("screenshot", false),
     TileSpec("lock", false), TileSpec("shade", false), TileSpec("tv", false),
@@ -79,6 +80,7 @@ private fun controls(ctx: Context, torch: Torch, canWrite: Boolean, changed: () 
             system(if (Build.VERSION.SDK_INT >= 29) Settings.Panel.ACTION_INTERNET_CONNECTIVITY else Settings.ACTION_DATA_ROAMING_SETTINGS)
         },
         Control("airplane", "Airplane", safely { global(Settings.Global.AIRPLANE_MODE_ON) }) { system(Settings.ACTION_AIRPLANE_MODE_SETTINGS) },
+        Control("people", "Switch user", null) { system("android.settings.USER_SETTINGS") },
         Control("torch", "Flashlight", { torch.on }) { if (torch.available) torch.toggle() else toast(ctx, "No flashlight") },
         Control("rotation", "Auto-rotate", safely(::rotating)) {
             if (canWrite) Settings.System.putInt(ctx.contentResolver, Settings.System.ACCELEROMETER_ROTATION, if (rotating()) 0 else 1)
@@ -142,7 +144,7 @@ fun QuickPanel(onClose: () -> Unit, onSettings: () -> Unit, top: Dp = 0.dp) {
 
     val shape = RoundedCornerShape(bottomStart = 36.dp, bottomEnd = 36.dp)
     val base = if (LP.cQuick != 0) Color(LP.cQuick) else Vx.Graphite
-    Box(Modifier.fillMaxSize().background(Color(0x80000000)).clickable { onClose() }) {
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .9f)).clickable { onClose() }) {
         Column(
             Modifier.fillMaxWidth().clip(shape).background(base.copy(alpha = LP.quickAlpha / 100f))
                 .background(Brush.verticalGradient(listOf(LocalAccent.current.copy(alpha = .14f), Color.Transparent)))
@@ -154,15 +156,22 @@ fun QuickPanel(onClose: () -> Unit, onSettings: () -> Unit, top: Dp = 0.dp) {
         ) {
             Header(tick, editing, onEdit = { editing = !editing }, onSettings = onSettings)
 
-            // The first four tiles form the large connection card; the rest are round keys below.
             if (editing) QuickEditor(tiles, all.mapValues { it.value.label }, ::save) { editing = false }
             val hero = if (editing) emptyList() else tiles.take(4)
             val rest = if (editing) emptyList() else tiles.drop(4)
+            // Sections come in the order, and with the gaps, chosen in the editor.
+            if (!editing) quickSections().filter { it.second }.forEach { (section, _) ->
+                when (section) {
+                    "settings" -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        VxButton("Phone settings", Modifier.weight(1f)) { open(ctx, Intent(Settings.ACTION_SETTINGS)); onClose() }
+                        VxButton("Vyom+ settings", Modifier.weight(1f), onClick = onSettings)
+                    }
+                    "connect" -> {
             if (hero.isNotEmpty() || (LP.panelMedia && !editing)) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (hero.isNotEmpty()) GlassCard(Modifier.weight(1f).height(184.dp)) {
                     hero.chunked(2).forEach { row ->
                         Row(Modifier.fillMaxWidth().weight(1f)) {
-                            row.forEach { spec -> RoundKey(all.getValue(spec.id), tick, Modifier.weight(1f), 50.dp) { all.getValue(spec.id).press() } }
+                            row.forEach { spec -> RoundKey(all.getValue(spec.id), tick, Modifier.weight(1f), 50.dp, onHold = { editing = true }) { all.getValue(spec.id).press() } }
                             if (row.size == 1) Spacer(Modifier.weight(1f))
                         }
                     }
@@ -170,8 +179,12 @@ fun QuickPanel(onClose: () -> Unit, onSettings: () -> Unit, top: Dp = 0.dp) {
                 if (LP.panelMedia && !editing) MediaCard(tick, Modifier.weight(1f).height(184.dp))
             }
 
+                    }
+                    "sliders" -> {
             if (LP.panelSliders && !editing) Sliders(expanded, canWrite)
 
+                    }
+                    else -> {
             val columns = LP.tileColumns.coerceAtLeast(4)
             val shown = if (expanded || editing) rest else rest.take(columns * 2)
             if (shown.isNotEmpty()) GlassCard(Modifier.fillMaxWidth()) {
@@ -180,11 +193,14 @@ fun QuickPanel(onClose: () -> Unit, onSettings: () -> Unit, top: Dp = 0.dp) {
                         row.forEach { spec ->
                             val control = all.getValue(spec.id)
                             Column(Modifier.weight(if (spec.wide) 2f else 1f)) {
-                                RoundKey(control, tick, Modifier.fillMaxWidth().fall(row.indexOf(spec) + 4), 52.dp, spec.wide) { if (!editing) control.press() }
+                                RoundKey(control, tick, Modifier.fillMaxWidth().fall(row.indexOf(spec) + 4), 52.dp, spec.wide, onHold = { editing = true }) { if (!editing) control.press() }
                             }
                         }
                         val used = row.sumOf { if (it.wide) 2.0 else 1.0 }.toFloat()
                         if (used < columns) Spacer(Modifier.weight(columns - used))
+                    }
+                }
+            }
                     }
                 }
             }
@@ -228,23 +244,22 @@ private fun Header(tick: Int, editing: Boolean, onEdit: () -> Unit, onSettings: 
         }
         IconKey("edit", 42.dp, if (editing) LocalAccent.current else Vx.Ghost, if (editing) onColor(LocalAccent.current) else Vx.Ivory, onClick = onEdit)
     }
-    val ctx = LocalContext.current
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        VxButton("Phone settings", Modifier.weight(1f)) { open(ctx, Intent(Settings.ACTION_SETTINGS)) }
+}
         VxButton("Vyom+ settings", Modifier.weight(1f), onClick = onSettings)
     }
 }
 
 /** A round control with its name underneath. A wide one stretches into a pill. */
 @Composable
-private fun RoundKey(control: Control, tick: Int, modifier: Modifier, size: Dp, wide: Boolean = false, onClick: () -> Unit) {
+@OptIn(ExperimentalFoundationApi::class)
+private fun RoundKey(control: Control, tick: Int, modifier: Modifier, size: Dp, wide: Boolean = false, onHold: () -> Unit = {}, onClick: () -> Unit) {
     val on = remember(tick, control.id) { control.isOn?.invoke() ?: false }
     // The torch reports through its own callback, so read it directly.
     val active = if (control.id == "torch") control.isOn?.invoke() == true else on
     val shape = when (LP.tileShape) { 1 -> RoundedCornerShape(18.dp); 2 -> RoundedCornerShape(8.dp); else -> CircleShape }
     val fill = if (active) LocalAccent.current else Vx.Ghost
     val ink = if (active) onColor(fill) else Vx.Ivory
-    Column(modifier.clickable(onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+    Column(modifier.combinedClickable(onClick = onClick, onLongClick = onHold), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Box(
             (if (wide) Modifier.fillMaxWidth().padding(horizontal = 6.dp).height(size) else Modifier.size(size)).clip(shape).background(fill),
             contentAlignment = Alignment.Center,

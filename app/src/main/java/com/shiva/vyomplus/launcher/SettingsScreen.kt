@@ -367,7 +367,7 @@ private fun VxSwitch(on: Boolean, change: (Boolean) -> Unit) {
         Modifier.size(52.dp, 30.dp).clip(CircleShape).background(track)
             .toggleable(on, role = Role.Switch, onValueChange = change).padding(3.dp),
     ) {
-        Box(Modifier.offset(x = (x - stretch / 2).coerceIn(0.dp, 22.dp - stretch)).size(24.dp + stretch, 24.dp).clip(CircleShape).background(Color.White))
+        Box(Modifier.offset(x = (x - stretch / 2).coerceIn(0.dp, 22.dp - stretch)).size(24.dp + stretch, 24.dp).clip(CircleShape).background(if (on) com.shiva.vyomplus.ui.onColor(accent) else Vx.Ivory))
     }
 }
 

@@ -143,7 +143,7 @@ class Orb(private val service: AccessibilityService) {
         private var startX = 0
         private var startY = 0
         private var dragging = false
-        private val rest = Runnable { if (LP.orbIdle) animate().alpha(LP.orbAlpha / 100f * .45f).setDuration(400).start() }
+        private val rest = Runnable { if (LP.orbIdle) animate().alpha(LP.orbAlpha / 100f * .65f).setDuration(400).start() }
         private var held = false
         private var waitingSecond = false
         private val hold = Runnable { if (!dragging && LP.orbHold != 1) { held = true; orbBuzz(context); act(LP.orbHold) } }
@@ -159,29 +159,54 @@ class Orb(private val service: AccessibilityService) {
             val c = width / 2f
             val accent = accentArgb()
             val style = LP.orbStyle
+            val disc = c * .82f
             paint.style = Paint.Style.FILL
-            paint.color = when (style) { 1 -> accent; 2 -> 0x33101013; else -> 0xE6101013.toInt() }
-            canvas.drawCircle(c, c, c * .86f, paint)
+            // A soft shadow lifts it off whatever is behind.
+            paint.shader = android.graphics.RadialGradient(c, c + c * .06f, c,
+                intArrayOf(0x66000000, 0x66000000, 0x00000000), floatArrayOf(0f, .8f, 1f), android.graphics.Shader.TileMode.CLAMP)
+            canvas.drawCircle(c, c + c * .06f, c * .94f, paint)
+            // Dark polished glass, lit from the upper left; "Solid" is the same body in the accent colour.
+            val light = if (style == 1) blend(accent, -1, .35f) else 0xFF3A3B42.toInt()
+            val deep = if (style == 1) blend(accent, 0xFF000000.toInt(), .25f) else 0xFF0C0C0F.toInt()
+            paint.color = -1
+            paint.shader = android.graphics.RadialGradient(c * .68f, c * .6f, disc * 1.5f, light, deep, android.graphics.Shader.TileMode.CLAMP)
+            canvas.drawCircle(c, c, disc, paint)
             paint.style = Paint.Style.STROKE
-            paint.strokeCap = Paint.Cap.ROUND
+            paint.strokeWidth = c * .035f
+            paint.shader = android.graphics.LinearGradient(c - disc, c - disc, c + disc, c + disc,
+                intArrayOf(0xCCFFFFFF.toInt(), 0x1AFFFFFF, 0x66FFFFFF), null, android.graphics.Shader.TileMode.CLAMP)
+            canvas.drawCircle(c, c, disc, paint)
+            paint.shader = null
+            paint.style = Paint.Style.FILL
             when (style) {
                 0 -> {
-                    // A pearl in a soft ring: calm, round, easy to find.
-                    paint.strokeWidth = c * .05f
-                    paint.color = 0x66FFFFFF
-                    canvas.drawCircle(c, c, c * .83f, paint)
-                    paint.style = Paint.Style.FILL
-                    paint.color = 0x1FFFFFFF
-                    canvas.drawCircle(c, c, c * .62f, paint)
-                    paint.color = 0xFFF4F2EE.toInt()
-                    canvas.drawCircle(c, c, c * .42f, paint)
-                    paint.color = accent
-                    canvas.drawCircle(c + c * .14f, c - c * .14f, c * .1f, paint)
+                    // The Vyom+ mark in dots.
+                    val pitch = c * .145f
+                    fun dot(col: Int, row: Int, color: Int) { paint.color = color; canvas.drawCircle(c + (col - 3) * pitch, c + (row - 2) * pitch, pitch * .4f, paint) }
+                    for (row in 0..3) { dot(row, row, -1); dot(6 - row, row, -1) }
+                    for ((col, row) in listOf(5 to 3, 4 to 4, 5 to 4, 6 to 4, 5 to 5)) dot(col, row, accent)
                 }
-                1 -> { paint.style = Paint.Style.FILL; paint.color = 0xFFFFFFFF.toInt(); canvas.drawCircle(c, c, c * .28f, paint) }
-                2 -> { paint.strokeWidth = c * .18f; paint.color = accent; canvas.drawCircle(c, c, c * .68f, paint) }
-                else -> { paint.style = Paint.Style.FILL; paint.color = accent; canvas.drawCircle(c, c, c * .42f, paint) }
+                2 -> {
+                    paint.style = Paint.Style.STROKE
+                    paint.strokeWidth = c * .07f
+                    paint.color = accent
+                    canvas.drawCircle(c, c, c * .42f, paint)
+                    paint.style = Paint.Style.FILL
+                    paint.color = -1
+                    canvas.drawCircle(c, c, c * .09f, paint)
+                }
+                else -> {
+                    paint.color = if (style == 1) -1 else accent
+                    canvas.drawCircle(c, c, c * .2f, paint)
+                    paint.color = paint.color and 0x00FFFFFF or 0x33000000
+                    canvas.drawCircle(c, c, c * .34f, paint)
+                }
             }
+        }
+
+        private fun blend(a: Int, b: Int, t: Float): Int {
+            fun part(shift: Int) = ((a ushr shift and 255) * (1 - t) + (b ushr shift and 255) * t).toInt() shl shift
+            return 0xFF000000.toInt() or part(16) or part(8) or part(0)
         }
 
         override fun onTouchEvent(event: MotionEvent): Boolean {

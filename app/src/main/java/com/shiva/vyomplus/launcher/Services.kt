@@ -316,7 +316,23 @@ class VyomPlusA11y : AccessibilityService() {
 class LockNote(
     val key: String, val pkg: String, val app: String, val title: String, val text: String, val open: PendingIntent?, val private: Boolean,
     val ongoing: Boolean = false, val buttons: List<NoteButton> = emptyList(), val progress: Float? = null,
+    /** Important enough for Android to pop it up. */
+    val loud: Boolean = false, val canReply: Boolean = false, val call: IncomingCall? = null,
 )
+
+/** The two buttons of a ringing call, taken from its own notification. */
+class IncomingCall(val answer: PendingIntent, val decline: PendingIntent)
+
+@Suppress("DEPRECATION")
+private fun incomingCall(n: Notification): IncomingCall? {
+    if (n.category != Notification.CATEGORY_CALL) return null
+    // 2 and 3 are Android's "ongoing" and "screening" call styles: already answered.
+    if (n.extras.getInt("android.callType") >= 2) return null
+    fun action(words: String) = n.actions.orEmpty().firstOrNull { Regex(words, RegexOption.IGNORE_CASE).containsMatchIn(it.title ?: "") }?.actionIntent
+    val answer = n.extras.getParcelable<PendingIntent>("android.answerIntent") ?: action("answer|accept|जवाब|उठा") ?: return null
+    val decline = n.extras.getParcelable<PendingIntent>("android.declineIntent") ?: action("declin|reject|dismiss|अस्वीकार|काट") ?: return null
+    return IncomingCall(answer, decline)
+}
 
 /** Unread counts for icon badges, and the latest notifications for the lock screen. Nothing is stored or sent anywhere. */
 object NotifCounts {
@@ -332,6 +348,12 @@ object NotifCounts {
         n.extras.getInt(Notification.EXTRA_PROGRESS_MAX) > 0 || n.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER) ||
         n.category == Notification.CATEGORY_NAVIGATION || n.category == Notification.CATEGORY_CALL
 
+    private fun loud(ctx: Context, key: String): Boolean {
+        val ranking = NotificationListenerService.Ranking()
+        return (ctx as? NotificationListenerService)?.currentRanking?.getRanking(key, ranking) == true &&
+            ranking.importance >= android.app.NotificationManager.IMPORTANCE_HIGH
+    }
+
     private fun read(ctx: Context, active: Array<StatusBarNotification>?): List<LockNote> =
         active.orEmpty().filter {
             (!it.isOngoing || worthShowing(it.notification)) && !isMedia(it.notification) && it.notification.flags and Notification.FLAG_GROUP_SUMMARY == 0 &&
@@ -346,6 +368,7 @@ object NotifCounts {
                 n.contentIntent, false, it.isOngoing, noteButtons(ctx, n, 3),
                 n.extras.getInt(Notification.EXTRA_PROGRESS_MAX).takeIf { max -> max > 0 }
                     ?.let { max -> (n.extras.getInt(Notification.EXTRA_PROGRESS).toFloat() / max).coerceIn(0f, 1f) },
+                loud(ctx, it.key), n.actions.orEmpty().any { a -> !a.remoteInputs.isNullOrEmpty() }, incomingCall(n),
             )
         }
 

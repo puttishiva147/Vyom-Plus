@@ -25,6 +25,8 @@ import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -73,6 +75,13 @@ object Motion {
     /** Something dropped or thrown settling into place. */
     fun <T> settle(threshold: T? = null): FiniteAnimationSpec<T> =
         if (!on) off() else spring(damping(.85f, .6f, .45f), 300f, threshold)
+    var drops by androidx.compose.runtime.mutableIntStateOf(0)
+        private set
+    var droppedAt = 0L
+        private set
+    fun drop() { droppedAt = SystemClock.uptimeMillis(); drops++ }
+    fun falls() = on && style > 0
+    fun rebound() = if (style == 2) .28f else .14f
     fun pressDepth() = when (style) { 0 -> .04f; 2 -> .11f; else -> .07f }
 
     // ---- where the last touch landed, so screens and apps can grow out of it
@@ -167,5 +176,34 @@ object PressIndication : Indication {
             }
         }
         return remember(depth) { Instance(depth) }
+    }
+}
+
+/** Dropped from a height: it speeds up like a falling thing, hits its place and bounces, each time less. */
+private fun bounce(strength: Float) = androidx.compose.animation.core.Easing { t ->
+    val first = .52f
+    when {
+        t < first -> (t / first) * (t / first)
+        t < .82f -> { val u = (t - .67f) / .15f; 1f - strength * (1f - u * u) }
+        else -> { val u = (t - .91f) / .09f; 1f - strength * .3f * (1f - u * u) }
+    }
+}
+
+/**
+ * Icons rain into place after [Motion.drop]: coming home, opening the library or a folder. Things that only
+ * appear later, such as the next home page during a swipe, do not move, so swiping stays immediate.
+ */
+fun Modifier.fall(order: Int): Modifier = composed {
+    val lift = remember { Animatable(0f) }
+    LaunchedEffect(Motion.drops) {
+        if (!Motion.falls() || android.os.SystemClock.uptimeMillis() - Motion.droppedAt > 500) return@LaunchedEffect
+        lift.snapTo(1f)
+        kotlinx.coroutines.delay(order.coerceIn(0, 16) * 28L)
+        // The curve runs from 0 (held up) to 1 (at rest).
+        lift.animateTo(0f, androidx.compose.animation.core.tween(640, easing = bounce(Motion.rebound())))
+    }
+    graphicsLayer {
+        translationY = -lift.value * 150.dp.toPx()
+        alpha = (1.6f - lift.value * 1.6f).coerceIn(0f, 1f)
     }
 }

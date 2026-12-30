@@ -3,6 +3,7 @@ package com.shiva.vyomplus.launcher
 /* Puts the Vyom+ lock screen over the phone's own. It is drawn by the accessibility service, so it covers the
    system clock; swiping it away always leaves Android's real lock underneath. */
 
+import androidx.compose.ui.Alignment
 import android.accessibilityservice.AccessibilityService
 import android.app.Activity
 import android.app.KeyguardManager
@@ -186,6 +187,7 @@ class LockOverlay(private val service: AccessibilityService, private val onGone:
                     }
                 },
             )
+            VolumeBar(Modifier.align(Alignment.CenterEnd))
         }
     }
 

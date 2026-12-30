@@ -274,7 +274,15 @@ private fun press(button: NoteButton, pkg: String, onOpen: (String, PendingInten
 
 /** A player with the notification's own buttons: phone apps, and Cast or TV sessions. */
 @Composable
-private fun MediaCard(repo: AppRepo, m: LockMedia, onOpen: (String, PendingIntent?) -> Unit) {
+private fun MediaCard(repo: AppRepo, m: LockMedia, playing: Boolean, onOpen: (String, PendingIntent?) -> Unit) {
+    // Shows the new state the moment it is pressed; the player confirms a little later.
+    var wanted by remember(m.key, playing) { mutableStateOf(playing) }
+    LaunchedEffect(m.key, wanted) { if (wanted != playing) { delay(2500); wanted = playing } }
+    fun toggle(c: MediaController) {
+        pressedHere.add(m.pkg)
+        if (wanted) c.transportControls.pause() else c.transportControls.play()
+        wanted = !wanted
+    }
     val apps by repo.apps.collectAsState()
     val private = m.pkg in LP.lockedApps
     val app = apps.firstOrNull { it.pkg == m.pkg }?.let { repo.label(it) }
@@ -300,7 +308,9 @@ private fun MediaCard(repo: AppRepo, m: LockMedia, onOpen: (String, PendingInten
         Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
             m.buttons.forEach { button ->
                 val kind = mediaKind(button.label)
-                if (kind != null) MediaButton(kind, button.label) { press(button, m.pkg, onOpen) }
+                val session = m.controller
+                if ((kind == "play" || kind == "pause") && session != null) MediaButton(if (wanted) "pause" else "play") { toggle(session) }
+                else if (kind != null) MediaButton(kind, button.label) { press(button, m.pkg, onOpen) }
                 else Box(Modifier.size(46.dp).clip(CircleShape).clickable { press(button, m.pkg, onOpen) }, contentAlignment = Alignment.Center) {
                     if (button.icon != null) Image(button.icon.asImageBitmap(), button.label, Modifier.size(24.dp), colorFilter = ColorFilter.tint(Color.White))
                     else Text(button.label.take(8), color = Color.White, fontSize = 11.sp, maxLines = 1)
@@ -309,7 +319,7 @@ private fun MediaCard(repo: AppRepo, m: LockMedia, onOpen: (String, PendingInten
             // Some players list no buttons; the session itself can still be controlled.
             if (m.buttons.isEmpty()) m.controller?.let { c ->
                 MediaButton("previous") { pressedHere.add(m.pkg); c.transportControls.skipToPrevious() }
-                MediaButton("play") { pressedHere.add(m.pkg); if (c.playbackState?.state == PlaybackState.STATE_PLAYING) c.transportControls.pause() else c.transportControls.play() }
+                MediaButton(if (wanted) "pause" else "play") { toggle(c) }
                 MediaButton("next") { pressedHere.add(m.pkg); c.transportControls.skipToNext() }
             }
         }
@@ -493,7 +503,7 @@ fun BoxScope.LockLive(repo: AppRepo, height: androidx.compose.ui.unit.Dp, top: F
         Modifier.align(Alignment.BottomCenter).padding(horizontal = 18.dp).padding(bottom = height * .14f).height(space),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Bottom),
     ) {
-        cards.take(if (charging) 1 else 2).forEach { MediaCard(repo, it, onOpen) }
+        cards.take(if (charging) 1 else 2).forEach { MediaCard(repo, it, tick >= 0 && it.controller?.playbackState?.state == PlaybackState.STATE_PLAYING, onOpen) }
         playing?.let { Player(it) }
         if (notes != 0) Column(
             Modifier.weight(1f, fill = false), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),

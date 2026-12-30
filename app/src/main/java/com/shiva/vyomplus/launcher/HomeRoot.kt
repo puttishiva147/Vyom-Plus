@@ -9,6 +9,7 @@ import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.ui.composed
 import com.shiva.vyomplus.ui.Motion
+import com.shiva.vyomplus.ui.fall
 import com.shiva.vyomplus.ui.arrive
 import com.shiva.vyomplus.ui.trackTouch
 import com.shiva.vyomplus.tr
@@ -493,12 +494,11 @@ fun HomeRoot(vm: HomeViewModel, widgets: WidgetController, onAddWidget: (AppWidg
             }
         ) {
             val depth by animateFloatAsState(if (overlay != Overlay.None) 1f else 0f, Motion.page(), label = "depth")
-            val back = remember { Animatable(1f) }
-            LaunchedEffect(HomeSignal.resume) { if (Motion.on) { back.snapTo(0f); back.animateTo(1f, Motion.panel()) } }
+            LaunchedEffect(HomeSignal.resume) { Motion.drop() }
+            LaunchedEffect(overlay) { if (overlay == Overlay.Library || overlay is Overlay.Folder) Motion.drop() }
             Box(Modifier.fillMaxSize().graphicsLayer {
-                val s = (1f - depth * .07f) * (.92f + .08f * back.value)
+                val s = 1f - depth * .07f
                 scaleX = s; scaleY = s
-                alpha = (.4f + .6f * back.value).coerceIn(0f, 1f)
             }.then(if (blurred && LP.blur > 0) Modifier.blur(LP.blur.dp) else Modifier)) {
             Wallpaper(wallpaperVersion)
 
@@ -527,7 +527,8 @@ fun HomeRoot(vm: HomeViewModel, widgets: WidgetController, onAddWidget: (AppWidg
                 ) {
                     HorizontalPager(
                         state = pager,
-                        flingBehavior = PagerDefaults.flingBehavior(pager, snapAnimationSpec = Motion.page(.5f)),
+                        // Stiff and without bounce, so a page is where the finger sent it at once.
+                        flingBehavior = PagerDefaults.flingBehavior(pager, snapAnimationSpec = androidx.compose.animation.core.spring(1f, 900f, .5f)),
                         beyondBoundsPageCount = 1, // neighbours are ready before the swipe reaches them
                         modifier = Modifier.fillMaxSize(),
                         userScrollEnabled = drag == null && resizing == null,
@@ -542,6 +543,7 @@ fun HomeRoot(vm: HomeViewModel, widgets: WidgetController, onAddWidget: (AppWidg
                                             animateDpAsState(cellH * item.y, Motion.settle(Dp.VisibilityThreshold), label = "y").value)
                                             .size(cellW * item.w, cellH * item.h)
                                             .landing(drag?.moved == true && drag?.item?.id == item.id)
+                                            .fall(item.y * 2 + item.x)
                                             .padding(LP.gridSpacing.dp / 2)
                                             .alpha(if (drag?.moved == true && drag?.item?.id == item.id) .2f else 1f),
                                         contentAlignment = Alignment.Center,
@@ -745,13 +747,16 @@ fun HomeRoot(vm: HomeViewModel, widgets: WidgetController, onAddWidget: (AppWidg
 
 /** After being carried, an item settles back with a bounce. */
 private fun Modifier.landing(carried: Boolean): Modifier = composed {
-    val scale = remember { Animatable(1f) }
+    val scale = remember { Animatable(0f) }
     val was = remember { booleanArrayOf(false) }
     LaunchedEffect(carried) {
-        if (!carried && was[0] && Motion.on) { scale.snapTo(1.22f); scale.animateTo(1f, Motion.settle()) }
+        if (!carried && was[0] && Motion.on) { scale.snapTo(1f); scale.animateTo(0f, Motion.settle()) }
         was[0] = carried
     }
-    graphicsLayer { scaleX = scale.value; scaleY = scale.value }
+    graphicsLayer {
+        translationY = -scale.value * 34.dp.toPx()
+        scaleX = 1f + scale.value * .18f; scaleY = scaleX
+    }
 }
 
 private fun Modifier.pageTransition(offset: () -> Float) = graphicsLayer {
@@ -1081,7 +1086,7 @@ private fun Dock(
             @Composable
             fun RowScope.cell(app: AppInfo) = key(app.pkg) {
                 Column(
-                    Modifier.weight(1f).alpha(if (dragged == app.pkg) .2f else 1f)
+                    Modifier.weight(1f).fall(9 + items.indexOf(app)).alpha(if (dragged == app.pkg) .2f else 1f)
                         .onGloballyPositioned { geo.dockApps[app.pkg] = it.boundsInRoot() }
                         .clickable { onLaunch(app) },
                     horizontalAlignment = Alignment.CenterHorizontally,

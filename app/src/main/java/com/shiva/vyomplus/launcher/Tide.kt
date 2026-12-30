@@ -62,6 +62,8 @@ class Tide(private val service: AccessibilityService) {
     private var level = 0
     private var charging = false
     private var music: MediaController? = null
+    private var playingNow = false
+    private var cover: android.graphics.Bitmap? = null
     private var timerEnd = 0L
     private var timerLength = 0L
     private var timerAwake: PowerManager.WakeLock? = null
@@ -210,7 +212,7 @@ class Tide(private val service: AccessibilityService) {
         override fun run() {
             refresh()
             // Quick while something moves, slow otherwise, so an idle phone is left alone.
-            main.postDelayed(this, if (music != null || timerEnd != 0L || sheet != null) 250L else 2000L)
+            main.postDelayed(this, if (timerEnd != 0L || sheet != null) 250L else 1500L)
         }
     }
 
@@ -224,6 +226,9 @@ class Tide(private val service: AccessibilityService) {
         // A paused player stays in the open panel so it can be resumed; the rim only shows what is playing.
         music = all.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }
             ?: if (sheet != null) all.firstOrNull { it.metadata != null } else null
+        playingNow = music?.playbackState?.state == PlaybackState.STATE_PLAYING
+        val song = if (playingNow) music?.metadata else null
+        cover = song?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: song?.getBitmap(MediaMetadata.METADATA_KEY_ART)
         rim?.invalidate()
         sheet?.invalidate()
     }
@@ -346,8 +351,7 @@ class Tide(private val service: AccessibilityService) {
         override fun onConfigurationChanged(newConfig: Configuration) { main.post { this@Tide.show() } }
 
         override fun onDraw(canvas: Canvas) {
-            val m = music
-            val playing = m?.playbackState?.state == PlaybackState.STATE_PLAYING
+            val playing = playingNow
             grow(if (playing && card == null && sheet == null) 1f else 0f)
             if (card != null || sheet != null) return
             val side = dp(46f) * open
@@ -359,8 +363,7 @@ class Tide(private val service: AccessibilityService) {
                 paint.style = Paint.Style.FILL
                 paint.color = 0xFF000000.toInt()
                 canvas.drawPath(drop(l, r, h, dp(18f)), paint)
-                val data = m?.metadata
-                (data?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: data?.getBitmap(MediaMetadata.METADATA_KEY_ART))?.let { art = it }
+                cover?.let { art = it }
                 if (open > .8f) {
                     val size = minOf(h - dp(10f), dp(24f))
                     val box = RectF(l + dp(12f), h / 2 - size / 2, l + dp(12f) + size, h / 2 + size / 2)
@@ -380,7 +383,7 @@ class Tide(private val service: AccessibilityService) {
                     }
                 }
             }
-            if (playing && open > .8f) postInvalidateDelayed(90)
+            if (playing && open > .8f) postInvalidateDelayed(130)
             if (timerEnd != 0L) {
                 paint.style = Paint.Style.FILL
                 paint.color = 0xFF000000.toInt()

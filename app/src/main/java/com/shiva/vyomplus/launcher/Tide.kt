@@ -509,7 +509,8 @@ class Tide(private val service: AccessibilityService) {
                     chip(canvas, RectF(end - half, y, end, y + dp(40f)), "Answer", 0xFF30A46C.toInt(), -1) { answered.add(n.key); done(call.answer) }
                 } else {
                     val row = ArrayList<Pair<String, () -> Unit>>()
-                    n.open?.let { open -> row.add((if (n.reply) "Reply" else "Open") to { done(open) }) }
+                    if (n.reply) row.add("Reply" to { leave(); ReplyBox.show(service, n.key, n.title, n.text) })
+                    else n.open?.let { open -> row.add("Open" to { done(open) }) }
                     n.actions.take(2).forEach { a -> row.add(a.label to { done(a.intent) }) }
                     row.add("Close" to { leave() })
                     val each = (end - x - dp(8f) * (row.size - 1)) / row.size

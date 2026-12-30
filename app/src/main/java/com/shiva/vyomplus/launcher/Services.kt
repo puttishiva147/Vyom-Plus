@@ -487,6 +487,21 @@ class NotifListener : NotificationListenerService() {
         }
 
         /** Swiped away on the lock screen: gone from the phone's list too. */
+        /** Sends an answer through the message's own Reply action, without opening the app. */
+        fun reply(key: String, text: String): Boolean {
+            val listener = instance ?: return false
+            return try {
+                val n = listener.getActiveNotifications(arrayOf(key))?.firstOrNull()?.notification ?: return false
+                val action = n.actions.orEmpty().firstOrNull { a -> a.remoteInputs.orEmpty().any { it.allowFreeFormInput } } ?: return false
+                val results = android.os.Bundle()
+                action.remoteInputs.forEach { results.putCharSequence(it.resultKey, text) }
+                val intent = Intent()
+                android.app.RemoteInput.addResultsToIntent(action.remoteInputs, intent, results)
+                action.actionIntent.send(listener, 0, intent)
+                true
+            } catch (e: Exception) { false }
+        }
+
         fun dismiss(key: String) {
             NotifCounts.notes.value = NotifCounts.notes.value.filter { it.key != key }
             try { instance?.cancelNotification(key) } catch (e: RuntimeException) {}

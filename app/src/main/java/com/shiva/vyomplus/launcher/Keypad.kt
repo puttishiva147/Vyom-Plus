@@ -1,7 +1,6 @@
 package com.shiva.vyomplus.launcher
 
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -58,16 +57,27 @@ fun PinKeypad(
         Spacer(Modifier.height(4.dp))
         Text(subtitle, color = Vx.Dim, fontSize = 11.sp, fontFamily = FontFamily.SansSerif, textAlign = TextAlign.Center)
         Spacer(Modifier.height(if (compact) 14.dp else 22.dp))
-        Row(Modifier.height(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        val shake = remember { Animatable(0f) }
+        LaunchedEffect(error) {
+            if (error.isNotBlank() && LP.keypadAnim) { shake.snapTo(26f); shake.animateTo(0f, spring(.2f, 900f)) }
+        }
+        val enter = remember { Animatable(if (LP.keypadAnim) 0f else 1f) }
+        LaunchedEffect(Unit) { enter.animateTo(1f, tween(420, easing = FastOutSlowInEasing)) }
+        Row(Modifier.height(14.dp).graphicsLayer { translationX = shake.value }, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             repeat(maxDigits) { i ->
                 val filled = i < value.length
-                val dot by animateDpAsState(if (filled) 12.dp else 9.dp, label = "dot")
+                val dot by animateDpAsState(if (filled) 13.dp else 9.dp, if (LP.keypadAnim) spring(.35f, 500f) else snap(), label = "dot")
                 Box(Modifier.size(dot).clip(CircleShape).background(if (filled) accent else Color.Transparent).border(1.dp, if (filled) accent else Vx.Dim, CircleShape))
             }
         }
         Box(Modifier.height(24.dp), contentAlignment = Alignment.Center) { if (error.isNotBlank()) Text(error, color = Color(0xFFFF7B72), fontSize = 11.sp) }
-        listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "finger", "0", "back").chunked(3).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(if (compact) 14.dp else 22.dp), modifier = Modifier.padding(vertical = 5.dp)) {
+        listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "finger", "0", "back").chunked(3).forEachIndexed { line, row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(if (compact) 14.dp else 22.dp), modifier = Modifier.padding(vertical = 5.dp).graphicsLayer {
+                // The rows rise one after another.
+                val seen = ((enter.value - line * .13f) / .6f).coerceIn(0f, 1f)
+                alpha = seen
+                translationY = (1f - seen) * 40.dp.toPx()
+            }) {
                 row.forEach { key ->
                     if (key == "finger" && fingerprint == null) Spacer(Modifier.size(keySize))
                     else Key(key, keySize) {
@@ -87,7 +97,7 @@ fun PinKeypad(
 private fun Key(key: String, size: androidx.compose.ui.unit.Dp, onClick: () -> Unit) {
     val press = remember { MutableInteractionSource() }
     val pressed by press.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed && LP.keypadAnim) .9f else 1f, label = "key")
+    val scale by animateFloatAsState(if (pressed && LP.keypadAnim) .84f else 1f, spring(.4f, 600f), label = "key")
     val buzz = rememberBuzz()
     val action = key == "finger" || key == "back"
     val style = LP.keypadStyle
@@ -299,7 +309,19 @@ fun PinLockScreen(title: String, onDismiss: () -> Unit, onVerified: () -> Unit, 
                     Text("Locked", color = Vx.Dim, fontSize = 12.sp, fontFamily = Vx.font)
                     if (fingerprint != null) {
                         Spacer(Modifier.height(72.dp))
-                        Box(Modifier.size(84.dp)) { Key("finger", 84.dp) { fingerprint() } }
+                        Box(Modifier.size(132.dp), contentAlignment = Alignment.Center) {
+                            if (LP.keypadAnim) {
+                                val ring = LocalAccent.current
+                                val wave by rememberInfiniteTransition(label = "finger").animateFloat(0f, 1f, infiniteRepeatable(tween(1800, easing = LinearOutSlowInEasing)), label = "wave")
+                                Canvas(Modifier.fillMaxSize()) {
+                                    for (k in 0..1) {
+                                        val at = (wave + k * .5f) % 1f
+                                        drawCircle(ring.copy(alpha = (1f - at) * .55f), size.minDimension * (.3f + at * .2f), style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
+                                    }
+                                }
+                            }
+                            Key("finger", 84.dp) { fingerprint() }
+                        }
                         Spacer(Modifier.height(10.dp))
                         Text("Touch to use fingerprint", color = Vx.Dim, fontSize = 11.sp, fontFamily = Vx.font)
                     }

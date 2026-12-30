@@ -181,6 +181,7 @@ fun SettingsScreen(
                                 Link(entry.title, if (q.isEmpty()) entry.summary else "$section › ${entry.title}\n$inside", entry.row) { sought = ""; page = entry }
                             }
                         }
+                        Link("Notes and clipboard", "Quick notes and saved copied text", "work" to Color(0xFFD2A661)) { open(ctx, Intent(ctx, NotesActivity::class.java)) }
                         Link("My Space", "Your signature, private notes, photos and files", "security" to Color(0xFFD27661)) { open(ctx, Intent(ctx, com.shiva.vyomplus.space.SpaceActivity::class.java)) }
                         Link("TV Connect", "Remote, keyboard and voice for your TV", "tv" to Color(0xFF22C1D6)) { open(ctx, Intent(ctx, ConnectActivity::class.java)) }
                     }
@@ -660,16 +661,38 @@ private fun TideCard() {
 private fun OrbCard() {
     val ctx = LocalContext.current
     val navigation by VyomPlusA11y.enabled.collectAsState()
-    LaunchedEffect(LP.orb, LP.orbSize, LP.orbAlpha, LP.orbStyle, LP.orbColor, LP.orbIdle, LP.orbSnap, LP.orbItems, LP.orbEdge) { VyomPlusA11y.instance?.syncOrb() }
+    LaunchedEffect(LP.orb, LP.orbSize, LP.orbAlpha, LP.orbStyle, LP.orbColor, LP.orbIdle, LP.orbSnap, LP.orbItems, LP.orbEdge, LP.orbScale, LP.orbPos) { VyomPlusA11y.instance?.syncOrb() }
     Card("Edge sidebar") {
         Toggle("Swipe from an edge for quick actions", "orb", LP.orb)
-        Note("A thin mark stays on the edge. Swipe inward from it to open the sidebar.")
+        Note("Swipe inward from the thin mark to open. Slide the mark along the edge to move it.")
         if (LP.orb) Choice("Edge", listOf("Right", "Left", "Top", "Bottom"), LP.orbEdge - 1) { LP.putInt("orbEdge", it + 1) }
         if (LP.orb && !navigation) VxButton("Turn on Vyom+ Navigation to show it", Modifier.fillMaxWidth(), accent = true) {
             open(ctx, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }
     }
     if (!LP.orb) return
+    Card("Size and see-through") {
+        Range("Size", "orbScale", LP.orbScale, 70..130, "%")
+        Range("Solid (lower is more see-through)", "orbAlpha", LP.orbAlpha, 20..100, "%")
+        Range("Position on the edge", "orbPos", LP.orbPos, 5..95, "%")
+    }
+    Card("Apps in the sidebar") {
+        val apps = remember {
+            ctx.packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+                .map { it.activityInfo.packageName to it.loadLabel(ctx.packageManager).toString() }
+                .filter { it.first != ctx.packageName && it.first !in LP.hidden }.distinctBy { it.first }.sortedBy { it.second.lowercase() }
+        }
+        var choosing by remember { mutableStateOf(false) }
+        val on = sideApps(ctx)
+        Note("Up to six apps for quick switching. " + apps.filter { it.first in on }.joinToString { it.second })
+        VxButton(if (choosing) "Done" else "Choose apps", Modifier.fillMaxWidth()) { choosing = !choosing }
+        if (choosing) apps.forEach { (pkg, label) ->
+            VxButton(label, Modifier.fillMaxWidth(), accent = pkg in on) {
+                val next = if (pkg in on) on - pkg else (on + pkg).takeLast(6)
+                LP.putString("sideApps", next.joinToString(","))
+            }
+        }
+    }
     Card("Buttons in the sidebar") {
         val chosen = orbItems()
         Note("Pick up to $ORB_MAX. ${chosen.size} chosen.")
@@ -685,7 +708,7 @@ private fun OrbCard() {
             }
         }
     }
-    Reset("Reset the sidebar", "orbEdge", "orbItems")
+    Reset("Reset the sidebar", "orbEdge", "orbItems", "orbScale", "orbAlpha", "orbPos", "sideApps")
 }
 
 @Composable

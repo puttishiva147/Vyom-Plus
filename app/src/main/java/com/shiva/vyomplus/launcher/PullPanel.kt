@@ -31,7 +31,7 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.shiva.vyomplus.ui.Motion
 import com.shiva.vyomplus.ui.VyomPlusTheme
 
-private class PanelOwner : LifecycleOwner, SavedStateRegistryOwner {
+internal class PanelOwner : LifecycleOwner, SavedStateRegistryOwner {
     private val registry = LifecycleRegistry(this)
     private val saved = SavedStateRegistryController.create(this)
     override val lifecycle: Lifecycle get() = registry

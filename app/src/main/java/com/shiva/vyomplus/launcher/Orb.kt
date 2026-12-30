@@ -27,15 +27,27 @@ class OrbAction(val key: String, val label: String, val minSdk: Int = 26)
 val ORB_ACTIONS = listOf(
     OrbAction("back", "Back"), OrbAction("home", "Home"), OrbAction("recents", "Recents"), OrbAction("notifications", "Alerts"),
     OrbAction("settings", "Controls"), OrbAction("screenshot", "Capture", 28), OrbAction("lock", "Lock", 28), OrbAction("torch", "Torch"),
-    OrbAction("power", "Power"), OrbAction("camera", "Camera"), OrbAction("space", "My Space"), OrbAction("tv", "TV remote"),
+    OrbAction("notes", "Notes"), OrbAction("power", "Power"), OrbAction("camera", "Camera"), OrbAction("space", "My Space"), OrbAction("tv", "TV remote"),
 )
-const val ORB_MAX = 10
+const val ORB_MAX = 12
+private val SIDE_DEFAULT = listOf("back", "home", "recents", "notes", "tv", "settings", "notifications", "screenshot", "lock")
+
+/** The apps kept on the sidebar; the phone, messages, browser and camera until others are chosen. */
+fun sideApps(context: Context): List<String> {
+    val pm = context.packageManager
+    val chosen = LP.sideApps.split(',').filter { it.isNotBlank() }.ifEmpty {
+        listOf(Intent(Intent.ACTION_DIAL), Intent(Intent.ACTION_SENDTO, android.net.Uri.parse("smsto:")),
+            Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://example.com")), Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA))
+            .mapNotNull { pm.resolveActivity(it, 0)?.activityInfo?.packageName }.distinct()
+    }
+    return chosen.filter { it !in LP.hidden && pm.getLaunchIntentForPackage(it) != null }.take(6)
+}
 
 /** What a tap, double tap or hold on the orb can do. The position in this list is what is saved. */
 val ORB_DOES: List<Pair<String, String>> = listOf("menu" to "Open the ring", "none" to "Nothing") + ORB_ACTIONS.map { it.key to it.label }
 
 fun orbItems(): List<String> = LP.orbItems.split(',').filter { key -> ORB_ACTIONS.any { it.key == key } }
-    .ifEmpty { ORB_ACTIONS.take(8).map { it.key } }.take(ORB_MAX)
+    .ifEmpty { SIDE_DEFAULT }.take(ORB_MAX)
 
 /** A short buzz of its own, so it is felt even where the phone's touch feedback is faint or off. */
 fun orbBuzz(context: Context, strength: Int = LP.orbHaptics) {
@@ -75,31 +87,33 @@ class Orb(private val service: AccessibilityService) {
         torch.stop()
     }
 
-    /** Instead of the ball: a thin mark on one edge; a swipe inward from it opens the circle there. */
+    /** A thin mark on one edge: swipe inward to open, slide along the edge to move it. */
     @SuppressLint("ClickableViewAccessibility")
     private fun showHandle(side: Int) {
         val screen = service.resources.displayMetrics
         val upright = side <= 2
-        val long = (150 * density).toInt()
+        val long = (110 * density * LP.orbScale / 100).toInt()
         val thick = (20 * density).toInt()
+        val span = (if (upright) screen.heightPixels else screen.widthPixels) - long
         val p = params(if (upright) thick else long, if (upright) long else thick)
-        p.x = when (side) { 1 -> screen.widthPixels - thick; 2 -> 0; else -> (screen.widthPixels - long) / 2 }
-        p.y = when (side) { 3 -> (36 * density).toInt(); 4 -> (screen.heightPixels * .93f).toInt(); else -> (screen.heightPixels - long) / 2 }
+        p.x = when (side) { 1 -> screen.widthPixels - thick; 2 -> 0; else -> span * LP.orbPos / 100 }
+        p.y = when (side) { 3 -> (36 * density).toInt(); 4 -> (screen.heightPixels * .93f).toInt(); else -> span * LP.orbPos / 100 }
         val view = object : View(service) {
             private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
             private var fromX = 0f
             private var fromY = 0f
-            private var opened = false
+            private var start = 0
+            private var mode = 0 // 0 undecided, 1 opened, 2 being moved
             override fun onDraw(canvas: Canvas) {
                 val bar = 4 * density
-                val length = 64 * density
+                val length = (if (upright) height else width) * .6f
                 val box = when (side) {
                     1 -> RectF(width - bar - 2 * density, (height - length) / 2, width - 2 * density, (height + length) / 2)
                     2 -> RectF(2 * density, (height - length) / 2, bar + 2 * density, (height + length) / 2)
                     3 -> RectF((width - length) / 2, 2 * density, (width + length) / 2, bar + 2 * density)
                     else -> RectF((width - length) / 2, height - bar - 2 * density, (width + length) / 2, height - 2 * density)
                 }
-                paint.color = 0x80FFFFFF.toInt()
+                paint.color = ((LP.orbAlpha * 2.55f * .6f).toInt() shl 24) or 0xFFFFFF
                 canvas.drawRoundRect(box, bar / 2, bar / 2, paint)
             }
             override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
@@ -107,12 +121,23 @@ class Orb(private val service: AccessibilityService) {
                 if (Build.VERSION.SDK_INT >= 29) systemGestureExclusionRects = listOf(android.graphics.Rect(0, 0, width, height))
             }
             override fun onTouchEvent(event: MotionEvent): Boolean {
+                val dx = event.rawX - fromX
+                val dy = event.rawY - fromY
                 when (event.actionMasked) {
-                    MotionEvent.ACTION_DOWN -> { fromX = event.rawX; fromY = event.rawY; opened = false }
+                    MotionEvent.ACTION_DOWN -> { fromX = event.rawX; fromY = event.rawY; start = if (upright) p.y else p.x; mode = 0 }
                     MotionEvent.ACTION_MOVE -> {
-                        val inward = when (side) { 1 -> fromX - event.rawX; 2 -> event.rawX - fromX; 3 -> event.rawY - fromY; else -> fromY - event.rawY }
-                        if (!opened && inward > 24 * density) { opened = true; orbBuzz(context); openMenu(side) }
+                        val inward = when (side) { 1 -> -dx; 2 -> dx; 3 -> dy; else -> -dy }
+                        val along = if (upright) dy else dx
+                        if (mode == 0 && inward > 22 * density && inward > kotlin.math.abs(along)) { mode = 1; orbBuzz(context); openMenu(side) }
+                        else if (mode == 0 && kotlin.math.abs(along) > 24 * density) { mode = 2; orbBuzz(context) }
+                        if (mode == 2) {
+                            val at = (start + along).toInt().coerceIn(0, span.coerceAtLeast(0))
+                            if (upright) p.y = at else p.x = at
+                            try { windows.updateViewLayout(this, p) } catch (e: Exception) {}
+                        }
                     }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
+                        if (mode == 2 && span > 0) LP.putInt("orbPos", (if (upright) p.y else p.x) * 100 / span)
                 }
                 return true
             }
@@ -154,12 +179,19 @@ class Orb(private val service: AccessibilityService) {
                 else start(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA))
                 return
             }
+            "notes" -> { start(Intent(service, NotesActivity::class.java)); return }
             "space" -> { start(Intent(service, com.shiva.vyomplus.space.SpaceActivity::class.java)); return }
             "tv" -> { start(Intent(service, com.shiva.vyomplus.ConnectActivity::class.java)); return }
             else -> return
         }
         // A moment for the ring to disappear, so it is not in the screenshot.
         button?.postDelayed({ service.performGlobalAction(global) }, if (key == "screenshot") 250L else 0L)
+    }
+
+    private fun openApp(pkg: String) {
+        closeMenu()
+        if (pkg in LP.lockedApps) UnlockActivity.deliver(service, pkg, null)
+        else service.packageManager.getLaunchIntentForPackage(pkg)?.let(::start)
     }
 
     private fun start(intent: Intent) {
@@ -172,19 +204,25 @@ class Orb(private val service: AccessibilityService) {
         private val actions = orbItems().mapNotNull { key -> ORB_ACTIONS.firstOrNull { it.key == key && Build.VERSION.SDK_INT >= it.minSdk } }
         private val upright = side <= 2
         private var grown = 0f
+        private val apps = sideApps(context).mapNotNull { pkg -> try { pkg to context.packageManager.getApplicationIcon(pkg) } catch (e: Exception) { null } }
+        private val scale = LP.orbScale / 100f
+        private val total get() = actions.size + apps.size
 
-        private val columns get() = if (upright) 1 else minOf(6, actions.size.coerceAtLeast(1))
-        private val rows get() = (actions.size + columns - 1) / columns
-        private val cellW get() = if (upright) 70 * density else (width - 24 * density) / columns
-        private val cellH get() = if (upright) minOf(60 * density, (height * .82f) / actions.size.coerceAtLeast(1)) else 66 * density
+        // Upright: actions in one column, apps beside them. Lying down: rows of six, apps last.
+        private val columns get() = if (upright) (if (apps.isEmpty()) 1 else 2) else 6
+        private val actionRows get() = (actions.size + 5) / 6
+        private val rows get() = if (upright) maxOf(actions.size, apps.size, 1) else actionRows + (apps.size + 5) / 6
+        private val cellW get() = if (upright) 62 * density * scale else (width - 24 * density) / 6 * minOf(scale, 1f)
+        private val cellH get() = if (upright) minOf(60 * density * scale, (height * .84f) / rows) else 64 * density * scale
 
-        /** A slim rail on the chosen edge, floating a little clear of it. */
+        /** A slim rail on the chosen edge, level with where the handle sits. */
         private fun rail(): RectF {
             val w = cellW * columns + 8 * density
             val h = cellH * rows + 16 * density
+            val top = ((height - h) * LP.orbPos / 100f).coerceIn(32 * density, maxOf(32 * density, height - h - 16 * density))
             return when (side) {
-                1 -> RectF(width - w - 8 * density, (height - h) / 2, width - 8 * density, (height + h) / 2)
-                2 -> RectF(8 * density, (height - h) / 2, w + 8 * density, (height + h) / 2)
+                1 -> RectF(width - w - 8 * density, top, width - 8 * density, top + h)
+                2 -> RectF(8 * density, top, w + 8 * density, top + h)
                 3 -> RectF((width - w) / 2, 40 * density, (width + w) / 2, 40 * density + h)
                 else -> RectF((width - w) / 2, height - h - 56 * density, (width + w) / 2, height - 56 * density)
             }
@@ -192,7 +230,18 @@ class Orb(private val service: AccessibilityService) {
 
         private fun centre(i: Int): Pair<Float, Float> {
             val r = rail()
-            return r.left + 4 * density + cellW * (i % columns + .5f) to r.top + 8 * density + cellH * (i / columns + .5f)
+            val app = i - actions.size
+            val column: Int
+            val row: Int
+            if (upright) {
+                // The apps take the column nearest the thumb.
+                column = if (app < 0) (if (side == 1 || apps.isEmpty()) 0 else 1) else (if (side == 1) 1 else 0)
+                row = if (app < 0) i else app
+            } else {
+                column = if (app < 0) i % 6 else app % 6
+                row = if (app < 0) i / 6 else actionRows + app / 6
+            }
+            return r.left + 4 * density + cellW * (column + .5f) to r.top + 8 * density + cellH * (row + .5f)
         }
 
         override fun onAttachedToWindow() {
@@ -213,7 +262,7 @@ class Orb(private val service: AccessibilityService) {
             canvas.save()
             canvas.translate(when (side) { 1 -> away; 2 -> -away; else -> 0f }, when (side) { 3 -> -away; 4 -> away; else -> 0f })
             paint.style = Paint.Style.FILL
-            paint.color = 0xF5161619.toInt()
+            paint.color = ((LP.orbAlpha * 2.55f).toInt() shl 24) or 0x161619
             canvas.drawRoundRect(box, 26 * density, 26 * density, paint)
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = density
@@ -227,6 +276,12 @@ class Orb(private val service: AccessibilityService) {
                 paint.textSize = 9 * density
                 paint.textAlign = Paint.Align.CENTER
                 canvas.drawText(action.label, x, y + 18 * density, paint)
+            }
+            apps.forEachIndexed { i, (_, icon) ->
+                val (x, y) = centre(actions.size + i)
+                val half = minOf(19 * density * scale, cellH * .36f)
+                icon.setBounds((x - half).toInt(), (y - half).toInt(), (x + half).toInt(), (y + half).toInt())
+                icon.draw(canvas)
             }
             canvas.restore()
         }
@@ -251,14 +306,15 @@ class Orb(private val service: AccessibilityService) {
                 "camera" -> { box(-.95f, -.5f, .95f, .75f); line(-.35f, -.5f, -.15f, -.85f); line(-.15f, -.85f, .15f, -.85f); line(.15f, -.85f, .35f, -.5f); circle(0f, .12f, .32f) }
                 "space" -> { line(0f, -.95f, .8f, -.6f); line(.8f, -.6f, .65f, .35f); line(.65f, .35f, 0f, .95f); line(0f, .95f, -.65f, .35f); line(-.65f, .35f, -.8f, -.6f); line(-.8f, -.6f, 0f, -.95f) }
                 "tv" -> { box(-.95f, -.45f, .95f, .75f); line(-.5f, -.9f, 0f, -.45f); line(.5f, -.9f, 0f, -.45f) }
+                "notes" -> { box(-.7f, -.9f, .7f, .9f); line(-.35f, -.4f, .35f, -.4f); line(-.35f, 0f, .35f, 0f); line(-.35f, .4f, .1f, .4f) }
                 else -> { line(-.5f, -.9f, .5f, -.9f); line(.5f, -.9f, .25f, -.25f); line(.25f, -.25f, .25f, .9f); line(.25f, .9f, -.25f, .9f); line(-.25f, .9f, -.25f, -.25f); line(-.25f, -.25f, -.5f, -.9f) }
             }
         }
 
         override fun onTouchEvent(event: MotionEvent): Boolean {
             if (event.actionMasked == MotionEvent.ACTION_UP) {
-                val hit = actions.indices.firstOrNull { val (x, y) = centre(it); kotlin.math.abs(event.x - x) < cellW / 2 && kotlin.math.abs(event.y - y) < cellH / 2 }
-                if (hit != null) { orbBuzz(context); run(actions[hit].key) } else if (!rail().contains(event.x, event.y)) closeMenu()
+                val hit = (0 until total).firstOrNull { val (x, y) = centre(it); kotlin.math.abs(event.x - x) < cellW / 2 && kotlin.math.abs(event.y - y) < cellH / 2 }
+                if (hit != null) { orbBuzz(context); if (hit < actions.size) run(actions[hit].key) else openApp(apps[hit - actions.size].first) } else if (!rail().contains(event.x, event.y)) closeMenu()
             }
             return true
         }

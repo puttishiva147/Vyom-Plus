@@ -65,8 +65,11 @@ fun NotePanel(onClose: () -> Unit, top: Dp = 0.dp) {
                         Mono(n.app, Vx.Dim, 10)
                         if (!secret && n.title.isNotBlank()) Mono(n.title, Vx.Ivory, 14, 0f, maxLines = 1)
                         Mono(if (secret) "New notification" else n.text, Vx.Dim, 12, 0f, maxLines = 3)
-                        if (!secret && n.buttons.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            n.buttons.take(3).forEach { b -> VxButton(b.label) { send(b.intent) } }
+                        if (!secret && (n.canReply || n.buttons.isNotEmpty())) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (n.canReply) VxButton("Reply", accent = true) {
+                                VyomPlusA11y.instance?.let { ReplyBox.show(it, n.key, n.title.ifBlank { n.app }, n.text); onClose() }
+                            }
+                            n.buttons.take(2).forEach { b -> VxButton(b.label) { send(b.intent) } }
                         }
                     }
                 }

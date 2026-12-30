@@ -2,7 +2,6 @@ package com.shiva.vyomplus.launcher
 
 /* Pieces shared by the two folder systems' screens: a draggable grid, icon choice and app selection. They hold no folder data. */
 
-import com.shiva.vyomplus.ui.fall
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -167,7 +166,7 @@ fun <T> DragGrid(
             itemsIndexed(items, key = { _, item -> key(item) }) { index, item ->
                 val lifted = dragged == key(item)
                 Box(
-                    (if (lifted) Modifier.zIndex(1f) else Modifier.animateItemPlacement()).fall(index)
+                    (if (lifted) Modifier.zIndex(1f) else Modifier.animateItemPlacement())
                         .semantics { onClick { onTap(item); true } }
                         .graphicsLayer {
                             if (lifted) {

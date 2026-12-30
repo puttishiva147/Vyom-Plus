@@ -495,7 +495,7 @@ fun HomeRoot(vm: HomeViewModel, widgets: WidgetController, onAddWidget: (AppWidg
         ) {
             val depth by animateFloatAsState(if (overlay != Overlay.None) 1f else 0f, Motion.page(), label = "depth")
             LaunchedEffect(HomeSignal.resume) { Motion.drop() }
-            LaunchedEffect(overlay) { if (overlay == Overlay.Library || overlay is Overlay.Folder) Motion.drop() }
+            LaunchedEffect(overlay) { if (overlay is Overlay.Folder) Motion.drop() }
             Box(Modifier.fillMaxSize().graphicsLayer {
                 val s = 1f - depth * .07f
                 scaleX = s; scaleY = s

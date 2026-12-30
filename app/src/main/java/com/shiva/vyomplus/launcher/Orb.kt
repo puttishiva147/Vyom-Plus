@@ -166,7 +166,7 @@ class Orb(private val service: AccessibilityService) {
         private var startY = 0
         private var dragging = false
         private val speed = android.view.VelocityTracker.obtain()
-        private val rest = Runnable { if (LP.orbIdle) animate().alpha(LP.orbAlpha / 100f * .65f).setDuration(400).start() }
+        private val rest = Runnable { if (LP.orbIdle) animate().alpha(LP.orbAlpha / 100f * .45f).setDuration(400).start() }
         private var held = false
         private var waitingSecond = false
         private val hold = Runnable { if (!dragging && LP.orbHold != 1) { held = true; orbBuzz(context); act(LP.orbHold) } }
@@ -182,54 +182,29 @@ class Orb(private val service: AccessibilityService) {
             val c = width / 2f
             val accent = accentArgb()
             val style = LP.orbStyle
-            val disc = c * .82f
             paint.style = Paint.Style.FILL
-            // A soft shadow lifts it off whatever is behind.
-            paint.shader = android.graphics.RadialGradient(c, c + c * .06f, c,
-                intArrayOf(0x66000000, 0x66000000, 0x00000000), floatArrayOf(0f, .8f, 1f), android.graphics.Shader.TileMode.CLAMP)
-            canvas.drawCircle(c, c + c * .06f, c * .94f, paint)
-            // Dark polished glass, lit from the upper left; "Solid" is the same body in the accent colour.
-            val light = if (style == 1) blend(accent, -1, .35f) else 0xFF3A3B42.toInt()
-            val deep = if (style == 1) blend(accent, 0xFF000000.toInt(), .25f) else 0xFF0C0C0F.toInt()
-            paint.color = -1
-            paint.shader = android.graphics.RadialGradient(c * .68f, c * .6f, disc * 1.5f, light, deep, android.graphics.Shader.TileMode.CLAMP)
-            canvas.drawCircle(c, c, disc, paint)
+            paint.color = when (style) { 1 -> accent; 2 -> 0x33101013; else -> 0xE6101013.toInt() }
+            canvas.drawCircle(c, c, c * .86f, paint)
             paint.style = Paint.Style.STROKE
-            paint.strokeWidth = c * .035f
-            paint.shader = android.graphics.LinearGradient(c - disc, c - disc, c + disc, c + disc,
-                intArrayOf(0xCCFFFFFF.toInt(), 0x1AFFFFFF, 0x66FFFFFF), null, android.graphics.Shader.TileMode.CLAMP)
-            canvas.drawCircle(c, c, disc, paint)
-            paint.shader = null
-            paint.style = Paint.Style.FILL
+            paint.strokeCap = Paint.Cap.ROUND
             when (style) {
                 0 -> {
-                    // The Vyom+ mark in dots.
-                    val pitch = c * .145f
-                    fun dot(col: Int, row: Int, color: Int) { paint.color = color; canvas.drawCircle(c + (col - 3) * pitch, c + (row - 2) * pitch, pitch * .4f, paint) }
-                    for (row in 0..3) { dot(row, row, -1); dot(6 - row, row, -1) }
-                    for ((col, row) in listOf(5 to 3, 4 to 4, 5 to 4, 6 to 4, 5 to 5)) dot(col, row, accent)
-                }
-                2 -> {
-                    paint.style = Paint.Style.STROKE
-                    paint.strokeWidth = c * .07f
-                    paint.color = accent
-                    canvas.drawCircle(c, c, c * .42f, paint)
+                    // A pearl in a soft ring: calm, round, easy to find.
+                    paint.strokeWidth = c * .05f
+                    paint.color = 0x66FFFFFF
+                    canvas.drawCircle(c, c, c * .83f, paint)
                     paint.style = Paint.Style.FILL
-                    paint.color = -1
-                    canvas.drawCircle(c, c, c * .09f, paint)
+                    paint.color = 0x1FFFFFFF
+                    canvas.drawCircle(c, c, c * .62f, paint)
+                    paint.color = 0xFFF4F2EE.toInt()
+                    canvas.drawCircle(c, c, c * .42f, paint)
+                    paint.color = accent
+                    canvas.drawCircle(c + c * .14f, c - c * .14f, c * .1f, paint)
                 }
-                else -> {
-                    paint.color = if (style == 1) -1 else accent
-                    canvas.drawCircle(c, c, c * .2f, paint)
-                    paint.color = paint.color and 0x00FFFFFF or 0x33000000
-                    canvas.drawCircle(c, c, c * .34f, paint)
-                }
+                1 -> { paint.style = Paint.Style.FILL; paint.color = 0xFFFFFFFF.toInt(); canvas.drawCircle(c, c, c * .28f, paint) }
+                2 -> { paint.strokeWidth = c * .18f; paint.color = accent; canvas.drawCircle(c, c, c * .68f, paint) }
+                else -> { paint.style = Paint.Style.FILL; paint.color = accent; canvas.drawCircle(c, c, c * .42f, paint) }
             }
-        }
-
-        private fun blend(a: Int, b: Int, t: Float): Int {
-            fun part(shift: Int) = ((a ushr shift and 255) * (1 - t) + (b ushr shift and 255) * t).toInt() shl shift
-            return 0xFF000000.toInt() or part(16) or part(8) or part(0)
         }
 
         override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -291,16 +266,6 @@ class Orb(private val service: AccessibilityService) {
             return p.left + 8 * density + cell * (i % columns + .5f) to p.top + 14 * density + 92 * density * (i / columns) + 34 * density
         }
 
-        /** A soft colour for each kind of action, so they are found by colour as well as by picture. */
-        private fun tint(key: String) = when (key) {
-            "back", "home", "recents" -> 0xFF7AA2FF
-            "notifications", "settings" -> 0xFFB893FF
-            "screenshot", "camera" -> 0xFF5FD0B5
-            "lock", "power" -> 0xFFFF8A80
-            "torch" -> 0xFFFFC857
-            else -> 0xFF8FD16A
-        }.toInt()
-
         override fun onAttachedToWindow() {
             super.onAttachedToWindow()
             alpha = 0f; scaleX = .94f; scaleY = .94f
@@ -308,28 +273,31 @@ class Orb(private val service: AccessibilityService) {
         }
 
         override fun onDraw(canvas: Canvas) {
-            canvas.drawColor(0x8A000000.toInt())
+            canvas.drawColor(0x99000000.toInt())
+            val box = panel()
             paint.style = Paint.Style.FILL
-            paint.color = 0xF21B1B20.toInt()
-            canvas.drawRoundRect(panel(), 30 * density, 30 * density, paint)
+            paint.color = 0xFA111113.toInt()
+            canvas.drawRoundRect(box, 24 * density, 24 * density, paint)
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = density
+            paint.color = 0x1FFFFFFF
+            canvas.drawRoundRect(box, 24 * density, 24 * density, paint)
+            // Hairlines between the rows keep it orderly.
+            for (row in 1 until rows) canvas.drawLine(box.left + 20 * density, box.top + 14 * density + 92 * density * row - 4 * density, box.right - 20 * density, box.top + 14 * density + 92 * density * row - 4 * density, paint)
             actions.forEachIndexed { i, action ->
                 val (x, y) = centre(i)
-                val half = 28 * density
+                glyph(canvas, action.key, x, y, 11 * density, 0xFFEDEDEA.toInt())
                 paint.style = Paint.Style.FILL
-                paint.color = tint(action.key) and 0x00FFFFFF or 0x2E000000
-                canvas.drawRoundRect(x - half, y - half, x + half, y + half, 20 * density, 20 * density, paint)
-                glyph(canvas, action.key, x, y, 12 * density, tint(action.key))
-                paint.style = Paint.Style.FILL
-                paint.color = 0xFFEDEDEA.toInt()
-                paint.textSize = 11.5f * density
+                paint.color = 0xFF9A9AA0.toInt()
+                paint.textSize = 11 * density
                 paint.textAlign = Paint.Align.CENTER
-                canvas.drawText(action.label, x, y + half + 17 * density, paint)
+                canvas.drawText(action.label, x, y + 36 * density, paint)
             }
         }
 
         private fun glyph(canvas: Canvas, key: String, x: Float, y: Float, r: Float, ink: Int) {
             paint.style = Paint.Style.STROKE
-            paint.strokeWidth = 2 * density
+            paint.strokeWidth = 1.6f * density
             paint.strokeCap = Paint.Cap.ROUND
             paint.color = ink
             fun line(a: Float, b: Float, c: Float, d: Float) = canvas.drawLine(x + a * r, y + b * r, x + c * r, y + d * r, paint)

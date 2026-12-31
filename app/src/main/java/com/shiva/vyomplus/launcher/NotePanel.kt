@@ -2,74 +2,134 @@ package com.shiva.vyomplus.launcher
 
 import android.app.PendingIntent
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.drawable.Drawable
 import android.provider.Settings
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.shiva.vyomplus.ui.*
 
-/** The notifications, Vyom+'s way: tap to open, swipe sideways to clear. */
+private fun picture(drawable: Drawable) = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888).also {
+    val old = drawable.copyBounds()
+    drawable.setBounds(0, 0, 96, 96)
+    drawable.draw(android.graphics.Canvas(it))
+    drawable.bounds = old
+}.asImageBitmap()
+
+@Composable
+private fun Line(text: String, color: Color, size: Int, lines: Int, modifier: Modifier = Modifier, bold: Boolean = false) =
+    Text(text, modifier, color = color, fontSize = size.sp, fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal, maxLines = lines, overflow = TextOverflow.Ellipsis)
+
+/** A round button with a drawn mark: a cross, or a broom-like sweep for clearing everything. */
+@Composable
+private fun Round(label: String, clear: Boolean, onClick: () -> Unit) {
+    Box(Modifier.size(46.dp).clip(CircleShape).background(Color(0xFF1C1C20)).clickable(onClick = onClick).semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
+        Canvas(Modifier.size(18.dp)) {
+            val w = size.width
+            fun line(a: Float, b: Float, c: Float, d: Float) = drawLine(Color.White, Offset(a * w, b * w), Offset(c * w, d * w), w * .1f, StrokeCap.Round)
+            if (clear) { line(.05f, .2f, .95f, .2f); line(.15f, .5f, .8f, .5f); line(.25f, .8f, .65f, .8f) }
+            else { line(.15f, .15f, .85f, .85f); line(.85f, .15f, .15f, .85f) }
+        }
+    }
+}
+
+/** The notifications, grouped by app: tap to open, swipe sideways to clear. */
 @Composable
 fun NotePanel(onClose: () -> Unit, top: Dp = 0.dp) {
     val ctx = LocalContext.current
     val all by NotifCounts.notes.collectAsState()
     val notes = all.filter { it.pkg !in LP.hidden }
+    val soft = Color(0xFF9A9AA3)
     fun send(intent: PendingIntent?) {
         try { intent?.send() } catch (e: PendingIntent.CanceledException) {}
         onClose()
     }
-    Box(Modifier.fillMaxSize().background(Vx.Graphite.copy(alpha = .97f)).pointerInput(Unit) { detectTapGestures { onClose() } }) {
+    Box(Modifier.fillMaxSize().background(Color(0xFF0A0A0C)).pointerInput(Unit) { detectTapGestures { onClose() } }) {
         Column(
-            Modifier.fillMaxWidth().statusBarsPadding().padding(top = top).heightIn(max = 640.dp).verticalScroll(rememberScrollState()).padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            Modifier.fillMaxSize().statusBarsPadding().padding(top = top).verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Mono("Notifications", Vx.Ivory, 18, 0f, Modifier.weight(1f))
-                if (notes.any { !it.ongoing }) VxButton("Clear all") { notes.filter { !it.ongoing }.forEach { NotifListener.dismiss(it.key) } }
-                VxButton("Close", onClick = onClose)
+            Row(Modifier.fillMaxWidth().padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Line("Notifications", Color.White, 28, 1, bold = true)
+                    Line(if (notes.isEmpty()) "All caught up" else "${notes.size} waiting", soft, 13, 1)
+                }
+                if (notes.any { !it.ongoing }) Round("Clear all", true) { notes.filter { !it.ongoing }.forEach { NotifListener.dismiss(it.key) } }
+                Round("Close", false, onClose)
             }
-            if (notes.isEmpty()) {
-                Mono("Nothing new. If this is always empty, allow notification access.", Vx.Dim, 12)
-                VxButton("Notification access") { open(ctx, Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)); onClose() }
-            }
-            notes.forEach { n ->
-                key(n.key) {
-                    var moved by remember { mutableFloatStateOf(0f) }
-                    val secret = n.pkg in LP.lockedApps
-                    Column(
-                        Modifier.fillMaxWidth().graphicsLayer { translationX = moved; alpha = (1f - kotlin.math.abs(moved) / size.width).coerceIn(0f, 1f) }
-                            .clip(RoundedCornerShape(22.dp)).background(Vx.Panel)
-                            .pointerInput(n.ongoing) {
-                                if (!n.ongoing) detectHorizontalDragGestures(
-                                    onDragEnd = { if (kotlin.math.abs(moved) > size.width / 3f) NotifListener.dismiss(n.key) else moved = 0f },
-                                    onDragCancel = { moved = 0f },
-                                ) { change, amount -> change.consume(); moved += amount }
+            if (notes.isEmpty()) Box(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Color(0xFF17171A))
+                    .clickable { open(ctx, Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)); onClose() }.padding(20.dp),
+            ) { Line("Nothing new. If this is always empty, tap here to allow notification access.", soft, 14, 3) }
+            notes.groupBy { it.pkg }.forEach { (pkg, group) ->
+                key(pkg) {
+                    val app = remember { try { picture(ctx.packageManager.getApplicationIcon(pkg)) } catch (e: Exception) { null } }
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Color(0xFF17171A)).padding(vertical = 8.dp)) {
+                        Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            app?.let { Image(it, null, Modifier.size(24.dp)) }
+                            Spacer(Modifier.width(10.dp))
+                            Line(group.first().app, soft, 12, 1, Modifier.weight(1f), bold = true)
+                            if (group.size > 1) Line("${group.size}", soft, 12, 1)
+                        }
+                        group.forEachIndexed { index, n ->
+                            key(n.key) {
+                                var moved by remember { mutableFloatStateOf(0f) }
+                                val secret = n.pkg in LP.lockedApps
+                                val face = remember { if (secret) null else n.face?.let { picture(it) } }
+                                if (index > 0) Box(Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(1.dp).background(Color(0x14FFFFFF)))
+                                Row(
+                                    Modifier.fillMaxWidth().graphicsLayer { translationX = moved; alpha = (1f - kotlin.math.abs(moved) / size.width).coerceIn(0f, 1f) }
+                                        .pointerInput(n.ongoing) {
+                                            if (!n.ongoing) detectHorizontalDragGestures(
+                                                onDragEnd = { if (kotlin.math.abs(moved) > size.width / 3f) NotifListener.dismiss(n.key) else moved = 0f },
+                                                onDragCancel = { moved = 0f },
+                                            ) { change, amount -> change.consume(); moved += amount }
+                                        }
+                                        .clickable { send(n.open) }.padding(horizontal = 16.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        if (!secret && n.title.isNotBlank()) Line(n.title, Color.White, 15, 1, bold = true)
+                                        Line(if (secret) "New notification" else n.text, Color(0xFFC9C9CF), 13, 2)
+                                        if (!secret && (n.canReply || n.buttons.isNotEmpty())) Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                                            val tint = LocalAccent.current
+                                            if (n.canReply) Line("Reply", tint, 13, 1, Modifier.clickable {
+                                                VyomPlusA11y.instance?.let { ReplyBox.show(it, n.key, n.title.ifBlank { n.app }, n.text); onClose() }
+                                            }.padding(vertical = 8.dp), bold = true)
+                                            n.buttons.take(2).forEach { b -> Line(b.label, tint, 13, 1, Modifier.clickable { send(b.intent) }.padding(vertical = 8.dp), bold = true) }
+                                        }
+                                    }
+                                    face?.let { Image(it, null, Modifier.size(42.dp).clip(CircleShape)) }
+                                }
                             }
-                            .clickable { send(n.open) }.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Mono(n.app, Vx.Dim, 10)
-                        if (!secret && n.title.isNotBlank()) Mono(n.title, Vx.Ivory, 14, 0f, maxLines = 1)
-                        Mono(if (secret) "New notification" else n.text, Vx.Dim, 12, 0f, maxLines = 3)
-                        if (!secret && (n.canReply || n.buttons.isNotEmpty())) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (n.canReply) VxButton("Reply", accent = true) {
-                                VyomPlusA11y.instance?.let { ReplyBox.show(it, n.key, n.title.ifBlank { n.app }, n.text); onClose() }
-                            }
-                            n.buttons.take(2).forEach { b -> VxButton(b.label) { send(b.intent) } }
                         }
                     }
                 }

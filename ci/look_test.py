@@ -6,7 +6,7 @@ from PIL import Image
 SHOTS = []
 def snap(name):
     subprocess.run("adb exec-out screencap -p > /tmp/s.png", shell=True, timeout=60)
-    SHOTS.append(Image.open("/tmp/s.png").convert("RGB").resize((360, 800)))
+    SHOTS.append(Image.open("/tmp/s.png").convert("RGB").resize((324, 720)))
     log(f"shot {len(SHOTS)}: {name}")
 
 def home():
@@ -48,10 +48,15 @@ def run():
     def opened():
         sh(["logcat", "-c"]); adb("input", "swipe", "1076", "1200", "700", "1200", "300"); time.sleep(2); geom()
     def fronts(): return re.findall(r"front section=(\d) index=(\d+)", logs())
+    sh(["emu", "sms", "send", "5551234", "Are we still meeting at seven tonight?"]); time.sleep(12)
     home(); opened(); log("geom: " + str(G)); snap("navigate")
     tapxy(G["tabs"][2]); time.sleep(2); geom(); snap("apps")
     tapxy(G["next"]); time.sleep(2); sh(["logcat", "-c"]); tapxy(G["front"]); time.sleep(3)
     log("run: " + str(re.findall(r"run section=\d index=\d+ key=(\w+)", logs())))
+    def pull(x): home(); adb("input", "swipe", x, "15", x, "800", "400"); time.sleep(3)
+    pull("200"); snap("notifications"); adb("input", "keyevent", "4"); time.sleep(1.5)
+    pull("850"); snap("controls")
+    tapxy((990, 225)); time.sleep(2); snap("menu")
     lc = sh(["logcat", "-d", "-v", "brief"], 90).splitlines()
     bad = [l for l in lc if re.search(r"AndroidRuntime.*(FATAL|shiva|Exception)|FATAL EXCEPTION", l)]
     log("crash lines: " + str(len(bad)))
@@ -61,10 +66,10 @@ try: run()
 except Exception as e: log(f"harness error: {e!r}")
 text = "\n".join(OUT)[:3900].replace("%", "%25").replace("\n", "%0A")
 print(f"::notice title=log::{text}", flush=True)
-sheet = Image.new("RGB", (360 * len(SHOTS) + 6 * len(SHOTS), 800), (255, 0, 255))
-for i, s in enumerate(SHOTS): sheet.paste(s, (i * 366, 0))
+sheet = Image.new("RGB", (324 * len(SHOTS) + 6 * len(SHOTS), 720), (255, 0, 255))
+for i, s in enumerate(SHOTS): sheet.paste(s, (i * 330, 0))
 for q in (60, 50, 40, 30, 22, 16, 12):
     b = io.BytesIO(); sheet.save(b, "JPEG", quality=q); data = base64.b64encode(b.getvalue()).decode()
-    if len(data) <= 22000: break
+    if len(data) <= 26000: break
 for i in range((len(data) + 3999) // 4000):
     print(f"::notice title=shot {i:02d}::{data[i*4000:(i+1)*4000]}", flush=True)

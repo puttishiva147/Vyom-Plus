@@ -35,7 +35,7 @@ fun tileIcons(): Map<String, String> = LP.tileIcons.split(';').mapNotNull { it.s
 
 private val PANELS = listOf(0, 0xFF000000.toInt(), 0xFF0E1A2B.toInt(), 0xFF1B1030.toInt(), 0xFF0F241C.toInt(), 0xFF2A1215.toInt(), 0xFF2B2117.toInt())
 
-private val SECTIONS = listOf("settings" to "Settings buttons", "connect" to "Connections and music", "sliders" to "Sliders", "tiles" to "Tiles")
+private val SECTIONS = listOf("connect" to "Connections and music", "sliders" to "Sliders", "tiles" to "Tiles")
 
 /** Section ids in their saved order; false means hidden. */
 fun quickSections(): List<Pair<String, Boolean>> {

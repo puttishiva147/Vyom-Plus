@@ -37,6 +37,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.shiva.vyomplus.ConnectActivity
@@ -142,19 +144,24 @@ fun QuickPanel(onClose: () -> Unit, onSettings: () -> Unit, top: Dp = 0.dp) {
     val tiles = decodeTiles(LP.tiles, all.keys, DEFAULT_TILES)
     fun save(next: List<TileSpec>) = LP.putString("tiles", encodeTiles(next))
 
-    val shape = RoundedCornerShape(bottomStart = 36.dp, bottomEnd = 36.dp)
     val base = if (LP.cQuick != 0) Color(LP.cQuick) else Vx.Graphite
-    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .9f)).clickable { onClose() }) {
+    var menu by remember { mutableStateOf(false) }
+    // The whole screen and fully solid, so nothing underneath competes with it.
+    Box(Modifier.fillMaxSize().background(base.copy(alpha = 1f)).pointerInput(Unit) { detectTapGestures { menu = false } }) {
         Column(
-            Modifier.fillMaxWidth().clip(shape).background(base.copy(alpha = LP.quickAlpha / 100f))
-                .background(Brush.verticalGradient(listOf(LocalAccent.current.copy(alpha = .14f), Color.Transparent)))
-                .border(1.dp, Vx.Edge, shape)
-                .pointerInput(Unit) { detectTapGestures {} } // taps on blank space must not close the panel
-                .statusBarsPadding().padding(top = top).then(if (LP.anim) Modifier.animateContentSize() else Modifier)
-                .heightIn(max = 720.dp).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            Modifier.fillMaxSize().statusBarsPadding().padding(top = top).verticalScroll(rememberScrollState())
+                .padding(horizontal = 18.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Header(tick, editing, onEdit = { editing = !editing }, onSettings = onSettings)
+            Header(tick, menu, onMenu = { menu = !menu })
+            if (menu) Column(
+                Modifier.align(Alignment.End).width(220.dp).clip(RoundedCornerShape(20.dp)).background(Vx.Panel).border(1.dp, Vx.Edge, RoundedCornerShape(20.dp))
+                    .padding(vertical = 6.dp),
+            ) {
+                MenuLine("edit", if (editing) "Finish editing" else "Edit controls") { editing = !editing; menu = false }
+                MenuLine("settings", "Phone settings") { open(ctx, Intent(Settings.ACTION_SETTINGS)); onClose() }
+                MenuLine("apps", "Vyom+ settings", onSettings)
+            }
 
             if (editing) QuickEditor(tiles, all.mapValues { it.value.label }, ::save) { editing = false }
             val hero = if (editing) emptyList() else tiles.take(4)
@@ -162,23 +169,14 @@ fun QuickPanel(onClose: () -> Unit, onSettings: () -> Unit, top: Dp = 0.dp) {
             // Sections come in the order, and with the gaps, chosen in the editor.
             if (!editing) quickSections().filter { it.second }.forEach { (section, _) ->
                 when (section) {
-                    "settings" -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        VxButton("Phone settings", Modifier.weight(1f)) { open(ctx, Intent(Settings.ACTION_SETTINGS)); onClose() }
-                        VxButton("Vyom+ settings", Modifier.weight(1f), onClick = onSettings)
-                    }
                     "connect" -> {
-            if (hero.isNotEmpty() || (LP.panelMedia && !editing)) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (hero.isNotEmpty()) GlassCard(Modifier.weight(1f).height(184.dp)) {
-                    hero.chunked(2).forEach { row ->
-                        Row(Modifier.fillMaxWidth().weight(1f)) {
-                            row.forEach { spec -> RoundKey(all.getValue(spec.id), tick, Modifier.weight(1f), 50.dp, onHold = { editing = true }) { all.getValue(spec.id).press() } }
-                            if (row.size == 1) Spacer(Modifier.weight(1f))
+                        hero.chunked(2).forEach { row ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                row.forEach { spec -> WideKey(all.getValue(spec.id), tick, Modifier.weight(1f), onHold = { editing = true }) }
+                                if (row.size == 1) Spacer(Modifier.weight(1f))
+                            }
                         }
-                    }
-                }
-                if (LP.panelMedia && !editing) MediaCard(tick, Modifier.weight(1f).height(184.dp))
-            }
-
+                        if (LP.panelMedia) MediaCard(tick, Modifier.fillMaxWidth())
                     }
                     "sliders" -> {
             if (LP.panelSliders && !editing) Sliders(expanded, canWrite)
@@ -187,13 +185,13 @@ fun QuickPanel(onClose: () -> Unit, onSettings: () -> Unit, top: Dp = 0.dp) {
                     else -> {
             val columns = LP.tileColumns.coerceAtLeast(4)
             val shown = if (expanded || editing) rest else rest.take(columns * 2)
-            if (shown.isNotEmpty()) GlassCard(Modifier.fillMaxWidth()) {
+            if (shown.isNotEmpty()) Column(Modifier.fillMaxWidth()) {
                 tileRows(shown, columns).forEach { row ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
                         row.forEach { spec ->
                             val control = all.getValue(spec.id)
                             Column(Modifier.weight(if (spec.wide) 2f else 1f)) {
-                                RoundKey(control, tick, Modifier.fillMaxWidth().fall(row.indexOf(spec) + 4), 52.dp, spec.wide, onHold = { editing = true }) { if (!editing) control.press() }
+                                RoundKey(control, tick, Modifier.fillMaxWidth().fall(row.indexOf(spec) + 4), 58.dp, spec.wide, onHold = { editing = true }) { if (!editing) control.press() }
                             }
                         }
                         val used = row.sumOf { if (it.wide) 2.0 else 1.0 }.toFloat()
@@ -235,16 +233,49 @@ private fun IconKey(icon: String, size: Dp, fill: Color, ink: Color, shape: Shap
 }
 
 @Composable
-private fun Header(tick: Int, editing: Boolean, onEdit: () -> Unit, onSettings: () -> Unit) {
+private fun Header(tick: Int, menu: Boolean, onMenu: () -> Unit) {
     val now = remember(tick) { Date() }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Mono(SimpleDateFormat(if (LP.h24) "HH:mm" else "h:mm a", Locale.getDefault()).format(now), Vx.Ivory, 30)
-            Mono(SimpleDateFormat("EEEE, d MMMM", Locale.getDefault()).format(now), Vx.Dim, 11)
+            Mono(SimpleDateFormat(if (LP.h24) "HH:mm" else "h:mm a", Locale.getDefault()).format(now), Vx.Ivory, 34)
+            Mono(SimpleDateFormat("EEEE, d MMMM", Locale.getDefault()).format(now), Vx.Dim, 12)
         }
-        IconKey("edit", 42.dp, if (editing) LocalAccent.current else Vx.Ghost, if (editing) onColor(LocalAccent.current) else Vx.Ivory, onClick = onEdit)
+        Box(Modifier.size(48.dp).clip(CircleShape).background(if (menu) Vx.Ghost else Color.Transparent).clickable(onClick = onMenu).semantics { contentDescription = "More" }, contentAlignment = Alignment.Center) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { repeat(3) { Box(Modifier.size(4.dp).clip(CircleShape).background(Vx.Ivory)) } }
+        }
     }
 }
+
+@Composable
+private fun MenuLine(icon: String, label: String, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+        VIcon(icon, Vx.Ivory, 18.dp)
+        Spacer(Modifier.width(12.dp))
+        Mono(label, Vx.Ivory, 13)
+    }
+}
+
+/** A connection: its mark, its name and whether it is on, in one wide pill. */
+@Composable
+@OptIn(ExperimentalFoundationApi::class)
+private fun WideKey(control: Control, tick: Int, modifier: Modifier, onHold: () -> Unit) {
+    val active = remember(tick, control.id) { control.isOn?.invoke() ?: false }
+    val fill = if (active) LocalAccent.current else Vx.Ghost
+    val ink = if (active) onColor(fill) else Vx.Ivory
+    val shape = RoundedCornerShape(when (LP.tileShape) { 1 -> 22.dp; 2 -> 10.dp; else -> 36.dp })
+    Row(
+        modifier.height(70.dp).clip(shape).background(fill).combinedClickable(onClick = control.press, onLongClick = onHold).padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        VIcon(tileIcons()[control.id] ?: control.id, ink, 24.dp)
+        Spacer(Modifier.width(12.dp))
+        Column {
+            Mono(control.label, ink, 13, maxLines = 1)
+            if (control.isOn != null) Mono(if (active) "On" else "Off", ink.copy(alpha = .6f), 10)
+        }
+    }
+}
+
 /** A round control with its name underneath. A wide one stretches into a pill. */
 @Composable
 @OptIn(ExperimentalFoundationApi::class)
@@ -279,19 +310,20 @@ private fun MediaCard(tick: Int, modifier: Modifier) {
     val meta = remember(tick) { player?.metadata }
     val allowed = remember(tick) { notificationListenerOn(ctx) }
     GlassCard(modifier) {
-        Column(Modifier.fillMaxSize().padding(4.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceBetween) {
-            VIcon("music", LocalAccent.current, 28.dp)
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Mono(meta?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: if (allowed) "Nothing playing" else "Media controls", Vx.Ivory, 12, maxLines = 1)
+        Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            VIcon("music", LocalAccent.current, 24.dp)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Mono(meta?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: if (allowed) "Nothing playing" else "Media controls", Vx.Ivory, 13, maxLines = 1)
                 Mono(meta?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: if (allowed) "" else "Needs permission", Vx.Dim, 10, maxLines = 1)
             }
             if (!allowed) VxButton("Allow", accent = true) { open(ctx, Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
-            else Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconKey("prev", 38.dp, Vx.Ghost, Vx.Ivory) { player?.transportControls?.skipToPrevious() }
-                IconKey(if (playing) "pause" else "playSolid", 48.dp, LocalAccent.current, onColor(LocalAccent.current)) {
+            else Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconKey("prev", 40.dp, Color.Transparent, Vx.Ivory) { player?.transportControls?.skipToPrevious() }
+                IconKey(if (playing) "pause" else "playSolid", 46.dp, LocalAccent.current, onColor(LocalAccent.current)) {
                     if (playing) player?.transportControls?.pause() else player?.transportControls?.play()
                 }
-                IconKey("next", 38.dp, Vx.Ghost, Vx.Ivory) { player?.transportControls?.skipToNext() }
+                IconKey("next", 40.dp, Color.Transparent, Vx.Ivory) { player?.transportControls?.skipToNext() }
             }
         }
     }

@@ -790,7 +790,7 @@ private fun PanelPage() {
     Card("Open from anywhere") {
         Toggle("Pull down from the top in any app", "pullPanel", LP.pullPanel)
         if (LP.pullPanel) Toggle("Also pull from just below the status bar", "pullBelow", LP.pullBelow)
-        LaunchedEffect(LP.pullPanel, LP.pullBelow) { VyomPlusA11y.instance?.syncPull() }
+        LaunchedEffect(LP.pullPanel, LP.pullBelow) { VyomPlusA11y.instance?.redrawPull() }
         if (LP.pullPanel && LP.pullBelow) Note("Start your swipe just under the status bar so the phone's own panel stays shut. That thin band does not pass taps to the app underneath; switch this off if it gets in the way.")
         Note("Left of the camera: notifications. Right of it: the control centre. Needs Vyom+ Navigation.")
     }

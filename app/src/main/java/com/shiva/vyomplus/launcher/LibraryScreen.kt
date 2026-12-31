@@ -122,7 +122,12 @@ fun LeftAppLibrary(
                     onTap = { g -> guarded(g.id) { openId = g.id } },
                     onHold = { g -> guarded(g.id) { editing = g.id } },
                     onMove = { from, to -> update { it.moveGroup(groups[from].id, groups[to].id) } },
-                    footer = if (LP.spaceSpot == 0) null else ({ SpaceSpot(LP.spaceSpot) }),
+                    footer = {
+                        Column {
+                            VxButton("Notes and clipboard", Modifier.fillMaxWidth()) { open(ctx, Intent(ctx, NotesActivity::class.java)) }
+                            if (LP.spaceSpot != 0) SpaceSpot(LP.spaceSpot)
+                        }
+                    },
                 ) { GroupTile(repo, it, members(it.id), FolderLockStore.isLocked(ctx, it.id)) }
                 Mono("Hold and drag to move a folder. Hold and release to edit it.", Vx.Dim, 9)
             }

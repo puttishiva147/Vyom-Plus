@@ -903,15 +903,19 @@ private fun BigFolderTile(
     val tint = folderTint(folder)
     VyomFolderSurface(tint, Modifier.fillMaxSize().clickable(onClick = onOpen), RoundedCornerShape(26.dp), LP.folderAlpha / 100f) {
         BoxWithConstraints(Modifier.fillMaxSize().padding(10.dp)) {
-            val header = 22.dp
+            val header = 30.dp
             val columns = (maxWidth / 52.dp).toInt().coerceIn(2, 5)
             val rows = ((maxHeight - header) / 52.dp).toInt().coerceAtLeast(1)
             val icon = minOf(maxWidth / columns - 8.dp, (maxHeight - header) / rows - 6.dp, 52.dp).coerceAtLeast(20.dp)
             Column(Modifier.fillMaxSize()) {
-                Row(Modifier.height(header), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().height(header).clickable(onClick = onOpen), verticalAlignment = Alignment.CenterVertically) {
                     VIcon(folder.icon, tint, 15.dp)
                     Spacer(Modifier.width(6.dp))
-                    Mono(folder.name, Vx.Ivory, 11, maxLines = 1)
+                    Mono(folder.name, Vx.Ivory, 11, 0f, Modifier.weight(1f), maxLines = 1)
+                    Box(Modifier.clip(CircleShape).background(Color(0x33FFFFFF)).padding(horizontal = 8.dp, vertical = 3.dp)) {
+                        val more = apps.size - columns * rows
+                        Mono(if (!locked && more > 0) "+$more  ›" else "Open  ›", Vx.Ivory, 10)
+                    }
                 }
                 if (locked || apps.isEmpty()) Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     VIcon(if (locked) "security" else folder.icon, tint, icon)

@@ -2,7 +2,13 @@ package com.shiva.vyomplus.launcher
 
 import android.accessibilityservice.AccessibilityService
 import android.annotation.SuppressLint
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.view.KeyEvent
+import android.widget.FrameLayout
+import androidx.core.content.ContextCompat
 import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.os.Build
@@ -31,7 +37,7 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.shiva.vyomplus.ui.Motion
 import com.shiva.vyomplus.ui.VyomPlusTheme
 
-private class PanelOwner : LifecycleOwner, SavedStateRegistryOwner {
+internal class PanelOwner : LifecycleOwner, SavedStateRegistryOwner {
     private val registry = LifecycleRegistry(this)
     private val saved = SavedStateRegistryController.create(this)
     override val lifecycle: Lifecycle get() = registry
@@ -48,12 +54,13 @@ private class PanelOwner : LifecycleOwner, SavedStateRegistryOwner {
 class PullPanel(private val service: AccessibilityService) {
     private val windows = service.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val edges = ArrayList<View>()
-    private var panel: ComposeView? = null
+    private var panel: View? = null
+    private var homeKey: BroadcastReceiver? = null
     private var owner: PanelOwner? = null
 
-    private fun params(w: Int, h: Int, at: Int = Gravity.END) = WindowManager.LayoutParams(
+    private fun params(w: Int, h: Int, at: Int = Gravity.END, keys: Boolean = false) = WindowManager.LayoutParams(
         w, h, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+        (if (keys) 0 else WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE) or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
             WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS, PixelFormat.TRANSLUCENT,
     ).apply {
         gravity = Gravity.TOP or at
@@ -109,13 +116,28 @@ class PullPanel(private val service: AccessibilityService) {
         val screen = service.resources.displayMetrics
         val id = service.resources.getIdentifier("status_bar_height", "dimen", "android")
         val top = (if (id > 0) service.resources.getDimensionPixelSize(id) / screen.density else 28f).dp
-        val view = ComposeView(service).apply {
+        // A focused window of its own, so that the Back key reaches it.
+        val view = object : FrameLayout(service) {
+            override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+                if (event.keyCode != KeyEvent.KEYCODE_BACK) return super.dispatchKeyEvent(event)
+                if (event.action == KeyEvent.ACTION_UP) close()
+                return true
+            }
+        }.apply {
             setViewTreeLifecycleOwner(life)
             setViewTreeSavedStateRegistryOwner(life)
-            setContent { VyomPlusTheme { Sliding { if (left) NotePanel(::close, top) else QuickPanel(onClose = ::close, onSettings = ::settings, top = top) } } }
+            isFocusableInTouchMode = true
+            addView(ComposeView(service).apply {
+                setContent { VyomPlusTheme { Sliding { if (left) NotePanel(::close, top) else QuickPanel(onClose = ::close, onSettings = ::settings, top = top) } } }
+            })
         }
-        try { windows.addView(view, params(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT)) }
+        try { windows.addView(view, params(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT, keys = true)) }
         catch (e: Exception) { com.shiva.vyomplus.Health.note(service, "panel", e); life.end(); return }
+        view.requestFocus()
+        // Home and Recents do not send a key, only this notice.
+        homeKey = object : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) = close() }.also {
+            ContextCompat.registerReceiver(service, it, IntentFilter(Intent.ACTION_CLOSE_SYSTEM_DIALOGS), ContextCompat.RECEIVER_EXPORTED)
+        }
         panel = view
         owner = life
         dismissSystemShade()
@@ -125,6 +147,8 @@ class PullPanel(private val service: AccessibilityService) {
     fun close() {
         val view = panel ?: return
         panel = null
+        homeKey?.let { try { service.unregisterReceiver(it) } catch (e: Exception) {} }
+        homeKey = null
         // Posted: closing is often asked for from inside the panel's own tap.
         view.post { try { windows.removeView(view) } catch (e: Exception) {} }
         owner?.end()

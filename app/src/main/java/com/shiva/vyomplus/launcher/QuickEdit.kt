@@ -35,6 +35,17 @@ fun tileIcons(): Map<String, String> = LP.tileIcons.split(';').mapNotNull { it.s
 
 private val PANELS = listOf(0, 0xFF000000.toInt(), 0xFF0E1A2B.toInt(), 0xFF1B1030.toInt(), 0xFF0F241C.toInt(), 0xFF2A1215.toInt(), 0xFF2B2117.toInt())
 
+private val SECTIONS = listOf("settings" to "Settings buttons", "connect" to "Connections and music", "sliders" to "Sliders", "tiles" to "Tiles")
+
+/** Section ids in their saved order; false means hidden. */
+fun quickSections(): List<Pair<String, Boolean>> {
+    val saved = LP.quickSections.split(',').filter { it.isNotBlank() }.map { it.removePrefix("-") to !it.startsWith("-") }
+        .filter { s -> SECTIONS.any { it.first == s.first } }
+    return saved + SECTIONS.filter { s -> saved.none { it.first == s.first } }.map { it.first to true }
+}
+
+private fun keepSections(list: List<Pair<String, Boolean>>) = LP.putString("quickSections", list.joinToString(",") { (if (it.second) "" else "-") + it.first })
+
 /** Everything about the look of the control centre, changed where it is seen. Hold a tile and drag it. */
 @Composable
 fun QuickEditor(tiles: List<TileSpec>, labels: Map<String, String>, save: (List<TileSpec>) -> Unit, done: () -> Unit) {
@@ -46,6 +57,19 @@ fun QuickEditor(tiles: List<TileSpec>, labels: Map<String, String>, save: (List<
     val places = remember { HashMap<String, Rect>() }
     val icons = tileIcons()
 
+    Mono("Sections: move up, or hide", Vx.Dim, 11)
+    val sections = quickSections()
+    sections.forEachIndexed { i, (id, on) ->
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Mono(SECTIONS.first { it.first == id }.second, if (on) Vx.Ivory else Vx.Dim, 12, 0f, Modifier.weight(1f))
+            VxButton("↑") { if (i > 0) keepSections(sections.toMutableList().apply { add(i - 1, removeAt(i)) }) }
+            VxButton(if (on) "Hide" else "Show") { keepSections(sections.map { if (it.first == id) id to !on else it }) }
+        }
+    }
+    Mono("Tiles in a row", Vx.Dim, 11)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(4, 5).forEach { n -> VxButton("$n", Modifier.weight(1f), accent = LP.tileColumns.coerceAtLeast(4) == n) { LP.putInt("tileColumns", n) } }
+    }
     Mono("Theme colour", Vx.Dim, 11)
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         ACCENTS.forEachIndexed { i, c -> Dot(c, LP.cAccent == 0 && i == LP.accent) { LP.putInt("cAccent", 0); LP.putInt("accent", i) } }
@@ -132,7 +156,7 @@ fun QuickEditor(tiles: List<TileSpec>, labels: Map<String, String>, save: (List<
         }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        VxButton("Reset", Modifier.weight(1f)) { LP.reset("tiles", "tileIcons", "tileShape", "cQuick") }
+        VxButton("Reset", Modifier.weight(1f)) { LP.reset("tiles", "tileIcons", "tileShape", "cQuick", "quickSections", "tileColumns") }
         VxButton("Done", Modifier.weight(1f), accent = true, onClick = done)
     }
 }

@@ -410,7 +410,7 @@ class Tide(private val service: AccessibilityService) {
         private var leaving = false
 
         /** Tall enough to hide the system popup and its buttons. */
-        val tall = if (news.big) notch.bottom + dp(130f) else maxOf(notch.bottom + dp(6f), dp(34f))
+        val tall = if (news.big) notch.bottom + dp(66f) else maxOf(notch.bottom + dp(6f), dp(34f))
 
         private fun run(to: Float, time: Long, curve: android.view.animation.Interpolator, end: () -> Unit = {}) {
             animator?.cancel()
@@ -448,6 +448,32 @@ class Tide(private val service: AccessibilityService) {
 
         private fun done(intent: PendingIntent) { send(intent); leave() }
 
+        /** The small line icons of the card. */
+        private fun mark(canvas: Canvas, kind: String, x: Float, y: Float, r: Float, ink: Int) {
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = dp(1.8f)
+            paint.strokeCap = Paint.Cap.ROUND
+            paint.color = ink
+            fun line(a: Float, b: Float, c: Float, d: Float) = canvas.drawLine(x + a * r, y + b * r, x + c * r, y + d * r, paint)
+            when (kind) {
+                "close" -> { line(-1f, -1f, 1f, 1f); line(-1f, 1f, 1f, -1f) }
+                "check" -> { line(-.9f, 0f, -.25f, .65f); line(-.25f, .65f, .9f, -.6f) }
+                "reply" -> { line(-.9f, -.15f, -.3f, -.75f); line(-.9f, -.15f, -.3f, .45f); line(-.9f, -.15f, .3f, -.15f); line(.3f, -.15f, .85f, .2f); line(.85f, .2f, .9f, .75f) }
+                "open" -> { line(-.7f, .7f, .7f, -.7f); line(-.1f, -.7f, .7f, -.7f); line(.7f, -.7f, .7f, .1f) }
+                else -> {
+                    // A handset, turned over to hang up.
+                    canvas.save()
+                    if (kind == "decline") canvas.rotate(135f, x, y)
+                    paint.strokeWidth = dp(2.6f)
+                    line(-.7f, -.8f, -.35f, -.3f)
+                    canvas.drawPath(Path().apply { moveTo(x - .55f * r, y - .5f * r); quadTo(x - .45f * r, y + .45f * r, x + .5f * r, y + .55f * r) }, paint)
+                    line(.3f, .35f, .8f, .7f)
+                    canvas.restore()
+                }
+            }
+            paint.style = Paint.Style.FILL
+        }
+
         override fun onDraw(canvas: Canvas) {
             buttons.clear()
             val n = news
@@ -456,10 +482,9 @@ class Tide(private val service: AccessibilityService) {
             val l = mix(notch.left, margin, shownBy)
             val r = mix(notch.right, if (n.big) width - margin else notch.right + side, shownBy)
             val h = mix(notch.bottom, tall, shownBy)
-            val shape = if (n.big) Path().apply { addRoundRect(l, mix(notch.top, notch.bottom, shownBy), r, h, dp(26f), dp(26f), Path.Direction.CW) }
-            else drop(l, r, h, dp(18f))
+            val shape = drop(l, r, h, dp(if (n.big) 26f else 18f))
             paint.style = Paint.Style.FILL
-            paint.color = if (n.big) 0xFF18181B.toInt() else 0xFF000000.toInt()
+            paint.color = 0xFF000000.toInt()
             canvas.drawPath(shape, paint)
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = dp(1f)
@@ -478,46 +503,58 @@ class Tide(private val service: AccessibilityService) {
                 val from = notch.right + dp(8f)
                 canvas.words(paint, n.text, r - dp(12f), middle + dp(4f), 11.5f, 0xB3FFFFFF.toInt(), r - dp(12f) - from, Paint.Align.RIGHT)
             } else {
-                val x = margin + dp(16f)
-                val end = width - margin - dp(16f)
+                val x = margin + dp(14f)
+                val end = width - margin - dp(14f)
+                // The app's name and the close mark sit beside the camera, so that band is not wasted.
+                val line = maxOf(notch.centerY(), dp(14f))
+                val icon = n.icon
+                if (icon != null) { icon.setBounds(x.toInt(), (line - dp(8f)).toInt(), (x + dp(16f)).toInt(), (line + dp(8f)).toInt()); icon.draw(canvas) }
+                canvas.words(paint, n.app, x + dp(22f), line + dp(4f), 11f, 0x99FFFFFF.toInt(), notch.left - dp(8f) - x - dp(22f))
+                if (n.call == null) {
+                    mark(canvas, "close", end - dp(9f), line, dp(5f), 0x99FFFFFF.toInt())
+                    buttons.add(RectF(end - dp(40f), 0f, end + dp(10f), notch.bottom) to { leave() })
+                }
                 val top = notch.bottom
                 val size = dp(42f)
-                val icon = n.icon
                 val picture = n.face ?: icon
                 var tx = x
                 if (picture != null) {
                     canvas.save()
-                    canvas.clipPath(Path().apply { addCircle(x + size / 2, top + dp(12f) + size / 2, size / 2, Path.Direction.CW) })
-                    picture.setBounds(x.toInt(), (top + dp(12f)).toInt(), (x + size).toInt(), (top + dp(12f) + size).toInt())
+                    canvas.clipPath(Path().apply { addCircle(x + size / 2, top + dp(10f) + size / 2, size / 2, Path.Direction.CW) })
+                    picture.setBounds(x.toInt(), (top + dp(10f)).toInt(), (x + size).toInt(), (top + dp(10f) + size).toInt())
                     picture.draw(canvas)
                     canvas.restore()
-                    tx = x + size + dp(12f)
+                    tx = x + size + dp(10f)
                 }
-                canvas.words(paint, n.app, end, top + dp(27f), 10.5f, 0x80FFFFFF.toInt(), dp(80f), Paint.Align.RIGHT)
-                canvas.words(paint, n.title, tx, top + dp(28f), 15f, -1, end - tx - dp(86f), bold = true)
-                val message = n.text.replace('\n', ' ')
-                paint.textSize = dp(13f)
-                var cutAt = paint.breakText(message, true, end - tx, null)
-                if (cutAt < message.length) message.lastIndexOf(' ', cutAt).let { if (it > 0) cutAt = it }
-                canvas.words(paint, message.take(cutAt), tx, top + dp(48f), 13f, 0xD9FFFFFF.toInt(), end - tx)
-                if (cutAt < message.length) canvas.words(paint, message.drop(cutAt).trim(), tx, top + dp(65f), 13f, 0xD9FFFFFF.toInt(), end - tx)
-                val y = tall - dp(48f)
+                // Buttons are round icons at the right, level with the message.
+                var at = end - dp(18f)
+                val cy = top + dp(31f)
+                fun round(kind: String, fill: Int, action: () -> Unit) {
+                    paint.style = Paint.Style.FILL
+                    paint.color = fill
+                    canvas.drawCircle(at, cy, dp(18f), paint)
+                    mark(canvas, kind, at, cy, dp(8f), -1)
+                    buttons.add(RectF(at - dp(21f), cy - dp(24f), at + dp(21f), cy + dp(24f)) to action)
+                    at -= dp(44f)
+                }
                 val call = n.call
                 if (call != null) {
-                    val half = (end - x - dp(12f)) / 2
-                    chip(canvas, RectF(x, y, x + half, y + dp(40f)), "Decline", 0xFFE5484D.toInt(), -1) { answered.add(n.key); done(call.decline) }
-                    chip(canvas, RectF(end - half, y, end, y + dp(40f)), "Answer", 0xFF30A46C.toInt(), -1) { answered.add(n.key); done(call.answer) }
+                    round("answer", 0xFF30A46C.toInt()) { answered.add(n.key); done(call.answer) }
+                    round("decline", 0xFFE5484D.toInt()) { answered.add(n.key); done(call.decline) }
                 } else {
-                    val row = ArrayList<Pair<String, () -> Unit>>()
-                    n.open?.let { open -> row.add((if (n.reply) "Reply" else "Open") to { done(open) }) }
-                    n.actions.take(2).forEach { a -> row.add(a.label to { done(a.intent) }) }
-                    row.add("Close" to { leave() })
-                    val each = (end - x - dp(8f) * (row.size - 1)) / row.size
-                    row.forEachIndexed { i, (label, action) ->
-                        val at = x + i * (each + dp(8f))
-                        chip(canvas, RectF(at, y, at + each, y + dp(38f)), label, 0x24FFFFFF, -1, action)
-                    }
+                    n.actions.firstOrNull { Regex("read|seen|done|पढ़", RegexOption.IGNORE_CASE).containsMatchIn(it.label) }
+                        ?.let { a -> round("check", 0x2EFFFFFF) { done(a.intent) } }
+                    if (n.reply) round("reply", 0x2EFFFFFF) { leave(); ReplyBox.show(service, n.key, n.title, n.text) }
+                    else n.open?.let { open -> round("open", 0x2EFFFFFF) { done(open) } }
                 }
+                val room = at + dp(14f) - tx
+                canvas.words(paint, n.title, tx, top + dp(24f), 14f, -1, room, bold = true)
+                val message = n.text.replace('\n', ' ')
+                paint.textSize = dp(12.5f)
+                var cutAt = paint.breakText(message, true, room, null)
+                if (cutAt < message.length) message.lastIndexOf(' ', cutAt).let { if (it > 0) cutAt = it }
+                canvas.words(paint, message.take(cutAt), tx, top + dp(42f), 12.5f, 0xD9FFFFFF.toInt(), room)
+                if (cutAt < message.length) canvas.words(paint, message.drop(cutAt).trim(), tx, top + dp(57f), 12.5f, 0xD9FFFFFF.toInt(), room)
             }
             canvas.restore()
         }

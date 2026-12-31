@@ -83,6 +83,9 @@ object LP {
     val orbDouble by int("orbDouble", 1, 0..13)
     val orbHold by int("orbHold", 1, 0..13)
     val orbItems by str("orbItems")
+    val orbPos by int("orbPos", 50, 5..95)              // where on its edge the sidebar handle sits
+    val orbScale by int("orbScale", 100, 70..130)
+    val sideApps by str("sideApps")
     val wallpaperDim by int("wallpaperDim", 25, 0..80)
     val customWallpaperUri by str("customWallpaperUri")
     // icons
@@ -178,6 +181,7 @@ object LP {
     // control centre
     val tiles by str("tiles")
     val tileIcons by str("tileIcons")
+    val quickSections by str("quickSections")
     val tileColumns by int("tileColumns", 4, 3..5)
     val tileShape by int("tileShape", 0, 0..2)
     val panelMedia by bool("panelMedia", true)

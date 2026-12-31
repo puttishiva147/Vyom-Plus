@@ -170,6 +170,15 @@
         </receiver>
 
         <activity
+            android:name=".launcher.NotesActivity"
+            android:launchMode="singleTask"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <activity
             android:name=".space.SpaceActivity"
             android:exported="false"
             android:excludeFromRecents="true"

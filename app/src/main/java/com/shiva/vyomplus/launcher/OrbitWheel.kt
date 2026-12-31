@@ -162,7 +162,8 @@ class OrbitWheel(
             start()
         }
         invalidate()
-        say()
+        // Spoken once the new section has come to rest on its first item.
+        postDelayed({ say() }, 360)
         report()
     }
 
@@ -256,7 +257,7 @@ class OrbitWheel(
     private fun item(canvas: Canvas, spoke: Spoke, degrees: Float, chosen: Float) {
         val s = spot(degrees)
         val size = tile * s.size * (1f + .22f * chosen)
-        val seen = .22f + .78f * ((s.z + 1f) / 2f)
+        val seen = .42f + .58f * ((s.z + 1f) / 2f)
         val half = size / 2
         glow(canvas, s.x, s.y + half * .5f, size * .85f, ink(.6f * seen, 0))
         if (chosen > 0f) glow(canvas, s.x, s.y, size * 1.15f, white(.34f * chosen))

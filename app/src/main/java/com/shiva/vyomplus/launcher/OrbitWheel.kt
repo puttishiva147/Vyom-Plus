@@ -48,13 +48,16 @@ class OrbitWheel(
 
     private val spokes get() = wheels[section].spokes
     private val count get() = spokes.size
-    private val step get() = (360f / count.coerceAtLeast(1)).coerceIn(40f, 90f)
+    private val step = 38f
 
-    private val radius get() = minOf(height * .24f, dp(150f) * scale, width * .42f)
-    private val depth get() = radius * .62f
-    private val tile get() = minOf(dp(58f) * scale, radius * .5f).coerceAtLeast(dp(46f))
-    private val cy get() = (height * position / 100f).coerceIn(radius + tile, maxOf(radius + tile, height - radius - tile - dp(78f)))
-    private val cx get() = if (leftSide) depth + dp(14f) else width - depth - dp(14f)
+    // One solid dial whose centre lies on the screen's edge; the front is its point furthest into the screen.
+    private val radius get() = minOf(width * .7f, height * .3f, dp(260f)) * scale.coerceIn(.8f, 1.15f)
+    private val hub get() = radius * .5f
+    private val track get() = (radius + hub) / 2
+    private val tile get() = minOf(dp(56f) * scale, radius * .25f).coerceAtLeast(dp(44f))
+    private val cy get() = (height * position / 100f).coerceIn(radius + dp(24f), maxOf(radius + dp(24f), height - radius - dp(24f)))
+    private val cx get() = if (leftSide) 0f else width.toFloat()
+    private val inward get() = if (leftSide) 1f else -1f
 
     /** How far item [i] is from the front, going the short way round. */
     private fun away(i: Int): Float {
@@ -69,20 +72,18 @@ class OrbitWheel(
     private fun spot(degrees: Float): Spot {
         val a = Math.toRadians(degrees.toDouble())
         val z = cos(a).toFloat()
-        val near = 1f / (1.28f - .28f * z) // perspective: what is nearer looks bigger
-        val out = depth * z * (if (leftSide) 1f else -1f)
-        return Spot(cx + out, cy + radius * sin(a).toFloat() * (.86f + .14f * near), near, z)
+        return Spot(cx + inward * track * z, cy + track * sin(a).toFloat(), .8f + .2f * maxOf(0f, z), z)
     }
 
     private val front get() = if (count == 0) 0 else ((turn.roundToInt() % count) + count) % count
 
+    /** The sections are stacked inside the hub, so the dial is one object. */
     private fun tabRects(): List<RectF> {
-        val w = minOf(dp(68f), (width - dp(24f)) / wheels.size)
-        val h = dp(48f)
-        val total = w * wheels.size
-        val left = if (leftSide) dp(12f) else width - total - dp(12f)
-        val top = minOf(cy + radius + tile, height - h - dp(20f))
-        return wheels.indices.map { RectF(left + it * w, top, left + (it + 1) * w, top + h) }
+        val w = minOf(dp(86f), hub - dp(26f))
+        val h = minOf(dp(46f), hub * 1.5f / wheels.size)
+        val left = if (leftSide) dp(10f) else width - w - dp(10f)
+        val top = cy - h * wheels.size / 2
+        return wheels.indices.map { RectF(left, top + it * h, left + w, top + (it + 1) * h) }
     }
 
     init {
@@ -172,16 +173,6 @@ class OrbitWheel(
     private fun white(a: Float) = ((a.coerceIn(0f, 1f) * 255).toInt() shl 24) or 0xFFFFFF
     private fun ink(a: Float, rgb: Int) = ((a.coerceIn(0f, 1f) * 255).toInt() shl 24) or rgb
 
-    private fun ring(grow: Float): Path = Path().apply {
-        for (i in 0..72) {
-            val s = spot(i * 5f)
-            val x = cx + (s.x - cx) * grow
-            val y = cy + (s.y - cy) * grow
-            if (i == 0) moveTo(x, y) else lineTo(x, y)
-        }
-        close()
-    }
-
     private fun glow(canvas: Canvas, x: Float, y: Float, r: Float, colour: Int) {
         paint.style = Paint.Style.FILL
         paint.shader = RadialGradient(x, y, r, colour, colour and 0xFFFFFF, Shader.TileMode.CLAMP)
@@ -189,104 +180,112 @@ class OrbitWheel(
         paint.shader = null
     }
 
-    override fun onDraw(canvas: Canvas) {
-        canvas.drawColor(ink(.55f * grown, 0))
-        val solid = strength / 100f
-        // The wheel swings in from its edge.
-        canvas.save()
-        canvas.translate((1f - grown) * (depth * 2 + tile) * (if (leftSide) -1 else 1), 0f)
-
-        // The tray: its shadow, its glass and its rim.
-        glow(canvas, cx, cy + dp(18f), radius * 1.45f, ink(.55f, 0))
-        val tray = ring(1.16f)
+    private fun disc(canvas: Canvas, x: Float, y: Float, r: Float, colour: Int) {
         paint.style = Paint.Style.FILL
-        paint.color = ink(.86f * solid, 0x131316)
-        canvas.drawPath(tray, paint)
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = dp(1f)
-        paint.color = white(.28f)
-        canvas.drawPath(tray, paint)
-        paint.color = white(.14f)
-        canvas.drawPath(ring(1f), paint)
-        canvas.drawPath(ring(.62f), paint)
+        paint.color = colour
+        canvas.drawCircle(x, y, r, paint)
+    }
 
-        val shown = (0 until count).filter { abs(away(it) * step) <= 181f }.sortedBy { spot(away(it) * step).z }
-        for (i in shown) {
+    private fun edge(canvas: Canvas, r: Float, wide: Float, colour: Int) {
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = wide
+        paint.color = colour
+        canvas.drawCircle(cx, cy, r, paint)
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        canvas.drawColor(ink(.72f * grown, 0))
+        // Never thinner than nearly solid: a see-through dial cannot be read over a wallpaper.
+        val solid = .9f + .1f * strength / 100f
+        canvas.save()
+        canvas.translate((1f - grown) * radius * -inward, 0f)
+
+        // The tray: shadow, the thickness of its side, then its face.
+        glow(canvas, cx, cy + dp(16f), radius * 1.25f, ink(.85f, 0))
+        disc(canvas, cx, cy + dp(12f), radius, ink(1f, 0x08080A))
+        disc(canvas, cx, cy + dp(6f), radius, ink(1f, 0x0E0E11))
+        paint.style = Paint.Style.FILL
+        paint.shader = LinearGradient(cx, cy - radius, cx, cy + radius, ink(solid, 0x2C2C32), ink(solid, 0x16161A), Shader.TileMode.CLAMP)
+        canvas.drawCircle(cx, cy, radius, paint)
+        paint.shader = null
+        edge(canvas, radius - dp(1f), dp(1.5f), white(.3f))
+        disc(canvas, cx, cy, hub, ink(1f, 0x0F0F12))
+        edge(canvas, hub, dp(1.5f), white(.18f))
+        // The mark on the rim that the chosen item stops at.
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = dp(4f)
+        paint.strokeCap = Paint.Cap.ROUND
+        paint.color = white(.95f)
+        canvas.drawArc(cx - radius + dp(5f), cy - radius + dp(5f), cx + radius - dp(5f), cy + radius - dp(5f), (if (leftSide) 0f else 180f) - 7f, 14f, false, paint)
+
+        (0 until count).filter { abs(away(it) * step) <= 100f }.sortedBy { cos(Math.toRadians((away(it) * step).toDouble())) }.forEach { i ->
             val d = away(i)
             item(canvas, spokes[i], d * step, (1f - abs(d)).coerceIn(0f, 1f))
-        }
-
-        // The name of what is at the front, beside it.
-        spokes.getOrNull(front)?.let { s ->
-            val f = spot(0f)
-            paint.textSize = dp(14f)
-            paint.typeface = Typeface.DEFAULT_BOLD
-            val wide = paint.measureText(s.label) + dp(28f)
-            val edge = f.x + (if (leftSide) 1 else -1) * (tile * .8f)
-            val l = if (leftSide) edge else edge - wide
-            paint.style = Paint.Style.FILL
-            paint.color = ink(.94f, 0x17171A)
-            canvas.drawRoundRect(l, f.y - dp(17f), l + wide, f.y + dp(17f), dp(17f), dp(17f), paint)
-            paint.color = white(.95f)
-            paint.textAlign = Paint.Align.CENTER
-            canvas.drawText(s.label, l + wide / 2, f.y + dp(5f), paint)
-            paint.typeface = Typeface.DEFAULT
         }
         if (count == 0) {
             paint.style = Paint.Style.FILL
             paint.color = white(.7f)
             paint.textSize = dp(13f)
             paint.textAlign = Paint.Align.CENTER
-            canvas.drawText("Nothing here yet", cx, cy, paint)
+            canvas.drawText("Nothing here", spot(0f).x, cy, paint)
         }
 
         tabRects().forEachIndexed { i, r ->
             val on = i == section
+            val pill = RectF(r.left, r.top + dp(4f), r.right, r.bottom - dp(4f))
             paint.style = Paint.Style.FILL
-            paint.color = if (on) white(.92f) else ink(.9f * solid, 0x17171A)
-            val pill = RectF(r.left + dp(3f), r.top + dp(6f), r.right - dp(3f), r.bottom - dp(6f))
+            paint.color = if (on) white(.95f) else white(.07f)
             canvas.drawRoundRect(pill, pill.height() / 2, pill.height() / 2, paint)
-            paint.color = if (on) 0xFF0B0B0D.toInt() else white(.75f)
-            paint.textSize = dp(11.5f)
+            paint.color = if (on) 0xFF0B0B0D.toInt() else white(.8f)
+            paint.textSize = dp(12.5f)
             paint.textAlign = Paint.Align.CENTER
-            canvas.drawText(wheels[i].name, pill.centerX(), pill.centerY() + dp(4f), paint)
+            paint.typeface = if (on) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+            canvas.drawText(wheels[i].name, pill.centerX(), pill.centerY() + dp(4.5f), paint)
         }
+        paint.typeface = Typeface.DEFAULT
         canvas.restore()
     }
 
     private fun item(canvas: Canvas, spoke: Spoke, degrees: Float, chosen: Float) {
         val s = spot(degrees)
-        val size = tile * s.size * (1f + .22f * chosen)
-        val seen = .42f + .58f * ((s.z + 1f) / 2f)
+        val size = tile * s.size * (1f + .24f * chosen)
+        val seen = (1f - (abs(degrees) - 60f) / 40f).coerceIn(0f, 1f)
         val half = size / 2
-        glow(canvas, s.x, s.y + half * .5f, size * .85f, ink(.6f * seen, 0))
-        if (chosen > 0f) glow(canvas, s.x, s.y, size * 1.15f, white(.34f * chosen))
+        val y = s.y - dp(8f)
+        glow(canvas, s.x, y + half * .45f, size * .85f, ink(.7f * seen, 0))
+        if (chosen > 0f) glow(canvas, s.x, y, size * 1.05f, white(.4f * chosen))
         canvas.save()
-        // Each tile leans with the ring it stands on.
+        // A slight lean, as things on a turning tray show.
         camera.save()
-        camera.rotateX(-sin(Math.toRadians(degrees.toDouble())).toFloat() * 42f)
-        camera.rotateY((if (leftSide) 1 else -1) * 12f * (1f - chosen))
+        camera.rotateX(-degrees * .22f)
         camera.getMatrix(matrix3)
         camera.restore()
-        matrix3.preTranslate(-s.x, -s.y)
-        matrix3.postTranslate(s.x, s.y)
+        matrix3.preTranslate(-s.x, -y)
+        matrix3.postTranslate(s.x, y)
         canvas.concat(matrix3)
-        val box = RectF(s.x - half, s.y - half, s.x + half, s.y + half)
-        paint.style = Paint.Style.FILL
-        paint.color = ink(seen, if (chosen > .5f) 0x2E2E33 else 0x1D1D21)
-        canvas.drawRoundRect(box, size * .3f, size * .3f, paint)
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = dp(1f) + dp(.8f) * chosen
-        paint.color = white(.12f + .7f * chosen)
-        canvas.drawRoundRect(box, size * .3f, size * .3f, paint)
+        val box = RectF(s.x - half, y - half, s.x + half, y + half)
         val icon = spoke.icon
-        if (icon != null) {
-            val r = size * .34f
+        val lit = chosen > .5f
+        if (icon == null) {
+            paint.style = Paint.Style.FILL
+            paint.color = ink(seen, if (lit) 0xF4F4F1 else 0x3A3A41)
+            canvas.drawRoundRect(box, size * .32f, size * .32f, paint)
+            glyph(canvas, spoke.key, s.x, y, size * .23f, if (lit) ink(seen, 0x0B0B0D) else white(seen))
+        } else {
             icon.alpha = (seen * 255).toInt()
-            icon.setBounds((s.x - r).toInt(), (s.y - r).toInt(), (s.x + r).toInt(), (s.y + r).toInt())
+            icon.setBounds(box.left.toInt(), box.top.toInt(), box.right.toInt(), box.bottom.toInt())
             icon.draw(canvas)
-        } else glyph(canvas, spoke.key, s.x, s.y, size * .22f, white(seen))
+        }
         canvas.restore()
+        paint.style = Paint.Style.FILL
+        paint.color = white(seen * (if (lit) 1f else .7f))
+        paint.textSize = dp(if (lit) 13f else 11f)
+        paint.textAlign = Paint.Align.CENTER
+        paint.typeface = if (lit) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+        var name = spoke.label
+        while (name.length > 4 && paint.measureText(name) > size * 1.45f) name = name.dropLast(2) + "…"
+        canvas.drawText(name, s.x, y + half + dp(15f), paint)
+        paint.typeface = Typeface.DEFAULT
     }
 
     private fun glyph(canvas: Canvas, key: String, x: Float, y: Float, r: Float, colour: Int) {
@@ -371,15 +370,15 @@ class OrbitWheel(
         return true
     }
 
-    private fun perItem() = maxOf(dp(52f), radius * sin(Math.toRadians(step.toDouble())).toFloat())
+    private fun perItem() = track * Math.toRadians(step.toDouble()).toFloat()
 
     private fun tap(x: Float, y: Float) {
         tabRects().indexOfFirst { it.contains(x, y) }.let { if (it >= 0) { show(it); return } }
-        val hit = (0 until count).filter { abs(away(it) * step) <= 130f }
+        val hit = (0 until count).filter { abs(away(it) * step) <= 90f }
             .sortedByDescending { spot(away(it) * step).z }
             .firstOrNull { val s = spot(away(it) * step); val reach = maxOf(dp(26f), tile * s.size * .65f); abs(x - s.x) < reach && abs(y - s.y) < reach }
         when {
-            hit == null -> if (hypot(x - cx, y - cy) > radius * 1.3f) onClose() else settle(turn.roundToInt().toFloat(), 220)
+            hit == null -> if (hypot(x - cx, y - cy) > radius) onClose() else settle(turn.roundToInt().toFloat(), 220)
             abs(away(hit)) < .5f -> run(hit)
             else -> settle(turn + away(hit), 340)
         }

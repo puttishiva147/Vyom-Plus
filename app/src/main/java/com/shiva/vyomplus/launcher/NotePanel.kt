@@ -4,6 +4,7 @@ import android.app.PendingIntent
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.drawable.Drawable
+import android.os.Build
 import android.provider.Settings
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -68,8 +69,18 @@ fun NotePanel(onClose: () -> Unit, top: Dp = 0.dp) {
     val notes = all.filter { it.pkg !in LP.hidden && (LP.noteOngoing || !it.ongoing) }
     val card = Color(0xFF1C1C21).copy(alpha = (LP.noteAlpha / 100f + .12f).coerceAtMost(1f))
     val soft = Color(0xFF9A9AA3)
-    fun send(intent: PendingIntent?) {
-        try { intent?.send() } catch (e: PendingIntent.CanceledException) {}
+    // Android 14 and later drop a start from a background app unless it is allowed here.
+    fun send(intent: PendingIntent?, pkg: String) {
+        var sent = false
+        try {
+            if (intent != null) {
+                if (Build.VERSION.SDK_INT >= 34) intent.send(android.app.ActivityOptions.makeBasic()
+                    .setPendingIntentBackgroundActivityStartMode(android.app.ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED).toBundle())
+                else intent.send()
+                sent = true
+            }
+        } catch (e: PendingIntent.CanceledException) {}
+        if (!sent) ctx.packageManager.getLaunchIntentForPackage(pkg)?.let { open(ctx, it) }
         onClose()
     }
     Box(Modifier.fillMaxSize().background(Color(0xFF0A0A0C).copy(alpha = LP.noteAlpha / 100f)).pointerInput(Unit) { detectTapGestures { onClose() } }) {
@@ -119,7 +130,7 @@ fun NotePanel(onClose: () -> Unit, top: Dp = 0.dp) {
                                                 onDragCancel = { moved = 0f },
                                             ) { change, amount -> change.consume(); moved += amount }
                                         }
-                                        .clickable { send(n.open) }.padding(horizontal = 16.dp, vertical = 10.dp),
+                                        .clickable { send(n.open, n.pkg) }.padding(horizontal = 16.dp, vertical = 10.dp),
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
                                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -130,7 +141,7 @@ fun NotePanel(onClose: () -> Unit, top: Dp = 0.dp) {
                                             if (n.canReply) Line("Reply", tint, 13, 1, Modifier.clickable {
                                                 VyomPlusA11y.instance?.let { ReplyBox.show(it, n.key, n.title.ifBlank { n.app }, n.text); onClose() }
                                             }.padding(vertical = 8.dp), bold = true)
-                                            n.buttons.take(2).forEach { b -> Line(b.label, tint, 13, 1, Modifier.clickable { send(b.intent) }.padding(vertical = 8.dp), bold = true) }
+                                            n.buttons.take(2).forEach { b -> Line(b.label, tint, 13, 1, Modifier.clickable { send(b.intent, n.pkg) }.padding(vertical = 8.dp), bold = true) }
                                         }
                                     }
                                     face?.let { Image(it, null, Modifier.size(42.dp).clip(CircleShape)) }

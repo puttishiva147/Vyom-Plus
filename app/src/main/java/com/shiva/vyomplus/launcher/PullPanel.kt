@@ -116,6 +116,9 @@ class PullPanel(private val service: AccessibilityService) {
         if (Build.VERSION.SDK_INT >= 31) service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
     }
 
+    /** The notch window asks for a panel directly. */
+    fun openPanel(left: Boolean) = open(left)
+
     private fun sendShadeAway() {
         for (after in longArrayOf(0, 120, 300, 550, 850, 1300)) main.postDelayed(::dismissSystemShade, after)
     }
@@ -152,6 +155,12 @@ class PullPanel(private val service: AccessibilityService) {
         try { windows.addView(view, window) }
         catch (e: Exception) { com.shiva.vyomplus.Health.note(service, "panel", e); life.end(); return }
         view.requestFocus()
+        // While a system tile is being pressed underneath, this window lets the service see past it.
+        val flags = window.flags
+        ShadeSwitch.letThrough = { through ->
+            window.flags = if (through) flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE else flags
+            try { windows.updateViewLayout(view, window) } catch (e: Exception) {}
+        }
         // Home and Recents do not send a key, only this notice.
         homeKey = object : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) = close() }.also {
             ContextCompat.registerReceiver(service, it, IntentFilter(Intent.ACTION_CLOSE_SYSTEM_DIALOGS), ContextCompat.RECEIVER_EXPORTED)
@@ -164,6 +173,7 @@ class PullPanel(private val service: AccessibilityService) {
     fun close() {
         val view = panel ?: return
         panel = null
+        ShadeSwitch.letThrough = null
         homeKey?.let { try { service.unregisterReceiver(it) } catch (e: Exception) {} }
         homeKey = null
         // Posted: closing is often asked for from inside the panel's own tap.

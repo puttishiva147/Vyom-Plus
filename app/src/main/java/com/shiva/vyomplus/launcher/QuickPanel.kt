@@ -70,18 +70,22 @@ private fun controls(ctx: Context, torch: Torch, canWrite: Boolean, changed: () 
     fun safely(read: () -> Boolean) = { try { read() } catch (e: Exception) { false } }
     fun dnd() = notifications.currentInterruptionFilter > NotificationManager.INTERRUPTION_FILTER_ALL
 
+    // One tap switches where that can be done behind the panel; otherwise the phone's own switch opens.
+    fun flip(id: String, read: () -> Boolean, action: String) = ShadeSwitch.press(id, read, changed) { system(action) }
+    val wifiOn = safely { (ctx.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager).isWifiEnabled }
+    val bluetoothOn = safely { @Suppress("DEPRECATION") (BluetoothAdapter.getDefaultAdapter()?.isEnabled == true) }
+    val dataOn = safely { global("mobile_data") }
+    val airplaneOn = safely { global(Settings.Global.AIRPLANE_MODE_ON) }
+    val locationOn = safely { Build.VERSION.SDK_INT >= 28 && ctx.getSystemService(LocationManager::class.java).isLocationEnabled }
+    val saverOn = safely { ctx.getSystemService(PowerManager::class.java).isPowerSaveMode }
+    val internet = if (Build.VERSION.SDK_INT >= 29) Settings.Panel.ACTION_INTERNET_CONNECTIVITY else Settings.ACTION_WIFI_SETTINGS
+
     // Android reserves most radios for the system, so those tiles show the real state and open the system switch.
     return listOf(
-        Control("wifi", "Wi-Fi", safely { (ctx.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager).isWifiEnabled }) {
-            system(if (Build.VERSION.SDK_INT >= 29) Settings.Panel.ACTION_INTERNET_CONNECTIVITY else Settings.ACTION_WIFI_SETTINGS)
-        },
-        Control("bluetooth", "Bluetooth", safely { @Suppress("DEPRECATION") (BluetoothAdapter.getDefaultAdapter()?.isEnabled == true) }) {
-            system(Settings.ACTION_BLUETOOTH_SETTINGS)
-        },
-        Control("data", "Mobile data", safely { global("mobile_data") }) {
-            system(if (Build.VERSION.SDK_INT >= 29) Settings.Panel.ACTION_INTERNET_CONNECTIVITY else Settings.ACTION_DATA_ROAMING_SETTINGS)
-        },
-        Control("airplane", "Airplane", safely { global(Settings.Global.AIRPLANE_MODE_ON) }) { system(Settings.ACTION_AIRPLANE_MODE_SETTINGS) },
+        Control("wifi", "Wi-Fi", wifiOn) { flip("wifi", wifiOn, internet) },
+        Control("bluetooth", "Bluetooth", bluetoothOn) { flip("bluetooth", bluetoothOn, Settings.ACTION_BLUETOOTH_SETTINGS) },
+        Control("data", "Mobile data", dataOn) { flip("data", dataOn, internet) },
+        Control("airplane", "Airplane", airplaneOn) { flip("airplane", airplaneOn, Settings.ACTION_AIRPLANE_MODE_SETTINGS) },
         Control("people", "Switch user", null) { system("android.settings.USER_SETTINGS") },
         Control("torch", "Flashlight", { torch.on }) { if (torch.available) torch.toggle() else toast(ctx, "No flashlight") },
         Control("rotation", "Auto-rotate", safely(::rotating)) {
@@ -102,12 +106,8 @@ private fun controls(ctx: Context, torch: Torch, canWrite: Boolean, changed: () 
             catch (e: SecurityException) { system(Settings.ACTION_SOUND_SETTINGS) }
             changed()
         },
-        Control("location", "Location", safely {
-            Build.VERSION.SDK_INT >= 28 && ctx.getSystemService(LocationManager::class.java).isLocationEnabled
-        }) { system(Settings.ACTION_LOCATION_SOURCE_SETTINGS) },
-        Control("saver", "Battery saver", safely { ctx.getSystemService(PowerManager::class.java).isPowerSaveMode }) {
-            system(Settings.ACTION_BATTERY_SAVER_SETTINGS)
-        },
+        Control("location", "Location", locationOn) { flip("location", locationOn, Settings.ACTION_LOCATION_SOURCE_SETTINGS) },
+        Control("saver", "Battery saver", saverOn) { flip("saver", saverOn, Settings.ACTION_BATTERY_SAVER_SETTINGS) },
         Control("theme", "Vyom theme", null) { LP.putInt("themeMode", (LP.themeMode + 1) % 3) },
         Control("display", "Display", null) { system(Settings.ACTION_DISPLAY_SETTINGS) },
         Control("sound", "Sound", null) { system(Settings.ACTION_SOUND_SETTINGS) },

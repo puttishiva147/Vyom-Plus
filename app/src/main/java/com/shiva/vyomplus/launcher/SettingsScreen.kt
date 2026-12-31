@@ -794,6 +794,10 @@ private fun PanelPage() {
         if (LP.pullPanel && LP.pullBelow) Note("Start your swipe just under the status bar so the phone's own panel stays shut. That thin band does not pass taps to the app underneath; switch this off if it gets in the way.")
         Note("Left of the camera: notifications. Right of it: the control centre. Needs Vyom+ Navigation.")
     }
+    Card("One-tap switches") {
+        Toggle("Switch Wi-Fi, Bluetooth and data in one tap", "directSwitch", LP.directSwitch)
+        Note("Vyom+ Navigation presses the phone's own tile behind the panel. If your phone's tile cannot be found, the phone's own switch opens instead.")
+    }
     Card("Tiles") {
         Range("Columns", "tileColumns", LP.tileColumns, 4..5)
         Choice("Shape", listOf("Circle", "Rounded", "Square"), LP.tileShape) { LP.putInt("tileShape", it) }

@@ -673,7 +673,7 @@ class Tide(private val service: AccessibilityService) {
             }
         }
 
-        private fun notes() = NotifCounts.notes.value.filter { it.pkg !in LP.hidden && !it.ongoing }.take(3)
+        private fun notes() = NotifCounts.notes.value.filter { it.pkg !in LP.hidden && !it.ongoing }.take(5)
         private fun running() = NotifCounts.notes.value.filter { it.pkg !in LP.hidden && it.ongoing }.take(2)
 
         private fun chip(canvas: Canvas, box: RectF, label: String, on: Boolean, action: () -> Unit) {
@@ -710,8 +710,8 @@ class Tide(private val service: AccessibilityService) {
             val c = music
             val extra = running()
             val list = notes()
-            val height = notch.bottom + dp(14f) + (if (c != null) dp(116f) else 0f) + dp(52f) + dp(52f) +
-                extra.size * dp(44f) + list.size * dp(50f) + dp(10f)
+            val height = notch.bottom + dp(14f) + (if (c != null) dp(116f) else 0f) + (if (timerEnd != 0L) dp(48f) else 0f) + dp(52f) + dp(38f) +
+                extra.size * dp(44f) + maxOf(list.size * dp(50f), if (extra.isEmpty()) dp(40f) else 0f) + dp(10f)
             bottom = height
             val w = notch.width() + (full - notch.width()) * poured
             val h = notch.bottom + (height - notch.bottom) * poured
@@ -744,27 +744,35 @@ class Tide(private val service: AccessibilityService) {
                 transport(canvas, cx + dp(68f), y + dp(80f), 3) { c.transportControls.skipToNext() }
                 y += dp(116f)
             }
-            // Countdown.
             if (timerEnd != 0L) {
                 canvas.words(paint, left(), x, y + dp(29f), 26f, accent(), wide / 2, bold = true)
                 chip(canvas, RectF(x + wide - dp(110f), y + dp(2f), x + wide, y + dp(40f)), "Stop timer", false) { stopTimer(); refresh() }
-            } else {
-                val each = (wide - dp(24f)) / 4
-                listOf(1, 5, 10, 25).forEachIndexed { i, m ->
-                    val l = x + i * (each + dp(8f))
-                    chip(canvas, RectF(l, y + dp(2f), l + each, y + dp(40f)), "$m min", false) { startTimer(m); refresh() }
-                }
+                y += dp(48f)
             }
+            val audio = service.getSystemService(AudioManager::class.java)
+            val quiet = audio.ringerMode != AudioManager.RINGER_MODE_NORMAL
+            val each = (wide - dp(24f)) / 4
+            fun at(i: Int) = RectF(x + i * (each + dp(8f)), y, x + i * (each + dp(8f)) + each, y + dp(40f))
+            chip(canvas, at(0), "Torch", torch.on) { torch.toggle(); main.postDelayed({ invalidate() }, 200) }
+            chip(canvas, at(1), if (quiet) "Silent" else "Sound", quiet) {
+                try { audio.ringerMode = if (quiet) AudioManager.RINGER_MODE_NORMAL else AudioManager.RINGER_MODE_VIBRATE } catch (e: SecurityException) {}
+                main.postDelayed({ invalidate() }, 200)
+            }
+            chip(canvas, at(2), "Notes", false) {
+                close()
+                try { service.startActivity(Intent(service, NotesActivity::class.java).putExtra("mode", "quick").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) {}
+            }
+            chip(canvas, at(3), "Controls", false) { close(); VyomPlusA11y.instance?.openPulled(false) }
             y += dp(52f)
-            val third = (wide - dp(16f)) / 3
-            chip(canvas, RectF(x, y, x + third, y + dp(40f)), "Torch", torch.on) { torch.toggle(); main.postDelayed({ invalidate() }, 200) }
-            chip(canvas, RectF(x + third + dp(8f), y, x + 2 * third + dp(8f), y + dp(40f)), "Controls", false) {
-                close(); service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS)
+            canvas.words(paint, "Notifications", x, y + dp(18f), 14f, -1, wide / 2, bold = true)
+            if (list.isNotEmpty()) {
+                canvas.words(paint, "Clear all", x + wide, y + dp(18f), 13f, accent(), wide / 2, Paint.Align.RIGHT, true)
+                buttons.add(RectF(x + wide - dp(90f), y - dp(6f), x + wide, y + dp(30f)) to {
+                    NotifCounts.notes.value.filter { !it.ongoing && it.pkg !in LP.hidden }.forEach { NotifListener.dismiss(it.key) }
+                })
             }
-            chip(canvas, RectF(x + 2 * third + dp(16f), y, x + wide, y + dp(40f)), "Alerts", false) {
-                close(); service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS)
-            }
-            y += dp(52f)
+            y += dp(38f)
+            if (list.isEmpty() && extra.isEmpty()) canvas.words(paint, "All caught up", x, y + dp(20f), 12f, 0x99FFFFFF.toInt(), wide)
             (extra + list).forEach { note ->
                 val secret = note.private || note.pkg in LP.lockedApps
                 icon(note.pkg)?.let { it.setBounds(x.toInt(), (y + dp(6f)).toInt(), (x + dp(30f)).toInt(), (y + dp(36f)).toInt()); it.draw(canvas) }

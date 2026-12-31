@@ -181,6 +181,7 @@ object LP {
     // control centre
     val tiles by str("tiles")
     val tileIcons by str("tileIcons")
+    val tideCover by bool("tideCover", true)
     val quickSections by str("quickSections")
     val tileColumns by int("tileColumns", 4, 3..5)
     val tileShape by int("tileShape", 0, 0..2)

@@ -301,7 +301,28 @@ class VyomPlusA11y : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) = guarded("event") { handle(event) }
 
+    private var catcher: android.view.View? = null
+
+    private fun catchCopy() {
+        if (catcher != null || !LP.autoClips || lock != null) return
+        val windows = getSystemService(Context.WINDOW_SERVICE) as android.view.WindowManager
+        val view = android.view.View(this)
+        fun drop() { if (catcher === view) { catcher = null; try { windows.removeView(view) } catch (e: Exception) {} } }
+        view.viewTreeObserver.addOnWindowFocusChangeListener { if (it) handler.post { Clips.grab(this); drop() } }
+        val spot = android.view.WindowManager.LayoutParams(1, 1, android.view.WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                android.view.WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM, android.graphics.PixelFormat.TRANSLUCENT)
+        guarded("clipboard") { windows.addView(view, spot); catcher = view }
+        handler.postDelayed({ drop() }, 700)
+    }
+
     private fun handle(event: AccessibilityEvent?) {
+        if (event?.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
+            // Only the label of the thing pressed is looked at, to know that it was a copy.
+            val label = "${event.contentDescription ?: ""} ${event.text.joinToString(" ")}".trim()
+            if (label.length < 30 && COPY.containsMatchIn(label)) handler.postDelayed({ catchCopy() }, 250)
+            return
+        }
         restoreOrb()
         // A call or alarm screen must never be left underneath the lock screen.
         val from = event?.packageName?.toString() ?: return
@@ -325,6 +346,7 @@ class VyomPlusA11y : AccessibilityService() {
     }
 
     companion object {
+        private val COPY = Regex("^(copy|कॉपी)", RegexOption.IGNORE_CASE)
         private const val KEYPAD_GONE = 1800L
         private val LOCK_FACE = Regex("keyguard_clock|lockscreen_clock|keyguard_status|keyguard_bottom_area")
         private val URGENT = Regex("dialer|incallui|telecom|deskclock|alarm|\\.clock")

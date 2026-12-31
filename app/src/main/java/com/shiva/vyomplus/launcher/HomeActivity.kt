@@ -174,6 +174,11 @@ class HomeActivity : FragmentActivity() {
         window.attributes = window.attributes.apply { preferredRefreshRate = best }
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) Clips.grab(this)
+    }
+
     override fun onResume() {
         super.onResume()
         HomeSignal.resume++

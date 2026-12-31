@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
@@ -158,6 +159,7 @@ fun QuickPanel(onClose: () -> Unit, onSettings: () -> Unit, top: Dp = 0.dp) {
                 Modifier.align(Alignment.End).width(220.dp).clip(RoundedCornerShape(20.dp)).background(Vx.Panel).border(1.dp, Vx.Edge, RoundedCornerShape(20.dp))
                     .padding(vertical = 6.dp),
             ) {
+                if (!namesAllowed(ctx)) MenuLine("wifi", "Show network names") { open(ctx, Intent(ctx, NamesActivity::class.java)); onClose() }
                 MenuLine("edit", if (editing) "Finish editing" else "Edit controls") { editing = !editing; menu = false }
                 MenuLine("settings", "Phone settings") { open(ctx, Intent(Settings.ACTION_SETTINGS)); onClose() }
                 MenuLine("apps", "Vyom+ settings", onSettings)
@@ -255,23 +257,44 @@ private fun MenuLine(icon: String, label: String, onClick: () -> Unit) {
     }
 }
 
+/** What a tile was just asked to become, shown until the phone reports the same. */
+private val asked = mutableStateMapOf<String, Pair<Boolean, Long>>()
+
+private fun shownOn(control: Control, tick: Int): Boolean {
+    // Reading the tick keeps the state fresh; the torch also reports through its own callback.
+    val real = tick >= 0 && control.isOn?.invoke() == true
+    val wish = asked[control.id] ?: return real
+    return if (real == wish.first || android.os.SystemClock.elapsedRealtime() - wish.second > 3500) real else wish.first
+}
+
+/** The tile changes under the finger; the phone catches up a moment later. */
+private fun tapped(view: android.view.View, control: Control, run: () -> Unit = control.press) {
+    view.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
+    val instant = control.id in setOf("wifi", "bluetooth", "data", "airplane", "location", "saver") && LP.directSwitch && VyomPlusA11y.instance != null
+    if (instant) control.isOn?.let { asked[control.id] = !it() to android.os.SystemClock.elapsedRealtime() }
+    run()
+}
+
 /** A connection: its mark, its name and whether it is on, in one wide pill. */
 @Composable
 @OptIn(ExperimentalFoundationApi::class)
 private fun WideKey(control: Control, tick: Int, modifier: Modifier, onHold: () -> Unit) {
-    val active = remember(tick, control.id) { control.isOn?.invoke() ?: false }
+    val ctx = LocalContext.current
+    val view = LocalView.current
+    val active = shownOn(control, tick)
+    val detail = remember(tick, control.id, active) { if (active) networkName(ctx, control.id) else null }
     val fill = if (active) LocalAccent.current else Vx.Ghost
     val ink = if (active) onColor(fill) else Vx.Ivory
     val shape = RoundedCornerShape(when (LP.tileShape) { 1 -> 22.dp; 2 -> 10.dp; else -> 36.dp })
     Row(
-        modifier.height(70.dp).clip(shape).background(fill).combinedClickable(onClick = control.press, onLongClick = onHold).padding(horizontal = 16.dp),
+        modifier.height(70.dp).clip(shape).background(fill).combinedClickable(onClick = { tapped(view, control) }, onLongClick = onHold).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         VIcon(tileIcons()[control.id] ?: control.id, ink, 24.dp)
         Spacer(Modifier.width(12.dp))
         Column {
             Mono(control.label, ink, 13, maxLines = 1)
-            if (control.isOn != null) Mono(if (active) "On" else "Off", ink.copy(alpha = .6f), 10)
+            if (control.isOn != null) Mono(detail ?: if (active) "On" else "Off", ink.copy(alpha = .6f), 10, maxLines = 1)
         }
     }
 }
@@ -280,13 +303,12 @@ private fun WideKey(control: Control, tick: Int, modifier: Modifier, onHold: () 
 @Composable
 @OptIn(ExperimentalFoundationApi::class)
 private fun RoundKey(control: Control, tick: Int, modifier: Modifier, size: Dp, wide: Boolean = false, onHold: () -> Unit = {}, onClick: () -> Unit) {
-    val on = remember(tick, control.id) { control.isOn?.invoke() ?: false }
-    // The torch reports through its own callback, so read it directly.
-    val active = if (control.id == "torch") control.isOn?.invoke() == true else on
+    val view = LocalView.current
+    val active = shownOn(control, tick)
     val shape = when (LP.tileShape) { 1 -> RoundedCornerShape(18.dp); 2 -> RoundedCornerShape(8.dp); else -> CircleShape }
     val fill = if (active) LocalAccent.current else Vx.Ghost
     val ink = if (active) onColor(fill) else Vx.Ivory
-    Column(modifier.combinedClickable(onClick = onClick, onLongClick = onHold), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+    Column(modifier.combinedClickable(onClick = { tapped(view, control, onClick) }, onLongClick = onHold), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Box(
             (if (wide) Modifier.fillMaxWidth().padding(horizontal = 6.dp).height(size) else Modifier.size(size)).clip(shape).background(fill),
             contentAlignment = Alignment.Center,
@@ -303,7 +325,7 @@ private fun MediaCard(tick: Int, modifier: Modifier) {
     val player: MediaController? = remember(tick) {
         try {
             ctx.getSystemService(MediaSessionManager::class.java)
-                .getActiveSessions(ComponentName(ctx, NotifListener::class.java)).firstOrNull()
+                .getActiveSessions(ComponentName(ctx, NotifListener::class.java)).firstOrNull { !onTv(it) }
         } catch (e: SecurityException) { null }
     }
     val playing = remember(tick) { player?.playbackState?.state == PlaybackState.STATE_PLAYING }
@@ -319,11 +341,11 @@ private fun MediaCard(tick: Int, modifier: Modifier) {
             }
             if (!allowed) VxButton("Allow", accent = true) { open(ctx, Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
             else Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconKey("prev", 40.dp, Color.Transparent, Vx.Ivory) { player?.transportControls?.skipToPrevious() }
-                IconKey(if (playing) "pause" else "playSolid", 46.dp, LocalAccent.current, onColor(LocalAccent.current)) {
+                IconKey("prev", (40 * LP.mediaSize / 100).dp, Color.Transparent, Vx.Ivory) { player?.transportControls?.skipToPrevious() }
+                IconKey(if (playing) "pause" else "playSolid", (46 * LP.mediaSize / 100).dp, LocalAccent.current, onColor(LocalAccent.current)) {
                     if (playing) player?.transportControls?.pause() else player?.transportControls?.play()
                 }
-                IconKey("next", 40.dp, Color.Transparent, Vx.Ivory) { player?.transportControls?.skipToNext() }
+                IconKey("next", (40 * LP.mediaSize / 100).dp, Color.Transparent, Vx.Ivory) { player?.transportControls?.skipToNext() }
             }
         }
     }

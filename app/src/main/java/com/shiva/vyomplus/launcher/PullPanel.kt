@@ -119,8 +119,10 @@ class PullPanel(private val service: AccessibilityService) {
     /** The notch window asks for a panel directly. */
     fun openPanel(left: Boolean) = open(left)
 
+    private val away = Runnable { dismissSystemShade() }
+
     private fun sendShadeAway() {
-        for (after in longArrayOf(0, 120, 300, 550, 850, 1300)) main.postDelayed(::dismissSystemShade, after)
+        for (after in longArrayOf(0, 120, 300, 550, 850, 1300)) main.postDelayed(away, after)
     }
 
     private fun open(left: Boolean) {
@@ -143,6 +145,8 @@ class PullPanel(private val service: AccessibilityService) {
             setViewTreeLifecycleOwner(life)
             setViewTreeSavedStateRegistryOwner(life)
             isFocusableInTouchMode = true
+            // Having focus is what lets the clipboard be read.
+            viewTreeObserver.addOnWindowFocusChangeListener { if (it) Clips.grab(service) }
             addView(ComposeView(service).apply {
                 setContent { VyomPlusTheme { Sliding { if (left) NotePanel(::close, top) else QuickPanel(onClose = ::close, onSettings = ::settings, top = top) } } }
             })
@@ -158,6 +162,7 @@ class PullPanel(private val service: AccessibilityService) {
         // While a system tile is being pressed underneath, this window lets the service see past it.
         val flags = window.flags
         ShadeSwitch.letThrough = { through ->
+            if (through) main.removeCallbacks(away)
             window.flags = if (through) flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE else flags
             try { windows.updateViewLayout(view, window) } catch (e: Exception) {}
         }

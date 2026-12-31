@@ -794,6 +794,11 @@ private fun PanelPage() {
         if (LP.pullPanel && LP.pullBelow) Note("Start your swipe just under the status bar so the phone's own panel stays shut. That thin band does not pass taps to the app underneath; switch this off if it gets in the way.")
         Note("Left of the camera: notifications. Right of it: the control centre. Needs Vyom+ Navigation.")
     }
+    Card("Network names") {
+        val here = LocalContext.current
+        Note("Shows the Wi-Fi name on its tile. Android gives it only with the location permission, and with Location on.")
+        VxButton("Allow network name", Modifier.fillMaxWidth()) { open(here, Intent(here, NamesActivity::class.java)) }
+    }
     Card("One-tap switches") {
         Toggle("Switch Wi-Fi, Bluetooth and data in one tap", "directSwitch", LP.directSwitch)
         Note("Vyom+ Navigation presses the phone's own tile behind the panel. If your phone's tile cannot be found, the phone's own switch opens instead.")
@@ -806,6 +811,7 @@ private fun PanelPage() {
     }
     Card("Sections") {
         Toggle("Media controls", "panelMedia", LP.panelMedia)
+        Range("Music button size", "mediaSize", LP.mediaSize, 80..170, "%")
         Toggle("Brightness and volume", "panelSliders", LP.panelSliders)
         Toggle("Battery details", "panelInfo", LP.panelInfo)
     }
@@ -815,7 +821,7 @@ private fun PanelPage() {
         Range("Blur behind", "blur", LP.blur, 0..30)
     }
     Note("Android lets only the system switch Wi-Fi, Bluetooth, mobile data, airplane mode, location and battery saver, so those tiles show the state and open the system switch. Screen recording is started from the System panel tile.")
-    Reset("Reset quick settings", "tiles", "tileColumns", "tileShape", "panelMedia", "panelSliders", "panelInfo", "cQuick", "quickAlpha")
+    Reset("Reset quick settings", "tiles", "tileColumns", "tileShape", "panelMedia", "panelSliders", "panelInfo", "cQuick", "quickAlpha", "mediaSize")
 }
 
 @Composable

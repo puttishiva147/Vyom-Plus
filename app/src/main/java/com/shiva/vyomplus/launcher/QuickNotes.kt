@@ -57,7 +57,30 @@ class NotesActivity : ComponentActivity() {
     }
 }
 
-private class Jot(val time: Long, val text: String, val audio: String = "")
+private class Jot(val time: Long, val text: String, val audio: String = "", val clip: Boolean = false)
+
+/** How long text picked up from the clipboard is kept. Notes you write or record stay. */
+private const val CLIP_LIFE = 29L * 60 * 60 * 1000
+
+/** Keeps what was just copied. Android lets an app read the clipboard only while one of its windows has focus. */
+object Clips {
+    fun grab(ctx: Context) {
+        if (!LP.autoClips || ctx.getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked) return
+        try {
+            val data = ctx.getSystemService(ClipboardManager::class.java).primaryClip ?: return
+            // Password managers mark what they copy as sensitive; that is left alone.
+            if (data.description.extras?.getBoolean("android.content.extra.IS_SENSITIVE") == true) return
+            val text = data.getItemAt(0)?.text?.toString()?.trim().orEmpty()
+            if (text.isEmpty() || text.length > 5000) return
+            // The clipboard keeps its last text; it must not come back after it was deleted or has expired.
+            val mark = "${text.length}:${text.hashCode()}"
+            if (store(ctx).getString("seen", "") == mark) return
+            store(ctx).edit().putString("seen", mark).apply()
+            val jots = load(ctx).filter { !(it.clip && it.text == text) }
+            keep(ctx, (listOf(Jot(System.currentTimeMillis(), text, clip = true)) + jots).take(100))
+        } catch (e: Exception) { com.shiva.vyomplus.Health.note(ctx, "clipboard", e) }
+    }
+}
 
 private fun store(ctx: Context) = ctx.getSharedPreferences("vyomplus_clips", Context.MODE_PRIVATE)
 private fun voiceDir(ctx: Context) = File(ctx.filesDir, "voice").apply { mkdirs() }
@@ -67,16 +90,17 @@ private fun load(ctx: Context): List<Jot> = try {
         (0 until a.length()).map { i ->
             // Notes saved by the earlier version are plain text.
             when (val v = a.get(i)) {
-                is JSONObject -> Jot(v.optLong("time"), v.optString("text"), v.optString("audio"))
+                is JSONObject -> Jot(v.optLong("time"), v.optString("text"), v.optString("audio"), v.optBoolean("clip"))
                 else -> Jot(a.length() - i.toLong(), v.toString())
             }
         }
     }
+}.filter { !it.clip || System.currentTimeMillis() - it.time < CLIP_LIFE }
 } catch (e: Exception) { emptyList() }
 
 private fun keep(ctx: Context, jots: List<Jot>) {
     val a = JSONArray()
-    jots.forEach { a.put(JSONObject().put("time", it.time).put("text", it.text).put("audio", it.audio)) }
+    jots.forEach { a.put(JSONObject().put("time", it.time).put("text", it.text).put("audio", it.audio).put("clip", it.clip)) }
     store(ctx).edit().putString("list", a.toString()).apply()
 }
 
@@ -104,6 +128,12 @@ private fun record(ctx: Context): Recording? {
 private fun QuickNotes(mode: String, close: () -> Unit) {
     val ctx = LocalContext.current
     var jots by remember { mutableStateOf(load(ctx)) }
+    val window = androidx.compose.ui.platform.LocalView.current
+    DisposableEffect(window) {
+        val focused = android.view.ViewTreeObserver.OnWindowFocusChangeListener { if (it) { Clips.grab(ctx); jots = load(ctx) } }
+        window.viewTreeObserver.addOnWindowFocusChangeListener(focused)
+        onDispose { window.viewTreeObserver.removeOnWindowFocusChangeListener(focused) }
+    }
     var draft by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf<Long?>(null) }
     var recording by remember { mutableStateOf<Recording?>(null) }
@@ -117,7 +147,7 @@ private fun QuickNotes(mode: String, close: () -> Unit) {
     fun add(text: String) {
         if (text.isBlank()) return
         val old = editing
-        save(if (old != null) jots.map { if (it.time == old) Jot(old, text.trim(), it.audio) else it }
+        save(if (old != null) jots.map { if (it.time == old) Jot(old, text.trim(), it.audio) else it }  
         else listOf(Jot(System.currentTimeMillis(), text.trim())) + jots)
         editing = null
     }
@@ -207,9 +237,39 @@ private fun QuickNotes(mode: String, close: () -> Unit) {
                     }
                 }
             }
+            if (mode == "saved") Mono("Copied text is added by itself and removed after 29 hours.", Vx.Dim, 10, 0f)
             VxButton("Private notes in My Space", Modifier.fillMaxWidth()) {
                 open(ctx, Intent(ctx, com.shiva.vyomplus.space.SpaceActivity::class.java)); close()
             }
         }
     }
 }
+
+/** Asks for the permission Android wants before it tells an app the name of the Wi-Fi network. */
+class NamesActivity : androidx.activity.ComponentActivity() {
+    private val ask = registerForActivityResult(ActivityResultContracts.RequestPermission()) { finish() }
+    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (namesAllowed(this)) { toast(this, "Already allowed. Keep Location on to see the Wi-Fi name."); finish() }
+        else ask.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+    }
+}
+
+fun namesAllowed(ctx: Context) = ctx.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+/** Which network or device a connection tile is using, when the phone will say. */
+fun networkName(ctx: Context, id: String): String? = try {
+    when (id) {
+        "wifi" -> @Suppress("DEPRECATION") (ctx.applicationContext.getSystemService(Context.WIFI_SERVICE) as android.net.wifi.WifiManager)
+            .connectionInfo?.ssid?.removeSurrounding("\"")?.takeIf { it.isNotBlank() && it != "<unknown ssid>" && it != "0x" }
+        "data" -> {
+            var phone = ctx.getSystemService(android.telephony.TelephonyManager::class.java)
+            val sim = android.telephony.SubscriptionManager.getDefaultDataSubscriptionId()
+            if (sim >= 0) phone = phone.createForSubscriptionId(sim)
+            phone.networkOperatorName.takeIf { it.isNotBlank() }
+        }
+        "bluetooth" -> ctx.getSystemService(android.media.AudioManager::class.java).getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS)
+            .firstOrNull { it.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP }?.productName?.toString()
+        else -> null
+    }
+} catch (e: Exception) { null }

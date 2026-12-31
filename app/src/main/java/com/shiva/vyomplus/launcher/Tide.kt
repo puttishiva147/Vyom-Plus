@@ -64,6 +64,7 @@ class Tide(private val service: AccessibilityService) {
     private var music: MediaController? = null
     private var playingNow = false
     private var cover: android.graphics.Bitmap? = null
+    private var players: List<MediaController> = emptyList()
     private var timerEnd = 0L
     private var timerLength = 0L
     private var timerAwake: PowerManager.WakeLock? = null
@@ -188,6 +189,8 @@ class Tide(private val service: AccessibilityService) {
                     if (card?.news?.call != null) card?.leave()
                     if (fresh != null && LP.tideNotes) {
                         val secret = fresh.private || fresh.pkg in LP.lockedApps
+                        // Android's own popup is swiped up, so that only the card from the notch is seen.
+                        sweepPopup(listOf(fresh.title, fresh.text).filter { it.length > 1 })
                         say(News(
                             if (secret) fresh.app else fresh.title.ifBlank { fresh.app }, if (secret) "New notification" else fresh.text,
                             icon(fresh.pkg), fresh.open, fresh.app, fresh.key, big = fresh.loud || fresh.canReply,
@@ -226,13 +229,56 @@ class Tide(private val service: AccessibilityService) {
     private fun refresh() {
         val all = sessions()
         // A paused player stays in the open panel so it can be resumed; the rim only shows what is playing.
-        music = all.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }
-            ?: if (sheet != null) all.firstOrNull { it.metadata != null } else null
+        players = all.filter { it.metadata != null || it.playbackState?.state == PlaybackState.STATE_PLAYING }
+            .sortedByDescending { it.playbackState?.state == PlaybackState.STATE_PLAYING }.take(2)
+        // The pill around the camera is for this phone's sound; a TV has its card in the panel.
+        music = all.firstOrNull { !onTv(it) && it.playbackState?.state == PlaybackState.STATE_PLAYING }
         playingNow = music?.playbackState?.state == PlaybackState.STATE_PLAYING
         val song = if (playingNow) music?.metadata else null
         cover = song?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: song?.getBitmap(MediaMetadata.METADATA_KEY_ART)
         rim?.invalidate()
         sheet?.invalidate()
+    }
+
+    /** Finds the popup by its own words, so nothing else on the screen is ever swiped. */
+    private fun sweepPopup(words: List<String>, tries: Int = 0) {
+        if (words.isEmpty() || !LP.tideCover || rim == null || (VyomPlusA11y.instance?.canSwipe() != true)) return
+        main.postDelayed({
+            val at = popup(words)
+            if (at == null) { if (tries < 7) sweepPopup(words, tries + 1); return@postDelayed }
+            fun passing(on: Boolean) {
+                val view = card ?: return
+                val p = view.layoutParams as? WindowManager.LayoutParams ?: return
+                p.flags = if (on) p.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else p.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+                try { windows.updateViewLayout(view, p) } catch (e: Exception) {}
+            }
+            passing(true)
+            // Started below the strips that catch a pull from the top.
+            val from = maxOf(at.exactCenterY(), notch.bottom + dp(44f))
+            val path = Path().apply { moveTo(at.exactCenterX(), from); lineTo(at.exactCenterX(), dp(2f)) }
+            main.postDelayed({
+                try {
+                    service.dispatchGesture(android.accessibilityservice.GestureDescription.Builder()
+                        .addStroke(android.accessibilityservice.GestureDescription.StrokeDescription(path, 0, 90)).build(), null, null)
+                } catch (e: RuntimeException) {}
+                main.postDelayed({ passing(false) }, 220)
+            }, 60)
+        }, if (tries == 0) 250L else 150L)
+    }
+
+    /** Where Android is showing a popup with these words, near the top of the screen. */
+    private fun popup(words: List<String>): android.graphics.Rect? {
+        val low = service.resources.displayMetrics.heightPixels / 3
+        val roots = try { service.windows.mapNotNull { it.root } } catch (e: RuntimeException) { emptyList() }
+        for (root in roots) {
+            if (root.packageName?.toString() != "com.android.systemui") continue
+            for (word in words) {
+                val box = android.graphics.Rect()
+                root.findAccessibilityNodeInfosByText(word.take(40)).firstOrNull { it.isVisibleToUser }?.getBoundsInScreen(box)
+                if (!box.isEmpty && box.centerY() < low) return box
+            }
+        }
+        return null
     }
 
     private fun icon(pkg: String): Drawable? = try { service.packageManager.getApplicationIcon(pkg) } catch (e: Exception) { null }
@@ -687,7 +733,10 @@ class Tide(private val service: AccessibilityService) {
         private fun transport(canvas: Canvas, x: Float, y: Float, kind: Int, action: () -> Unit) {
             paint.style = Paint.Style.FILL
             paint.color = if (kind == 1 || kind == 2) -1 else 0x1FFFFFFF
-            canvas.drawCircle(x, y, dp(22f), paint)
+            val grow = LP.mediaSize / 100f
+            canvas.drawCircle(x, y, dp(20f) * grow, paint)
+            canvas.save()
+            canvas.scale(grow, grow, x, y)
             paint.color = if (kind == 1 || kind == 2) 0xFF0B0B0D.toInt() else -1
             fun triangle(from: Float, to: Float) = canvas.drawPath(Path().apply { moveTo(x + dp(from), y - dp(7f)); lineTo(x + dp(to), y); lineTo(x + dp(from), y + dp(7f)); close() }, paint)
             fun bar(at: Float) = canvas.drawRect(x + dp(at), y - dp(7f), x + dp(at) + dp(3.5f), y + dp(7f), paint)
@@ -695,9 +744,11 @@ class Tide(private val service: AccessibilityService) {
                 0 -> { bar(-8f); triangle(7f, -4f) }
                 1 -> triangle(-5f, 8f)
                 2 -> { bar(-6f); bar(2.5f) }
-                else -> { triangle(-7f, 4f); bar(4.5f) }
+                3 -> { triangle(-7f, 4f); bar(4.5f) }
+                else -> canvas.words(paint, if (kind == 4) "−10" else "+10", x, y + dp(4.5f), 12f, -1, dp(36f), Paint.Align.CENTER, true)
             }
-            buttons.add(RectF(x - dp(24f), y - dp(24f), x + dp(24f), y + dp(24f)) to action)
+            canvas.restore()
+            buttons.add(RectF(x - dp(22f) * grow, y - dp(24f) * grow, x + dp(22f) * grow, y + dp(24f) * grow) to action)
         }
 
         override fun onDraw(canvas: Canvas) {
@@ -707,10 +758,11 @@ class Tide(private val service: AccessibilityService) {
             val cx = notch.centerX().coerceIn(full / 2 + dp(20f), width - full / 2 - dp(20f))
             val x = cx - full / 2 + dp(18f)
             val wide = full - dp(36f)
-            val c = music
+            val shownPlayers = players
+            val playerHeight = dp(70f) + dp(52f) * LP.mediaSize / 100f
             val extra = running()
             val list = notes()
-            val height = notch.bottom + dp(14f) + (if (c != null) dp(116f) else 0f) + (if (timerEnd != 0L) dp(48f) else 0f) + dp(52f) + dp(38f) +
+            val height = notch.bottom + dp(14f) + shownPlayers.size * playerHeight + (if (timerEnd != 0L) dp(48f) else 0f) + dp(52f) + dp(38f) +
                 extra.size * dp(44f) + maxOf(list.size * dp(50f), if (extra.isEmpty()) dp(40f) else 0f) + dp(10f)
             bottom = height
             val w = notch.width() + (full - notch.width()) * poured
@@ -731,18 +783,38 @@ class Tide(private val service: AccessibilityService) {
             canvas.words(paint, time, x, notch.centerY() + dp(5f), 14f, -1, dp(70f), bold = true)
             canvas.words(paint, (if (charging) "⚡ " else "") + "$level%", x + wide, notch.centerY() + dp(5f), 14f, if (charging) 0xFF4ADE80.toInt() else -1, dp(80f), Paint.Align.RIGHT, true)
             var y = notch.bottom + dp(14f)
-            if (c != null) {
+            shownPlayers.forEach { c ->
                 val data = c.metadata
                 val art = data?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: data?.getBitmap(MediaMetadata.METADATA_KEY_ART)
+                    ?: data?.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
                 var tx = x
-                if (art != null) { canvas.drawBitmap(art, null, RectF(x, y, x + dp(46f), y + dp(46f)), paint); tx += dp(58f) }
-                canvas.words(paint, data?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: "Playing", tx, y + dp(19f), 15f, -1, x + wide - tx, bold = true)
-                canvas.words(paint, data?.getString(MediaMetadata.METADATA_KEY_ARTIST).orEmpty(), tx, y + dp(39f), 12f, 0x99FFFFFF.toInt(), x + wide - tx)
-                val playing = c.playbackState?.state == PlaybackState.STATE_PLAYING
-                transport(canvas, cx - dp(68f), y + dp(80f), 0) { c.transportControls.skipToPrevious() }
-                transport(canvas, cx, y + dp(80f), if (playing) 2 else 1) { if (playing) c.transportControls.pause() else c.transportControls.play() }
-                transport(canvas, cx + dp(68f), y + dp(80f), 3) { c.transportControls.skipToNext() }
-                y += dp(116f)
+                if (art != null) {
+                    val high = dp(52f)
+                    val long = (high * art.width / art.height.coerceAtLeast(1)).coerceIn(high * .75f, high * 1.78f)
+                    canvas.drawBitmap(art, null, RectF(x, y, x + long, y + high), paint)
+                    tx += long + dp(12f)
+                }
+                val title = data?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: data?.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE) ?: "Playing"
+                val who = data?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: data?.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE).orEmpty()
+                canvas.words(paint, title, tx, y + dp(21f), 15f, -1, x + wide - tx, bold = true)
+                canvas.words(paint, if (onTv(c)) "On TV" + (if (who.isBlank()) "" else " · $who") else who, tx, y + dp(42f), 12f, if (onTv(c)) accent() else 0x99FFFFFF.toInt(), x + wide - tx)
+                val state = c.playbackState
+                val playing = state?.state == PlaybackState.STATE_PLAYING
+                fun jump(by: Long) {
+                    val can = state?.actions ?: 0L
+                    if (state != null && can and PlaybackState.ACTION_SEEK_TO != 0L) {
+                        val since = if (playing) ((SystemClock.elapsedRealtime() - state.lastPositionUpdateTime) * state.playbackSpeed).toLong() else 0L
+                        c.transportControls.seekTo((state.position + since + by).coerceAtLeast(0))
+                    } else if (by < 0) c.transportControls.rewind() else c.transportControls.fastForward()
+                }
+                val row = y + dp(60f) + dp(24f) * LP.mediaSize / 100f
+                val gap = minOf(dp(50f) * LP.mediaSize / 100f + dp(6f), wide / 5)
+                transport(canvas, cx - gap * 2, row, 0) { c.transportControls.skipToPrevious() }
+                transport(canvas, cx - gap, row, 4) { jump(-10_000) }
+                transport(canvas, cx, row, if (playing) 2 else 1) { if (playing) c.transportControls.pause() else c.transportControls.play() }
+                transport(canvas, cx + gap, row, 5) { jump(10_000) }
+                transport(canvas, cx + gap * 2, row, 3) { c.transportControls.skipToNext() }
+                y += playerHeight
             }
             if (timerEnd != 0L) {
                 canvas.words(paint, left(), x, y + dp(29f), 26f, accent(), wide / 2, bold = true)
@@ -805,3 +877,6 @@ class Tide(private val service: AccessibilityService) {
         }
     }
 }
+
+/** True for a player that is really somewhere else, such as a TV being cast to. */
+fun onTv(c: MediaController) = c.playbackInfo?.playbackType == MediaController.PlaybackInfo.PLAYBACK_TYPE_REMOTE

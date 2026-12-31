@@ -189,6 +189,8 @@ object LP {
     val noteOngoing by bool("noteOngoing", true)
     val orbSections by str("orbSections")
     val tideCover by bool("tideCover", true)
+    val mediaSize by int("mediaSize", 100, 80..170)
+    val autoClips by bool("autoClips", true)
     val quickSections by str("quickSections")
     val tileColumns by int("tileColumns", 4, 3..5)
     val tileShape by int("tileShape", 0, 0..2)

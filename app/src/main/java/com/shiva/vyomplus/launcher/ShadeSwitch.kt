@@ -42,7 +42,7 @@ object ShadeSwitch {
             var waited = 0
             fun check() {
                 if (isOn() != before) { busy = false; letThrough?.invoke(false); changed() }
-                else if (pressed && waited++ < 8) main.postDelayed({ check() }, 250)
+                else if (pressed && waited++ < 18) main.postDelayed({ check() }, 120)
                 else {
                     val dialog = pressed && service.rootInActiveWindow?.packageName?.toString() == "com.android.systemui"
                     busy = false
@@ -50,19 +50,19 @@ object ShadeSwitch {
                     if (dialog) uncover() else fallback()
                 }
             }
-            main.postDelayed({ check() }, 250)
+            main.postDelayed({ check() }, 100)
         }
         main.postDelayed({
             service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS)
             var tries = 0
             fun look() {
                 val tile = find(service, words)
-                if (tile != null) { val ok = tile.performAction(AccessibilityNodeInfo.ACTION_CLICK); main.postDelayed({ finish(ok) }, 350) }
-                else if (tries++ < 14) main.postDelayed({ look() }, 150)
+                if (tile != null) { val ok = tile.performAction(AccessibilityNodeInfo.ACTION_CLICK); main.postDelayed({ finish(ok) }, 130) }
+                else if (tries++ < 34) main.postDelayed({ look() }, 60)
                 else finish(false)
             }
-            main.postDelayed({ look() }, 350)
-        }, 60)
+            main.postDelayed({ look() }, 110)
+        }, 20)
     }
 
     /** The tile in the system's shade whose name matches, or the clickable thing around it. */

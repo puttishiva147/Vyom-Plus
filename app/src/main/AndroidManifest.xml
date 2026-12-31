@@ -15,6 +15,9 @@
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
+    <!-- Only for showing the name of the Wi-Fi network on its tile, after the person allows it. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <!-- Hands-free "hey TV", only while the person has switched it on. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -169,6 +172,7 @@
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_tv_info" />
         </receiver>
 
+        <activity android:name=".launcher.NamesActivity" android:exported="false" android:taskAffinity="" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <activity
             android:name=".launcher.NotesActivity"
             android:launchMode="singleTask"

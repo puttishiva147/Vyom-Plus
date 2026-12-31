@@ -245,10 +245,6 @@ private fun Header(tick: Int, editing: Boolean, onEdit: () -> Unit, onSettings: 
         IconKey("edit", 42.dp, if (editing) LocalAccent.current else Vx.Ghost, if (editing) onColor(LocalAccent.current) else Vx.Ivory, onClick = onEdit)
     }
 }
-        VxButton("Vyom+ settings", Modifier.weight(1f), onClick = onSettings)
-    }
-}
-
 /** A round control with its name underneath. A wide one stretches into a pill. */
 @Composable
 @OptIn(ExperimentalFoundationApi::class)

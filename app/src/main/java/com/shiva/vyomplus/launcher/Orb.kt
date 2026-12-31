@@ -30,6 +30,13 @@ val ORB_ACTIONS = listOf(
     OrbAction("power", "Power"), OrbAction("camera", "Camera"), OrbAction("space", "My Space"), OrbAction("tv", "TV remote"),
 )
 const val ORB_MAX = 14
+private val ORB_SECTIONS = listOf("Navigate", "Tools", "Apps", "Notes")
+
+/** The wheel's sections in their saved order; false means hidden. */
+fun orbSections(): List<Pair<String, Boolean>> {
+    val saved = LP.orbSections.split(',').filter { it.isNotBlank() }.map { it.removePrefix("-") to !it.startsWith("-") }.filter { it.first in ORB_SECTIONS }
+    return saved + ORB_SECTIONS.filter { name -> saved.none { it.first == name } }.map { it to true }
+}
 
 /** The apps kept on the sidebar; the phone, messages, browser and camera until others are chosen. */
 fun sideApps(context: Context): List<String> {
@@ -149,19 +156,20 @@ class Orb(private val service: AccessibilityService) {
     /** The four sections of the wheel. What is switched off in Settings stays off. */
     private fun wheels(): List<Wheel> {
         val on = orbItems()
-        fun actions(vararg keys: String) = keys.mapNotNull { key ->
+        fun actions(vararg keys: String) = keys.sortedBy { on.indexOf(it) }.mapNotNull { key ->
             ORB_ACTIONS.firstOrNull { it.key == key && key in on && Build.VERSION.SDK_INT >= it.minSdk }?.let { Spoke(it.key, it.label) }
         }
         val pm = service.packageManager
         val apps = sideApps(service).mapNotNull { pkg ->
             try { Spoke(pkg, pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString(), pm.getApplicationIcon(pkg)) } catch (e: Exception) { null }
         }
-        return listOf(
+        val every = listOf(
             Wheel("Navigate", actions("back", "home", "recents", "settings", "notifications")),
             Wheel("Tools", actions("screenshot", "lock", "torch", "power", "camera", "tv", "space")),
             Wheel("Apps", apps),
             Wheel("Notes", listOf(Spoke("quick", "Quick note"), Spoke("create", "New note"), Spoke("voice", "Voice note"), Spoke("saved", "Saved notes"), Spoke("recent", "Recent notes"))),
         )
+        return orbSections().filter { it.second }.mapNotNull { (name, _) -> every.firstOrNull { it.name == name } }.ifEmpty { every }
     }
 
     private fun openMenu(side: Int = LP.orbEdge) {
@@ -170,8 +178,10 @@ class Orb(private val service: AccessibilityService) {
         val p = params(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT)
         p.flags = WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
         button?.visibility = View.INVISIBLE
+        val wheels = wheels()
+        section = section.coerceIn(0, wheels.size - 1)
         val wheel = OrbitWheel(
-            service, wheels(), side == 2, LP.orbScale / 100f, LP.orbAlpha, LP.orbPos, section,
+            service, wheels, side == 2, LP.orbScale / 100f, LP.orbAlpha, LP.orbPos, section,
             onSection = { section = it },
             onRun = { spoke -> if (spoke.icon != null) openApp(spoke.key) else run(spoke.key) },
             onClose = ::closeMenu,

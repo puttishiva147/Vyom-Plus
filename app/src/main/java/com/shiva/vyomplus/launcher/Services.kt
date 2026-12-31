@@ -46,10 +46,15 @@ class VyomPlusA11y : AccessibilityService() {
     private var listening = false
     private var orb: Orb? = null
     private var tide: Tide? = null
+    fun tapNotch() { tide?.openPanel() }
+    fun openPulled(left: Boolean) { (pull ?: PullPanel(this).also { pull = it }).openPanel(left) }
 
     private var pull: PullPanel? = null
 
     /** The right-hand pull for the control centre: on unless switched off, never over the lock screen. */
+    /** After a change in Settings, the strips are laid out again. */
+    fun redrawPull() { pull?.hide(); syncPull() }
+
     fun syncPull() {
         guarded("panel") {
             if (!LP.pullPanel || lock != null || getSystemService(KeyguardManager::class.java).isKeyguardLocked) { pull?.hide(); return@guarded }

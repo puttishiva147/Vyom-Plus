@@ -49,6 +49,7 @@ val DATA_USED = Doc(
         "Lock screen passcode" to "Only if you set one: a salted PBKDF2 hash, separate from the PIN. Not in backups.",
         "Signature password" to "Only if you set it up: three samples of the drawing, as points. Not in backups.",
         "Notes and clipboard" to "Notes, voice notes you record, and copied text only when you press Save, stay in Vyom+ on this phone. A reply you type is handed to the app that sent the message.",
+        "One-tap switches" to "When you tap Wi-Fi, Bluetooth, data or a similar tile, Vyom+ Navigation opens the phone's own quick settings behind the panel, finds that tile by its name, presses it and closes them. Nothing is stored or sent.",
         "Fingerprint" to "Android checks it and tells Vyom+ yes or no. Vyom+ never sees the fingerprint. Any fingerprint enrolled on the phone is accepted.",
         "Notifications (if allowed)" to "App, title, text and buttons, for badges, the lock screen and its players (including TV and Cast controls). Held in memory, not saved, not sent. Locked apps show no text; hidden apps are left out.",
         "Music playing (if allowed)" to "Title, artist and picture for the player controls. Not saved or sent.",

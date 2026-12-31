@@ -67,7 +67,10 @@ private val SETTING_OPTIONS: List<Pair<String, Page>> by lazy {
     on(Page.KEYPAD, "Keypad style", "Key colour", "Keypad borders", "Letters under numbers", "Key press animation", "Keypad vibration") +
     on(Page.ICONS, "Icon artwork", "Dot density", "Icon shape", "Icon size", "Icon pack", "Show app names", "Label size", "Monochrome icon colour") +
     on(Page.EFFECTS, "Animations", "Motion personality", "Page transition", "Haptics vibration", "Corner radius", "Blur behind panels") +
-    on(Page.GESTURES, "Waterdrop notch", "Tide", "Assistive orb", "Floating ball", "Orb style", "Orb colour", "Vibration", "Buttons in the ring", "Stick to the screen edge", "Swipe up", "Swipe down", "Double tap", "Long press", "Two finger swipe", "Pinch", "Edge swipe", "Dock swipe", "Swipe sensitivity") +
+    on(Page.DROP, "Vyom Drop", "Notch card", "Big card", "Waterdrop notch") +
+    on(Page.ORBIT, "Vyom Orbit", "Edge sidebar", "Sections", "Apps in the sidebar", "Buttons in the sidebar") +
+    on(Page.STREAM, "Notification panel", "Transparency", "Group by app", "Clear all") +
+    on(Page.GESTURES, "Swipe up", "Swipe down", "Double tap", "Long press", "Two finger swipe", "Pinch", "Edge swipe", "Dock swipe", "Swipe sensitivity") +
     on(Page.PANEL, "Control centre tiles", "Tile columns", "Tile shape", "Media controls", "Brightness and volume sliders", "Battery details", "Control centre background", "Control centre transparency") +
     on(Page.PRIVACY, "App lock", "Folder lock", "Security PIN", "Hidden apps") +
     on(Page.TRANSPARENCY, "Privacy Policy", "Terms of Service", "Data Vyom+ uses", "Third party services", "Permissions explained", "Delete my data", "Security information", "Privacy support") +
@@ -99,7 +102,10 @@ private enum class Page(val section: String, val title: String, val summary: Str
     KEYPAD("Look", "PIN keypad", "Keypad style, colour and feel", "pin keypad password circle glass minimal buttons"),
     ICONS("Look", "Icons", "Packs, shapes, sizes, labels", "icon pack shape size label dot monochrome themed tint"),
     EFFECTS("Look", "Animations and effects", "Transitions, blur, corners, haptics", "animation transition effect blur corner radius haptics vibration"),
-    GESTURES("Controls", "Navigation and gestures", "Assistive orb, swipes, taps, edges", "notch tide waterdrop orb assistive ball floating button gesture swipe up down left right double tap long press pinch edge dock sensitivity"),
+    DROP("Controls", "Vyom Drop", "The notch: cards, calls and music", "notch tide waterdrop drop popup banner card call"),
+    ORBIT("Controls", "Vyom Orbit", "The edge wheel: sections, apps, size", "orbit sidebar orb assistive ball wheel edge"),
+    STREAM("Controls", "Notification panel", "Look and contents", "notification panel stream transparency clear group"),
+    GESTURES("Controls", "Gestures", "Swipes, taps, edges", "gesture swipe up down left right double tap long press pinch edge dock sensitivity"),
     PANEL("Controls", "Quick settings", "Control centre tiles and look", "control centre center panel tiles quick settings media brightness volume transparency"),
     PRIVACY("System", "Privacy and security", "App lock, folder lock, PIN", "privacy security pin lock folder"),
     TRANSPARENCY("System", "Privacy and Transparency", "Privacy policy, your data, permissions, delete data", "privacy policy terms data collection third party permissions delete clear security support transparency google"),
@@ -200,7 +206,10 @@ fun SettingsScreen(
                     Page.DOCK -> DockPage(repo)
                     Page.THEME -> ThemePage(actions)
                     Page.CLOCK -> ClockPage(actions)
-                    Page.GESTURES -> { TideCard(); OrbCard(); GesturePage(repo, apps) }
+                    Page.GESTURES -> GesturePage(repo, apps)
+                    Page.DROP -> TideCard()
+                    Page.ORBIT -> OrbCard()
+                    Page.STREAM -> StreamPage()
                     Page.LOCK -> LockStudio(repo, apps)
                     Page.PANEL -> PanelPage()
                     Page.WIDGETS -> Card("Widgets") {
@@ -320,6 +329,7 @@ private val Page.icon: String get() = when (this) {
     Page.LIBRARY -> "apps"; Page.LIBFOLDERS -> "folder"; Page.HOME -> "display"; Page.HOMEFOLDERS -> "folder"
     Page.DOCK -> "shade"; Page.WIDGETS -> "edit"; Page.THEME -> "theme"; Page.CLOCK -> "alarm"; Page.LOCK -> "lock"
     Page.KEYPAD -> "security"; Page.ICONS -> "media"; Page.EFFECTS -> "sun"; Page.GESTURES -> "rotation"
+    Page.DROP -> "bell"; Page.ORBIT -> "recents"; Page.STREAM -> "shade"
     Page.PANEL -> "settings"; Page.PRIVACY -> "security"; Page.TRANSPARENCY -> "search"; Page.PROFILES -> "people"
     Page.ACCESS -> "bell"; Page.BACKUP -> "data"; Page.ABOUT -> "people"
 }
@@ -644,12 +654,14 @@ private fun TideCard() {
     val ctx = LocalContext.current
     val navigation by VyomPlusA11y.enabled.collectAsState()
     LaunchedEffect(LP.tide) { VyomPlusA11y.instance?.syncTide() }
-    Card("Waterdrop notch") {
-        Toggle("Tide around the notch", "tide", LP.tide)
+    Card("Vyom Drop") {
+        Toggle("Vyom Drop around the notch", "tide", LP.tide)
         Note("Music shows as a small pill around the camera. News, notifications and calls drop out of it. Touch just below the camera to open music, timers, torch and notifications; swipe up to close. Hidden when the phone is sideways and on the lock screen.")
         if (LP.tide) {
             Toggle("Show new notifications", "tideNotes", LP.tideNotes)
             Toggle("Big card that hides Android's popup", "tideCover", LP.tideCover)
+            Note("If Android's own popup still appears, turn off banners (pop on screen) for that app. Vyom Drop keeps showing its card.")
+            VxButton("Phone notification settings", Modifier.fillMaxWidth()) { open(ctx, Intent("android.settings.NOTIFICATION_SETTINGS")) }
             Note("Music and notifications need notification access.")
             if (!navigation) VxButton("Turn on Vyom+ Navigation to show it", Modifier.fillMaxWidth(), accent = true) {
                 open(ctx, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
@@ -663,7 +675,7 @@ private fun OrbCard() {
     val ctx = LocalContext.current
     val navigation by VyomPlusA11y.enabled.collectAsState()
     LaunchedEffect(LP.orb, LP.orbSize, LP.orbAlpha, LP.orbStyle, LP.orbColor, LP.orbIdle, LP.orbSnap, LP.orbItems, LP.orbEdge, LP.orbScale, LP.orbPos) { VyomPlusA11y.instance?.syncOrb() }
-    Card("Orbit sidebar") {
+    Card("Vyom Orbit") {
         Toggle("Swipe from an edge for quick actions", "orb", LP.orb)
         Note("Swipe inward from the thin mark to open. Turn the wheel up or down, tap the front item. Swipe sideways or tap a tab to change section. Slide the mark along the edge to move it.")
         if (LP.orb) Choice("Edge", listOf("Right", "Left", "Top", "Bottom"), LP.orbEdge - 1) { LP.putInt("orbEdge", it + 1) }
@@ -676,6 +688,17 @@ private fun OrbCard() {
         Range("Size", "orbScale", LP.orbScale, 70..130, "%")
         Range("Solid (lower is more see-through)", "orbAlpha", LP.orbAlpha, 20..100, "%")
         Range("Position on the edge", "orbPos", LP.orbPos, 5..95, "%")
+    }
+    Card("Sections: move up, or hide") {
+        val sections = orbSections()
+        fun keep(list: List<Pair<String, Boolean>>) = LP.putString("orbSections", list.joinToString(",") { (if (it.second) "" else "-") + it.first })
+        sections.forEachIndexed { i, (name, on) ->
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Mono(name, if (on) Vx.Ivory else Vx.Dim, 12, 0f, Modifier.weight(1f))
+                VxButton("↑") { if (i > 0) keep(sections.toMutableList().apply { add(i - 1, removeAt(i)) }) }
+                VxButton(if (on) "Hide" else "Show") { keep(sections.map { if (it.first == name) name to !on else it }) }
+            }
+        }
     }
     Card("Apps in the sidebar") {
         val apps = remember {
@@ -696,20 +719,24 @@ private fun OrbCard() {
     }
     Card("Buttons in the sidebar") {
         val chosen = orbItems()
-        Note("Pick up to $ORB_MAX. ${chosen.size} chosen.")
-        ORB_ACTIONS.forEach { action ->
-            val on = action.key in chosen
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Note("Switch buttons on or off. The arrow moves a button earlier on the wheel.")
+        (chosen + ORB_ACTIONS.map { it.key }.filter { it !in chosen }).forEach { key ->
+            val action = ORB_ACTIONS.first { it.key == key }
+            val on = key in chosen
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Mono(action.label, Vx.Ivory, 12, 0f, Modifier.weight(1f))
+                if (on) VxButton("↑") {
+                    val i = chosen.indexOf(key)
+                    if (i > 0) LP.putString("orbItems", chosen.toMutableList().apply { add(i - 1, removeAt(i)) }.joinToString(","))
+                }
                 Switch(on, { want ->
-                    if (want && chosen.size >= ORB_MAX) toast(ctx, "Switch one off first")
-                    else if (!want && chosen.size <= 1) toast(ctx, "Keep at least one")
-                    else LP.putString("orbItems", ORB_ACTIONS.map { it.key }.filter { if (it == action.key) want else it in chosen }.joinToString(","))
+                    if (!want && chosen.size <= 1) toast(ctx, "Keep at least one")
+                    else LP.putString("orbItems", (if (want) chosen + key else chosen - key).joinToString(","))
                 }, colors = SwitchDefaults.colors(checkedTrackColor = LocalAccent.current))
             }
         }
     }
-    Reset("Reset the sidebar", "orbEdge", "orbItems", "orbScale", "orbAlpha", "orbPos", "sideApps")
+    Reset("Reset the sidebar", "orbEdge", "orbItems", "orbScale", "orbAlpha", "orbPos", "sideApps", "orbSections")
 }
 
 @Composable
@@ -747,11 +774,29 @@ private fun GesturePage(repo: AppRepo, apps: List<AppInfo>) {
 }
 
 @Composable
+private fun StreamPage() {
+    Card("Notification panel") {
+        Note("Pull down from the top, left of the camera. It uses the same switch as Quick settings.")
+        Range("Solid (lower is more see-through)", "noteAlpha", LP.noteAlpha, 30..100, "%")
+        Toggle("Group by app", "noteGroup", LP.noteGroup)
+        Toggle("Reply and action buttons", "noteActions", LP.noteActions)
+        Toggle("Show running tasks", "noteOngoing", LP.noteOngoing)
+    }
+    Reset("Reset notification panel", "noteAlpha", "noteGroup", "noteActions", "noteOngoing")
+}
+
+@Composable
 private fun PanelPage() {
     Card("Open from anywhere") {
         Toggle("Pull down from the top in any app", "pullPanel", LP.pullPanel)
-        LaunchedEffect(LP.pullPanel) { VyomPlusA11y.instance?.syncPull() }
+        if (LP.pullPanel) Toggle("Also pull from just below the status bar", "pullBelow", LP.pullBelow)
+        LaunchedEffect(LP.pullPanel, LP.pullBelow) { VyomPlusA11y.instance?.redrawPull() }
+        if (LP.pullPanel && LP.pullBelow) Note("Start your swipe just under the status bar so the phone's own panel stays shut. That thin band does not pass taps to the app underneath; switch this off if it gets in the way.")
         Note("Left of the camera: notifications. Right of it: the control centre. Needs Vyom+ Navigation.")
+    }
+    Card("One-tap switches") {
+        Toggle("Switch Wi-Fi, Bluetooth and data in one tap", "directSwitch", LP.directSwitch)
+        Note("Vyom+ Navigation presses the phone's own tile behind the panel. If your phone's tile cannot be found, the phone's own switch opens instead.")
     }
     Card("Tiles") {
         Range("Columns", "tileColumns", LP.tileColumns, 4..5)

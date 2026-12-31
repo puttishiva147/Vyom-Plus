@@ -6,7 +6,7 @@ from PIL import Image
 SHOTS = []
 def snap(name):
     subprocess.run("adb exec-out screencap -p > /tmp/s.png", shell=True, timeout=60)
-    SHOTS.append(Image.open("/tmp/s.png").convert("RGB").resize((324, 720)))
+    SHOTS.append(Image.open("/tmp/s.png").convert("RGB").resize((270, 600)))
     log(f"shot {len(SHOTS)}: {name}")
 
 def home():
@@ -48,7 +48,20 @@ def run():
     def opened():
         sh(["logcat", "-c"]); adb("input", "swipe", "1076", "1200", "700", "1200", "300"); time.sleep(2); geom()
     def fronts(): return re.findall(r"front section=(\d) index=(\d+)", logs())
-    home(); sh(["emu", "sms", "send", "5551234", "Are we still meeting at seven tonight? Please bring the signed documents and the two keys with you, and call me when you leave."]); time.sleep(2.5); snap("card early"); time.sleep(2); snap("card later")
+    def adb(*a): return sh(["shell"] + list(a), 60) or ""
+    def get(k): return adb("settings", "get", "global", k).strip()
+    def tapxy(x, y): adb("input", "tap", str(x), str(y))
+    sh(["emu", "sms", "send", "5551234", "Are we still meeting at seven tonight?"]); time.sleep(14)
+    home(); adb("input", "swipe", "850", "15", "850", "800", "400"); time.sleep(3)
+    for name, key, x, y in (("airplane", "airplane_mode_on", 833, 653), ("bluetooth", "bluetooth_on", 283, 653), ("wifi", "wifi_on", 283, 430)):
+        was = get(key); tapxy(x, y); time.sleep(7); log(f"{name}: {was} -> {get(key)}"); snap("after " + name)
+        focus = re.findall(r"mCurrentFocus=Window\{\S+ \S+ ([^}]*)", adb("dumpsys", "window")); log("focus " + str(focus[:1]))
+    adb("input", "keyevent", "4"); time.sleep(1); adb("input", "keyevent", "4")
+    home(); tapxy(540, 60); time.sleep(2.5); snap("notch window"); adb("input", "swipe", "540", "900", "540", "200", "200"); time.sleep(1.5)
+    home(); adb("input", "swipe", "200", "15", "200", "800", "400"); time.sleep(3); snap("notifications")
+    tapxy(127, 750); time.sleep(3); snap("reply box"); adb("input", "keyevent", "4"); time.sleep(1); tapxy(540, 2100); time.sleep(1)
+    home(); adb("input", "swipe", "200", "15", "200", "800", "400"); time.sleep(3); tapxy(300, 640); time.sleep(4)
+    log("after tap: " + str(re.findall(r"topResumedActivity[^\n]*? u0 (\S+)", adb("dumpsys", "activity", "activities"))[:1]))
     lc = sh(["logcat", "-d", "-v", "brief"], 90).splitlines()
     bad = [l for l in lc if re.search(r"AndroidRuntime.*(FATAL|shiva|Exception)|FATAL EXCEPTION", l)]
     log("crash lines: " + str(len(bad)))
@@ -58,10 +71,10 @@ try: run()
 except Exception as e: log(f"harness error: {e!r}")
 text = "\n".join(OUT)[:3900].replace("%", "%25").replace("\n", "%0A")
 print(f"::notice title=log::{text}", flush=True)
-sheet = Image.new("RGB", (324 * len(SHOTS) + 6 * len(SHOTS), 720), (255, 0, 255))
-for i, s in enumerate(SHOTS): sheet.paste(s, (i * 330, 0))
+sheet = Image.new("RGB", (270 * len(SHOTS) + 6 * len(SHOTS), 600), (255, 0, 255))
+for i, s in enumerate(SHOTS): sheet.paste(s, (i * 276, 0))
 for q in (60, 50, 40, 30, 22, 16, 12):
     b = io.BytesIO(); sheet.save(b, "JPEG", quality=q); data = base64.b64encode(b.getvalue()).decode()
-    if len(data) <= 26000: break
+    if len(data) <= 24000: break
 for i in range((len(data) + 3999) // 4000):
     print(f"::notice title=shot {i:02d}::{data[i*4000:(i+1)*4000]}", flush=True)

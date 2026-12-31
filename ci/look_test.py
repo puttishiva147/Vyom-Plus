@@ -69,7 +69,7 @@ def run():
         log(f"{label}: ran={ran} top={top()}{extra}")
         adb("cmd", "statusbar", "collapse"); adb("input", "keyevent", "4"); time.sleep(.8)
     # Back: from Settings it should return home.
-    home(); adb("am", "start", "-a", "android.settings.SETTINGS"); time.sleep(3); opened(); sh(["logcat", "-c"]); tapxy(G["front"]); time.sleep(3); log("back from settings: top=" + top())
+    home(); adb("am", "start", "-a", "android.settings.SETTINGS"); time.sleep(3); opened(); tapxy(G["tabs"][0]); time.sleep(1.5); geom(); sh(["logcat", "-c"]); tapxy(G["front"]); time.sleep(3); log("back from settings: top=" + top())
     for idx, label in enumerate(["home", "recents", "controls", "alerts"]): act(0, idx + 1, label)
     for idx, label in enumerate(["capture", "lock-skip", "torch", "power", "camera", "tv", "space"]):
         if idx != 1: act(1, idx, label)

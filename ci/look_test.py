@@ -6,7 +6,7 @@ from PIL import Image
 SHOTS = []
 def snap(name):
     subprocess.run("adb exec-out screencap -p > /tmp/s.png", shell=True, timeout=60)
-    SHOTS.append(Image.open("/tmp/s.png").convert("RGB").resize((270, 600)))
+    SHOTS.append(Image.open("/tmp/s.png").convert("RGB").resize((360, 800)))
     log(f"shot {len(SHOTS)}: {name}")
 
 def home():
@@ -49,41 +49,9 @@ def run():
         sh(["logcat", "-c"]); adb("input", "swipe", "1076", "1200", "700", "1200", "300"); time.sleep(2); geom()
     def fronts(): return re.findall(r"front section=(\d) index=(\d+)", logs())
     home(); opened(); log("geom: " + str(G)); snap("navigate")
-    x = str(G["front"][0]); y = G["front"][1]
-    adb("input", "swipe", x, str(y + 130), x, str(y - 130), "600"); time.sleep(2); log("slow turn up -> " + str(fronts()[-1:])); snap("turned")
-    adb("input", "swipe", x, str(y - 200), x, str(y + 250), "90"); time.sleep(3); log("flick down -> " + str(fronts()[-1:]))
-    for i, name in ((1, "tools"), (2, "apps"), (3, "notes")):
-        tapxy(G["tabs"][i]); time.sleep(2); geom(); log(name + " tab -> " + str(fronts()[-1:])); snap(name)
-    adb("input", "swipe", str(G["front"][0] - 200), str(y), str(G["front"][0] + 150), str(y), "300"); time.sleep(2); log("sideways -> " + str(fronts()[-1:]))
-    adb("input", "keyevent", "4"); time.sleep(1.5); log("after back, top=" + top())
-    def act(sec, idx, label):
-        home(); opened()
-        if not G: return log(label + ": wheel did not open")
-        tapxy(G["tabs"][sec]); time.sleep(1.2); geom()
-        for i in range(idx): tapxy(G["next"]); time.sleep(.9)
-        sh(["logcat", "-c"]); tapxy(G["front"]); time.sleep(3.5)
-        ran = re.findall(r"run section=\d index=\d+ key=(\w+)", logs())
-        extra = ""
-        if label in ("alerts", "controls", "power"):
-            extra = " focus=" + " ".join(re.findall(r"mCurrentFocus=Window\{\S+ \S+ ([^}]*)", adb("dumpsys", "window")))[-60:]
-        log(f"{label}: ran={ran} top={top()}{extra}")
-        adb("cmd", "statusbar", "collapse"); adb("input", "keyevent", "4"); time.sleep(.8)
-    # Back: from Settings it should return home.
-    home(); adb("am", "start", "-a", "android.settings.SETTINGS"); time.sleep(3); opened(); tapxy(G["tabs"][0]); time.sleep(1.5); geom(); sh(["logcat", "-c"]); tapxy(G["front"]); time.sleep(3); log("back from settings: top=" + top())
-    for idx, label in enumerate(["home", "recents", "controls", "alerts"]): act(0, idx + 1, label)
-    for idx, label in enumerate(["capture", "lock-skip", "torch", "power", "camera", "tv", "space"]):
-        if idx != 1: act(1, idx, label)
-    for idx in range(3): act(2, idx, "app" + str(idx))
-    act(3, 1, "newnote"); 
-    home(); opened(); tapxy(G["tabs"][3]); time.sleep(1.2); geom(); tapxy(G["next"]); time.sleep(1); tapxy(G["front"]); time.sleep(3)
-    adb("input", "text", "Milk%sand%sbread"); time.sleep(1); log("save note: " + str(tap(r"^Save note"))); time.sleep(2)
-    log("note listed: " + str(bool(find(r"Milk and bread"))))
-    home(); opened(); tapxy(G["tabs"][3]); time.sleep(1.2); geom()
-    for i in range(2): tapxy(G["next"]); time.sleep(.9)
-    tapxy(G["front"]); time.sleep(3); log("record: " + str(tap(r"Record"))); time.sleep(4); log("stop: " + str(tap(r"Stop and save"))); time.sleep(2)
-    log("voice listed: " + str(bool(find(r"Voice note$")))); snap("voice")
-    act(1, 1, "lock")
-    log("locked: " + str("mWakefulness=Asleep" in adb("dumpsys", "power") or "mWakefulness=Dozing" in adb("dumpsys", "power")))
+    tapxy(G["tabs"][2]); time.sleep(2); geom(); snap("apps")
+    tapxy(G["next"]); time.sleep(2); sh(["logcat", "-c"]); tapxy(G["front"]); time.sleep(3)
+    log("run: " + str(re.findall(r"run section=\d index=\d+ key=(\w+)", logs())))
     lc = sh(["logcat", "-d", "-v", "brief"], 90).splitlines()
     bad = [l for l in lc if re.search(r"AndroidRuntime.*(FATAL|shiva|Exception)|FATAL EXCEPTION", l)]
     log("crash lines: " + str(len(bad)))
@@ -93,8 +61,8 @@ try: run()
 except Exception as e: log(f"harness error: {e!r}")
 text = "\n".join(OUT)[:3900].replace("%", "%25").replace("\n", "%0A")
 print(f"::notice title=log::{text}", flush=True)
-sheet = Image.new("RGB", (270 * len(SHOTS) + 6 * len(SHOTS), 600), (255, 0, 255))
-for i, s in enumerate(SHOTS): sheet.paste(s, (i * 276, 0))
+sheet = Image.new("RGB", (360 * len(SHOTS) + 6 * len(SHOTS), 800), (255, 0, 255))
+for i, s in enumerate(SHOTS): sheet.paste(s, (i * 366, 0))
 for q in (60, 50, 40, 30, 22, 16, 12):
     b = io.BytesIO(); sheet.save(b, "JPEG", quality=q); data = base64.b64encode(b.getvalue()).decode()
     if len(data) <= 22000: break

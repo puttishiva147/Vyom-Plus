@@ -662,9 +662,9 @@ private fun OrbCard() {
     val ctx = LocalContext.current
     val navigation by VyomPlusA11y.enabled.collectAsState()
     LaunchedEffect(LP.orb, LP.orbSize, LP.orbAlpha, LP.orbStyle, LP.orbColor, LP.orbIdle, LP.orbSnap, LP.orbItems, LP.orbEdge, LP.orbScale, LP.orbPos) { VyomPlusA11y.instance?.syncOrb() }
-    Card("Edge sidebar") {
+    Card("Orbit sidebar") {
         Toggle("Swipe from an edge for quick actions", "orb", LP.orb)
-        Note("Swipe inward from the thin mark to open. Slide the mark along the edge to move it.")
+        Note("Swipe inward from the thin mark to open. Turn the wheel up or down, tap the front item. Swipe sideways or tap a tab to change section. Slide the mark along the edge to move it.")
         if (LP.orb) Choice("Edge", listOf("Right", "Left", "Top", "Bottom"), LP.orbEdge - 1) { LP.putInt("orbEdge", it + 1) }
         if (LP.orb && !navigation) VxButton("Turn on Vyom+ Navigation to show it", Modifier.fillMaxWidth(), accent = true) {
             open(ctx, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
@@ -684,11 +684,11 @@ private fun OrbCard() {
         }
         var choosing by remember { mutableStateOf(false) }
         val on = sideApps(ctx)
-        Note("Up to six apps for quick switching. " + apps.filter { it.first in on }.joinToString { it.second })
+        Note("The Apps section of the wheel, up to twelve. " + apps.filter { it.first in on }.joinToString { it.second })
         VxButton(if (choosing) "Done" else "Choose apps", Modifier.fillMaxWidth()) { choosing = !choosing }
         if (choosing) apps.forEach { (pkg, label) ->
             VxButton(label, Modifier.fillMaxWidth(), accent = pkg in on) {
-                val next = if (pkg in on) on - pkg else (on + pkg).takeLast(6)
+                val next = if (pkg in on) on - pkg else (on + pkg).takeLast(12)
                 LP.putString("sideApps", next.joinToString(","))
             }
         }

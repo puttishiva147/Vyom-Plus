@@ -410,7 +410,7 @@ class Tide(private val service: AccessibilityService) {
         private var leaving = false
 
         /** Tall enough to hide the system popup and its buttons. */
-        val tall = if (news.big) notch.bottom + dp(66f) else maxOf(notch.bottom + dp(6f), dp(34f))
+        val tall = if (news.big) (if (LP.tideCover) maxOf(notch.bottom + dp(160f), dp(194f)) else notch.bottom + dp(66f)) else maxOf(notch.bottom + dp(6f), dp(34f))
 
         private fun run(to: Float, time: Long, curve: android.view.animation.Interpolator, end: () -> Unit = {}) {
             animator?.cancel()
@@ -478,7 +478,7 @@ class Tide(private val service: AccessibilityService) {
             buttons.clear()
             val n = news
             val side = minOf(dp(104f), (width - notch.width()) / 2f - dp(8f))
-            val margin = if (n.big) dp(8f) else notch.left - side
+            val margin = if (n.big) dp(if (LP.tideCover) 3f else 8f) else notch.left - side
             val l = mix(notch.left, margin, shownBy)
             val r = mix(notch.right, if (n.big) width - margin else notch.right + side, shownBy)
             val h = mix(notch.bottom, tall, shownBy)
@@ -526,35 +526,65 @@ class Tide(private val service: AccessibilityService) {
                     canvas.restore()
                     tx = x + size + dp(10f)
                 }
-                // Buttons are round icons at the right, level with the message.
-                var at = end - dp(18f)
-                val cy = top + dp(31f)
-                fun round(kind: String, fill: Int, action: () -> Unit) {
-                    paint.style = Paint.Style.FILL
-                    paint.color = fill
-                    canvas.drawCircle(at, cy, dp(18f), paint)
-                    mark(canvas, kind, at, cy, dp(8f), -1)
-                    buttons.add(RectF(at - dp(21f), cy - dp(24f), at + dp(21f), cy + dp(24f)) to action)
-                    at -= dp(44f)
-                }
+                val cover = LP.tideCover
+                class Act(val kind: String, val label: String, val fill: Int, val run: () -> Unit)
+                val acts = ArrayList<Act>()
                 val call = n.call
                 if (call != null) {
-                    round("answer", 0xFF30A46C.toInt()) { answered.add(n.key); done(call.answer) }
-                    round("decline", 0xFFE5484D.toInt()) { answered.add(n.key); done(call.decline) }
+                    acts.add(Act("decline", "Decline", 0xFFE5484D.toInt()) { answered.add(n.key); done(call.decline) })
+                    acts.add(Act("answer", "Answer", 0xFF30A46C.toInt()) { answered.add(n.key); done(call.answer) })
                 } else {
+                    if (n.reply) acts.add(Act("reply", "Reply", 0x2EFFFFFF) { leave(); ReplyBox.show(service, n.key, n.title, n.text) })
+                    else n.open?.let { open -> acts.add(Act("open", "Open", 0x2EFFFFFF) { done(open) }) }
                     n.actions.firstOrNull { Regex("read|seen|done|पढ़", RegexOption.IGNORE_CASE).containsMatchIn(it.label) }
-                        ?.let { a -> round("check", 0x2EFFFFFF) { done(a.intent) } }
-                    if (n.reply) round("reply", 0x2EFFFFFF) { leave(); ReplyBox.show(service, n.key, n.title, n.text) }
-                    else n.open?.let { open -> round("open", 0x2EFFFFFF) { done(open) } }
+                        ?.let { a -> acts.add(Act("check", "Read", 0x2EFFFFFF) { done(a.intent) }) }
                 }
-                val room = at + dp(14f) - tx
-                canvas.words(paint, n.title, tx, top + dp(24f), 14f, -1, room, bold = true)
-                val message = n.text.replace('\n', ' ')
-                paint.textSize = dp(12.5f)
-                var cutAt = paint.breakText(message, true, room, null)
-                if (cutAt < message.length) message.lastIndexOf(' ', cutAt).let { if (it > 0) cutAt = it }
-                canvas.words(paint, message.take(cutAt), tx, top + dp(42f), 12.5f, 0xD9FFFFFF.toInt(), room)
-                if (cutAt < message.length) canvas.words(paint, message.drop(cutAt).trim(), tx, top + dp(57f), 12.5f, 0xD9FFFFFF.toInt(), room)
+                var room = end - tx
+                if (cover) {
+                    // Big enough to hide Android's own popup, so the room goes to the message and wide buttons.
+                    val wide = (end - x - dp(8f) * (acts.size - 1).coerceAtLeast(0)) / acts.size.coerceAtLeast(1)
+                    val y = tall - dp(54f)
+                    acts.forEachIndexed { i, a ->
+                        val box = RectF(x + i * (wide + dp(8f)), y, x + i * (wide + dp(8f)) + wide, y + dp(42f))
+                        paint.style = Paint.Style.FILL
+                        paint.color = a.fill
+                        canvas.drawRoundRect(box, dp(21f), dp(21f), paint)
+                        paint.textSize = dp(13f)
+                        val half = (paint.measureText(a.label) + dp(24f)) / 2
+                        mark(canvas, a.kind, box.centerX() - half + dp(8f), box.centerY(), dp(7f), -1)
+                        canvas.words(paint, a.label, box.centerX() - half + dp(24f), box.centerY() + dp(4.5f), 13f, -1, wide, bold = true)
+                        buttons.add(box to a.run)
+                    }
+                } else {
+                    var at = end - dp(18f)
+                    val cy = top + dp(31f)
+                    // Right to left, so the main button sits at the far right.
+                    acts.forEach { a ->
+                        val to = a.run
+                        paint.style = Paint.Style.FILL
+                        paint.color = a.fill
+                        canvas.drawCircle(at, cy, dp(18f), paint)
+                        mark(canvas, a.kind, at, cy, dp(8f), -1)
+                        buttons.add(RectF(at - dp(21f), cy - dp(24f), at + dp(21f), cy + dp(24f)) to to)
+                        at -= dp(44f)
+                    }
+                    room = at + dp(14f) - tx
+                }
+                canvas.words(paint, n.title, tx, top + dp(24f), if (cover) 16f else 14f, -1, room, bold = true)
+                var rest = n.text.replace('\n', ' ')
+                val letters = if (cover) 14f else 12.5f
+                var line2 = top + dp(if (cover) 46f else 42f)
+                repeat(if (cover) 4 else 2) { i ->
+                    if (rest.isNotEmpty()) {
+                        paint.textSize = dp(letters)
+                        var cutAt = paint.breakText(rest, true, room, null)
+                        if (cutAt < rest.length) rest.lastIndexOf(' ', cutAt).let { if (it > 0) cutAt = it }
+                        val last = i == (if (cover) 3 else 1)
+                        canvas.words(paint, if (last) rest else rest.take(cutAt), tx, line2, letters, 0xD9FFFFFF.toInt(), room)
+                        rest = rest.drop(cutAt).trim()
+                        line2 += dp(if (cover) 19f else 15f)
+                    }
+                }
             }
             canvas.restore()
         }

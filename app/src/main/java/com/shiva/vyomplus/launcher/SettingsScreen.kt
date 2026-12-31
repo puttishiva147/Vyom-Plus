@@ -649,6 +649,7 @@ private fun TideCard() {
         Note("Music shows as a small pill around the camera. News, notifications and calls drop out of it. Touch just below the camera to open music, timers, torch and notifications; swipe up to close. Hidden when the phone is sideways and on the lock screen.")
         if (LP.tide) {
             Toggle("Show new notifications", "tideNotes", LP.tideNotes)
+            Toggle("Big card that hides Android's popup", "tideCover", LP.tideCover)
             Note("Music and notifications need notification access.")
             if (!navigation) VxButton("Turn on Vyom+ Navigation to show it", Modifier.fillMaxWidth(), accent = true) {
                 open(ctx, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))

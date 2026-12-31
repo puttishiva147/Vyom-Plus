@@ -154,6 +154,7 @@ QR scanning uses Google Play services' code scanner (`play-services-code-scanner
 - 0.34.0: compact notch card with icon buttons; new notification panel; Back and Home close pulled panels; movable control centre sections and user switch; open button on large home folders.
 - 0.35.0: the edge sidebar is a turning 3D wheel with Navigate, Tools, Apps and Notes sections; text and voice notes.
 - 0.36.0: the wheel redrawn as one solid dial on the screen edge, with sections in its hub and named icons. New notification panel and control centre; settings links moved into a three-dot menu.
+- 0.36.1: the notch card is large enough to hide the system popup; a setting keeps it compact instead.
 - 0.29.2: switches stay visible with a light accent colour.
 - 0.30.0: control centre from a right-side pull in any app; TV mouse tab always listed; unknown voice sentences are searched; copyable TV report.
 - 0.30.1: App Library opens without bounce or falling icons; calmer press feedback.
@@ -163,4 +164,5 @@ QR scanning uses Google Play services' code scanner (`play-services-code-scanner
 - 0.34.0: compact notch card with icon buttons; new notification panel; Back and Home close pulled panels; movable control centre sections and user switch; open button on large home folders.
 - 0.35.0: the edge sidebar is a turning 3D wheel with Navigate, Tools, Apps and Notes sections; text and voice notes.
 - 0.36.0: the wheel redrawn as one solid dial on the screen edge, with sections in its hub and named icons. New notification panel and control centre; settings links moved into a three-dot menu.
+- 0.36.1: the notch card is large enough to hide the system popup; a setting keeps it compact instead.
 - 0.26.0: app cloning fixed: setup stays inside Android, and the launcher can now reach the clone space.

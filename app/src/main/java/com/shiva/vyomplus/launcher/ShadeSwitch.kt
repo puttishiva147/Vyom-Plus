@@ -24,8 +24,11 @@ object ShadeSwitch {
         "location" to listOf("location", "gps", "जगह"), "saver" to listOf("battery saver", "power saving", "बैटरी सेवर"),
     )
 
-    /** Presses the tile and reports whether [isOn] changed; [fallback] opens the phone's own switch when it did not. */
-    fun press(id: String, isOn: () -> Boolean, changed: () -> Unit, fallback: () -> Unit) {
+    /**
+     * Presses the tile and watches [isOn]. Some phones answer a tile with a small dialog of their own; [uncover] then
+     * takes the Vyom+ panel out of its way. [fallback] opens the phone's own switch when nothing happened.
+     */
+    fun press(id: String, isOn: () -> Boolean, changed: () -> Unit, uncover: () -> Unit, fallback: () -> Unit) {
         val service = VyomPlusA11y.instance
         val words = WORDS[id]
         if (!LP.directSwitch || service == null || words == null || service.getSystemService(KeyguardManager::class.java).isKeyguardLocked) return fallback()
@@ -40,7 +43,12 @@ object ShadeSwitch {
             fun check() {
                 if (isOn() != before) { busy = false; letThrough?.invoke(false); changed() }
                 else if (pressed && waited++ < 8) main.postDelayed({ check() }, 250)
-                else { busy = false; letThrough?.invoke(false); fallback() }
+                else {
+                    val dialog = pressed && service.rootInActiveWindow?.packageName?.toString() == "com.android.systemui"
+                    busy = false
+                    letThrough?.invoke(false)
+                    if (dialog) uncover() else fallback()
+                }
             }
             main.postDelayed({ check() }, 250)
         }

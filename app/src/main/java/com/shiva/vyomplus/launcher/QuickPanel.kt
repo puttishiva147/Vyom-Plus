@@ -71,7 +71,7 @@ private fun controls(ctx: Context, torch: Torch, canWrite: Boolean, changed: () 
     fun dnd() = notifications.currentInterruptionFilter > NotificationManager.INTERRUPTION_FILTER_ALL
 
     // One tap switches where that can be done behind the panel; otherwise the phone's own switch opens.
-    fun flip(id: String, read: () -> Boolean, action: String) = ShadeSwitch.press(id, read, changed) { system(action) }
+    fun flip(id: String, read: () -> Boolean, action: String) = ShadeSwitch.press(id, read, changed, close) { system(action) }
     val wifiOn = safely { (ctx.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager).isWifiEnabled }
     val bluetoothOn = safely { @Suppress("DEPRECATION") (BluetoothAdapter.getDefaultAdapter()?.isEnabled == true) }
     val dataOn = safely { global("mobile_data") }

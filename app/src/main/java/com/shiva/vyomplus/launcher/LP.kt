@@ -191,6 +191,8 @@ object LP {
     val tideCover by bool("tideCover", true)
     val mediaSize by int("mediaSize", 100, 80..170)
     val autoClips by bool("autoClips", true)
+    val bigTiles by bool("bigTiles", true)
+    val tilesAdded by bool("tilesAdded", false)
     val quickSections by str("quickSections")
     val tileColumns by int("tileColumns", 4, 3..5)
     val tileShape by int("tileShape", 0, 0..2)

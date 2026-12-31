@@ -561,16 +561,43 @@ class Tide(private val service: AccessibilityService) {
                     buttons.add(RectF(end - dp(40f), 0f, end + dp(10f), notch.bottom) to { leave() })
                 }
                 val top = notch.bottom
-                val size = dp(42f)
+                // With the tall card, the picture and words grow to fill it and sit in the middle.
+                val roomy = LP.tideCover
+                val size = dp(if (roomy) 58f else 42f)
                 val picture = n.face ?: icon
-                var tx = x
+                val tx = if (picture != null) x + size + dp(12f) else x
+                val body = n.text.replace('\n', ' ')
+                fun wrapped(letters: Float, wide: Float, most: Int): List<String> {
+                    paint.textSize = dp(letters)
+                    var rest = body
+                    val out = ArrayList<String>()
+                    while (rest.isNotEmpty() && out.size < most) {
+                        var cutAt = paint.breakText(rest, true, wide, null).coerceAtLeast(1)
+                        if (cutAt < rest.length) rest.lastIndexOf(' ', cutAt).let { if (it > 0) cutAt = it }
+                        out.add(if (out.size == most - 1) rest else rest.take(cutAt))
+                        rest = rest.drop(cutAt).trim()
+                    }
+                    return out
+                }
+                val across = end - tx
+                val letters = when {
+                    !roomy -> 12.5f
+                    wrapped(20f, across, 9).size <= 1 -> 20f
+                    wrapped(17f, across, 9).size <= 2 -> 17f
+                    else -> 14.5f
+                }
+                val lines = if (roomy) wrapped(letters, across, if (letters > 15f) 2 else 3) else emptyList()
+                val step = letters * 1.32f
+                val block = maxOf(if (picture != null) size else 0f, dp(26f) + lines.size * dp(step))
+                val high = tall - dp(54f) - top
+                val from = if (roomy) top + maxOf(dp(2f), (high - block) / 2) else top + dp(10f)
                 if (picture != null) {
+                    val at = if (roomy) from + (block - size) / 2 else from
                     canvas.save()
-                    canvas.clipPath(Path().apply { addCircle(x + size / 2, top + dp(10f) + size / 2, size / 2, Path.Direction.CW) })
-                    picture.setBounds(x.toInt(), (top + dp(10f)).toInt(), (x + size).toInt(), (top + dp(10f) + size).toInt())
+                    canvas.clipPath(Path().apply { addCircle(x + size / 2, at + size / 2, size / 2, Path.Direction.CW) })
+                    picture.setBounds(x.toInt(), at.toInt(), (x + size).toInt(), (at + size).toInt())
                     picture.draw(canvas)
                     canvas.restore()
-                    tx = x + size + dp(10f)
                 }
                 val cover = LP.tideCover
                 class Act(val kind: String, val label: String, val fill: Int, val run: () -> Unit)
@@ -616,20 +643,13 @@ class Tide(private val service: AccessibilityService) {
                     }
                     room = at + dp(14f) - tx
                 }
-                canvas.words(paint, n.title, tx, top + dp(24f), if (cover) 16f else 14f, -1, room, bold = true)
-                var rest = n.text.replace('\n', ' ')
-                val letters = if (cover) 14f else 12.5f
-                var line2 = top + dp(if (cover) 46f else 42f)
-                repeat(if (cover) 4 else 2) { i ->
-                    if (rest.isNotEmpty()) {
-                        paint.textSize = dp(letters)
-                        var cutAt = paint.breakText(rest, true, room, null)
-                        if (cutAt < rest.length) rest.lastIndexOf(' ', cutAt).let { if (it > 0) cutAt = it }
-                        val last = i == (if (cover) 3 else 1)
-                        canvas.words(paint, if (last) rest else rest.take(cutAt), tx, line2, letters, 0xD9FFFFFF.toInt(), room)
-                        rest = rest.drop(cutAt).trim()
-                        line2 += dp(if (cover) 19f else 15f)
-                    }
+                if (roomy) {
+                    val words = from + (block - dp(26f) - lines.size * dp(step)) / 2
+                    canvas.words(paint, n.title, tx, words + dp(19f), 19f, -1, room, bold = true)
+                    lines.forEachIndexed { i, line -> canvas.words(paint, line, tx, words + dp(26f) + dp(step) * i + dp(letters), letters, 0xD9FFFFFF.toInt(), room) }
+                } else {
+                    canvas.words(paint, n.title, tx, top + dp(24f), 14f, -1, room, bold = true)
+                    wrapped(12.5f, room, 2).forEachIndexed { i, line -> canvas.words(paint, line, tx, top + dp(42f) + dp(15f) * i, 12.5f, 0xD9FFFFFF.toInt(), room) }
                 }
             }
             canvas.restore()

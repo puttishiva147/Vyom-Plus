@@ -59,7 +59,13 @@ private val DEFAULT_TILES = listOf(
     TileSpec("torch", false), TileSpec("rotation", false), TileSpec("dnd", false), TileSpec("ringer", false),
     TileSpec("location", false), TileSpec("saver", false), TileSpec("theme", false), TileSpec("screenshot", false),
     TileSpec("lock", false), TileSpec("shade", false), TileSpec("tv", false),
+    TileSpec("hotspot", false), TileSpec("record", false), TileSpec("dark", false), TileSpec("night", false),
+    TileSpec("datasaver", false), TileSpec("share", false), TileSpec("qr", false), TileSpec("cast", false),
+    TileSpec("display", false), TileSpec("sound", false), TileSpec("recents", false), TileSpec("power", false),
 )
+
+/** Drawn marks for tiles that have none of their own. */
+private val ICON_OF = mapOf("record" to "screenshot", "dark" to "theme", "night" to "sun", "datasaver" to "data", "share" to "cast", "qr" to "apps")
 
 private fun controls(ctx: Context, torch: Torch, canWrite: Boolean, changed: () -> Unit, close: () -> Unit, openSettings: () -> Unit): List<Control> {
     val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -120,7 +126,15 @@ private fun controls(ctx: Context, torch: Torch, canWrite: Boolean, changed: () 
         Control("power", "Power menu", null) { a11y(ctx, AccessibilityService.GLOBAL_ACTION_POWER_DIALOG, "Power menu") },
         // Screen recording has no API for apps; the system tile for it lives in the notification shade.
         Control("shade", "System panel", null) { close(); openShade(ctx) },
-        Control("hotspot", "Hotspot", null) { system(Settings.ACTION_WIRELESS_SETTINGS) },
+        Control("hotspot", "Hotspot", null) { close(); ShadeSwitch.tap(listOf("hotspot", "हॉटस्पॉट")) { system(Settings.ACTION_WIRELESS_SETTINGS) } },
+        Control("record", "Screen record", null) { close(); ShadeSwitch.tap(listOf("screen record", "screen recorder", "record screen", "स्क्रीन रिकॉर्ड")) { openShade(ctx) } },
+        Control("dark", "Dark mode", safely { ctx.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK == android.content.res.Configuration.UI_MODE_NIGHT_YES }) {
+            close(); ShadeSwitch.tap(listOf("dark theme", "dark mode", "गहरे रंग")) { system(Settings.ACTION_DISPLAY_SETTINGS) }
+        },
+        Control("night", "Night light", null) { close(); ShadeSwitch.tap(listOf("night light", "eye comfort", "eye care", "नाइट लाइट")) { system(Settings.ACTION_NIGHT_DISPLAY_SETTINGS) } },
+        Control("datasaver", "Data saver", null) { close(); ShadeSwitch.tap(listOf("data saver", "डेटा सेवर")) { system(Settings.ACTION_DATA_USAGE_SETTINGS) } },
+        Control("share", "Quick share", null) { close(); ShadeSwitch.tap(listOf("quick share", "nearby share", "क्विक शेयर")) { system(Settings.ACTION_BLUETOOTH_SETTINGS) } },
+        Control("qr", "QR scanner", null) { close(); ShadeSwitch.tap(listOf("qr code", "qr scanner", "scan qr", "क्यूआर")) { system(Settings.ACTION_SETTINGS) } },
         Control("cast", "Cast", null) { system(Settings.ACTION_CAST_SETTINGS) },
         Control("nfc", "NFC", null) { system(Settings.ACTION_NFC_SETTINGS) },
         Control("settings", "Vyom settings", null, openSettings),
@@ -144,6 +158,13 @@ fun QuickPanel(onClose: () -> Unit, onSettings: () -> Unit, top: Dp = 0.dp) {
     val all = controls(ctx, torch, canWrite, { tick++ }, onClose, onSettings).associateBy { it.id }
     val tiles = decodeTiles(LP.tiles, all.keys, DEFAULT_TILES)
     fun save(next: List<TileSpec>) = LP.putString("tiles", encodeTiles(next))
+    // Controls added by an update are put at the end of a list the person arranged earlier, once.
+    LaunchedEffect(Unit) {
+        if (!LP.tilesAdded) {
+            if (LP.tiles.isNotEmpty()) save(tiles + DEFAULT_TILES.filter { new -> tiles.none { it.id == new.id } })
+            LP.putBool("tilesAdded", true)
+        }
+    }
 
     val base = if (LP.cQuick != 0) Color(LP.cQuick) else Vx.Graphite
     var menu by remember { mutableStateOf(false) }
@@ -186,8 +207,16 @@ fun QuickPanel(onClose: () -> Unit, onSettings: () -> Unit, top: Dp = 0.dp) {
                     }
                     else -> {
             val columns = LP.tileColumns.coerceAtLeast(4)
-            val shown = if (expanded || editing) rest else rest.take(columns * 2)
-            if (shown.isNotEmpty()) Column(Modifier.fillMaxWidth()) {
+            val shown = rest
+            if (shown.isNotEmpty() && LP.bigTiles) Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                shown.chunked(2).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        row.forEach { spec -> WideKey(all.getValue(spec.id), tick, Modifier.weight(1f), onHold = { editing = true }) }
+                        if (row.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+            if (shown.isNotEmpty() && !LP.bigTiles) Column(Modifier.fillMaxWidth()) {
                 tileRows(shown, columns).forEach { row ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
                         row.forEach { spec ->
@@ -290,7 +319,7 @@ private fun WideKey(control: Control, tick: Int, modifier: Modifier, onHold: () 
         modifier.height(70.dp).clip(shape).background(fill).combinedClickable(onClick = { tapped(view, control) }, onLongClick = onHold).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        VIcon(tileIcons()[control.id] ?: control.id, ink, 24.dp)
+        VIcon(tileIcons()[control.id] ?: ICON_OF[control.id] ?: control.id, ink, 24.dp)
         Spacer(Modifier.width(12.dp))
         Column {
             Mono(control.label, ink, 13, maxLines = 1)
@@ -312,7 +341,7 @@ private fun RoundKey(control: Control, tick: Int, modifier: Modifier, size: Dp, 
         Box(
             (if (wide) Modifier.fillMaxWidth().padding(horizontal = 6.dp).height(size) else Modifier.size(size)).clip(shape).background(fill),
             contentAlignment = Alignment.Center,
-        ) { VIcon(tileIcons()[control.id] ?: control.id, ink, size * .46f) }
+        ) { VIcon(tileIcons()[control.id] ?: ICON_OF[control.id] ?: control.id, ink, size * .46f) }
         Spacer(Modifier.height(4.dp))
         Mono(control.label, if (active) Vx.Ivory else Vx.Dim, 9, maxLines = 1)
     }

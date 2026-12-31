@@ -804,7 +804,8 @@ private fun PanelPage() {
         Note("Vyom+ Navigation presses the phone's own tile behind the panel. If your phone's tile cannot be found, the phone's own switch opens instead.")
     }
     Card("Tiles") {
-        Range("Columns", "tileColumns", LP.tileColumns, 4..5)
+        Toggle("Large tiles with names", "bigTiles", LP.bigTiles)
+        Range("Columns (small tiles)", "tileColumns", LP.tileColumns, 4..5)
         Choice("Shape", listOf("Circle", "Rounded", "Square"), LP.tileShape) { LP.putInt("tileShape", it) }
         Note("Open the control centre and tap Edit tiles to add, remove, move or widen tiles.")
         Reset("Restore default tiles", "tiles")

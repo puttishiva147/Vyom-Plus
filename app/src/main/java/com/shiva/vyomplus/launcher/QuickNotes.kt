@@ -95,7 +95,7 @@ private fun load(ctx: Context): List<Jot> = try {
             }
         }
     }
-}.filter { !it.clip || System.currentTimeMillis() - it.time < CLIP_LIFE }
+        .filter { !it.clip || System.currentTimeMillis() - it.time < CLIP_LIFE }
 } catch (e: Exception) { emptyList() }
 
 private fun keep(ctx: Context, jots: List<Jot>) {

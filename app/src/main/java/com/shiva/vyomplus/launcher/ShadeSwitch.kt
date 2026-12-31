@@ -65,6 +65,29 @@ object ShadeSwitch {
         }, 20)
     }
 
+    /** For phone tiles whose state apps cannot read: press it behind the screen, or open [fallback] when it is not there. */
+    fun tap(words: List<String>, fallback: () -> Unit) {
+        val service = VyomPlusA11y.instance
+        if (service == null || busy || service.getSystemService(KeyguardManager::class.java).isKeyguardLocked) return fallback()
+        busy = true
+        main.postDelayed({
+            service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS)
+            var tries = 0
+            fun look() {
+                val tile = find(service, words)
+                if (tile == null && tries++ < 34) { main.postDelayed({ look() }, 60); return }
+                val ok = tile?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
+                main.postDelayed({
+                    if (Build.VERSION.SDK_INT >= 31) service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
+                    else service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
+                    busy = false
+                    if (!ok) main.postDelayed(fallback, 200)
+                }, if (ok) 450L else 0L)
+            }
+            main.postDelayed({ look() }, 110)
+        }, 250)
+    }
+
     /** The tile in the system's shade whose name matches, or the clickable thing around it. */
     private fun find(service: AccessibilityService, words: List<String>): AccessibilityNodeInfo? {
         val roots = try { service.windows.mapNotNull { it.root } } catch (e: RuntimeException) { emptyList() }

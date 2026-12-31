@@ -181,6 +181,7 @@ object LP {
     // control centre
     val tiles by str("tiles")
     val tileIcons by str("tileIcons")
+    val pullBelow by bool("pullBelow", true)
     val noteAlpha by int("noteAlpha", 72, 30..100)
     val noteGroup by bool("noteGroup", true)
     val noteActions by bool("noteActions", true)

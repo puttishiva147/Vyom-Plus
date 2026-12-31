@@ -98,7 +98,9 @@ class PullPanel(private val service: AccessibilityService) {
                 }
                 override fun onConfigurationChanged(newConfig: Configuration) { post { if (this in edges) this@PullPanel.show() } }
             }
-            windows.addView(view, params(screen.widthPixels / 2, bar, if (left) Gravity.START else Gravity.END))
+            // A swipe that starts under the status bar never reaches the phone's own shade.
+            val reach = if (LP.pullBelow) bar + (24 * screen.density).toInt() else bar
+            windows.addView(view, params(screen.widthPixels / 2, reach, if (left) Gravity.START else Gravity.END))
             edges.add(view)
         }
     }

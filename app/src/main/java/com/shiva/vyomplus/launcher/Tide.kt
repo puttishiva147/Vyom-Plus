@@ -190,7 +190,7 @@ class Tide(private val service: AccessibilityService) {
                         val secret = fresh.private || fresh.pkg in LP.lockedApps
                         say(News(
                             if (secret) fresh.app else fresh.title.ifBlank { fresh.app }, if (secret) "New notification" else fresh.text,
-                            icon(fresh.pkg), fresh.open, fresh.app, fresh.key, big = fresh.loud,
+                            icon(fresh.pkg), fresh.open, fresh.app, fresh.key, big = fresh.loud || fresh.canReply,
                             reply = !secret && fresh.canReply, actions = if (secret) emptyList() else fresh.buttons,
                             face = if (secret) null else fresh.face,
                         ))
@@ -290,7 +290,7 @@ class Tide(private val service: AccessibilityService) {
             view.enter()
         }
         // Longer than Android's own popup, so that one is never uncovered. A call stays while it rings.
-        if (n.call == null) main.postDelayed(forget, if (n.big) 7000L else 3200L)
+        if (n.call == null) main.postDelayed(forget, if (n.big) 9500L else 3200L)
     }
 
     private fun dropCard() {
@@ -623,6 +623,9 @@ class Tide(private val service: AccessibilityService) {
             else intent.send()
         } catch (e: PendingIntent.CanceledException) {}
     }
+
+    /** A tap on the notch itself, passed on by the strip that covers the status bar. */
+    fun openPanel() { if (rim != null) open() }
 
     private fun open() {
         if (sheet != null) return

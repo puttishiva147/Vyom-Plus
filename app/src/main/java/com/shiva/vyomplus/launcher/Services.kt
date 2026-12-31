@@ -46,6 +46,7 @@ class VyomPlusA11y : AccessibilityService() {
     private var listening = false
     private var orb: Orb? = null
     private var tide: Tide? = null
+    fun tapNotch() { tide?.openPanel() }
 
     private var pull: PullPanel? = null
 

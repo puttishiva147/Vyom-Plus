@@ -48,15 +48,14 @@ private fun picture(drawable: Drawable) = Bitmap.createBitmap(96, 96, Bitmap.Con
 private fun Line(text: String, color: Color, size: Int, lines: Int, modifier: Modifier = Modifier, bold: Boolean = false) =
     Text(text, modifier, color = color, fontSize = size.sp, fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal, maxLines = lines, overflow = TextOverflow.Ellipsis)
 
-/** A round button with a drawn mark: a cross, or a broom-like sweep for clearing everything. */
+/** A round button with a drawn cross. */
 @Composable
-private fun Round(label: String, clear: Boolean, onClick: () -> Unit) {
+private fun Round(label: String, onClick: () -> Unit) {
     Box(Modifier.size(46.dp).clip(CircleShape).background(Color(0xFF1C1C20)).clickable(onClick = onClick).semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
         Canvas(Modifier.size(18.dp)) {
             val w = size.width
             fun line(a: Float, b: Float, c: Float, d: Float) = drawLine(Color.White, Offset(a * w, b * w), Offset(c * w, d * w), w * .1f, StrokeCap.Round)
-            if (clear) { line(.05f, .2f, .95f, .2f); line(.15f, .5f, .8f, .5f); line(.25f, .8f, .65f, .8f) }
-            else { line(.15f, .15f, .85f, .85f); line(.85f, .15f, .15f, .85f) }
+            line(.15f, .15f, .85f, .85f); line(.85f, .15f, .15f, .85f)
         }
     }
 }
@@ -66,13 +65,14 @@ private fun Round(label: String, clear: Boolean, onClick: () -> Unit) {
 fun NotePanel(onClose: () -> Unit, top: Dp = 0.dp) {
     val ctx = LocalContext.current
     val all by NotifCounts.notes.collectAsState()
-    val notes = all.filter { it.pkg !in LP.hidden }
+    val notes = all.filter { it.pkg !in LP.hidden && (LP.noteOngoing || !it.ongoing) }
+    val card = Color(0xFF1C1C21).copy(alpha = (LP.noteAlpha / 100f + .12f).coerceAtMost(1f))
     val soft = Color(0xFF9A9AA3)
     fun send(intent: PendingIntent?) {
         try { intent?.send() } catch (e: PendingIntent.CanceledException) {}
         onClose()
     }
-    Box(Modifier.fillMaxSize().background(Color(0xFF0A0A0C)).pointerInput(Unit) { detectTapGestures { onClose() } }) {
+    Box(Modifier.fillMaxSize().background(Color(0xFF0A0A0C).copy(alpha = LP.noteAlpha / 100f)).pointerInput(Unit) { detectTapGestures { onClose() } }) {
         Column(
             Modifier.fillMaxSize().statusBarsPadding().padding(top = top).verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -82,17 +82,23 @@ fun NotePanel(onClose: () -> Unit, top: Dp = 0.dp) {
                     Line("Notifications", Color.White, 28, 1, bold = true)
                     Line(if (notes.isEmpty()) "All caught up" else "${notes.size} waiting", soft, 13, 1)
                 }
-                if (notes.any { !it.ongoing }) Round("Clear all", true) { notes.filter { !it.ongoing }.forEach { NotifListener.dismiss(it.key) } }
-                Round("Close", false, onClose)
+                Round("Close", onClose)
             }
+            if (notes.isNotEmpty()) Box(
+                Modifier.align(Alignment.End).clip(CircleShape).background(Color(0x2EFFFFFF)).clickable {
+                    val clearable = notes.filter { !it.ongoing }
+                    if (clearable.isEmpty()) toast(ctx, "These are still running and cannot be cleared") else clearable.forEach { NotifListener.dismiss(it.key) }
+                }.padding(horizontal = 20.dp, vertical = 11.dp),
+            ) { Line("Clear all", Color.White, 14, 1, bold = true) }
             if (notes.isEmpty()) Box(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Color(0xFF17171A))
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(card)
                     .clickable { open(ctx, Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)); onClose() }.padding(20.dp),
             ) { Line("Nothing new. If this is always empty, tap here to allow notification access.", soft, 14, 3) }
-            notes.groupBy { it.pkg }.forEach { (pkg, group) ->
-                key(pkg) {
+            notes.groupBy { if (LP.noteGroup) it.pkg else it.key }.forEach { (groupKey, group) ->
+                val pkg = group.first().pkg
+                key(groupKey) {
                     val app = remember { try { picture(ctx.packageManager.getApplicationIcon(pkg)) } catch (e: Exception) { null } }
-                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Color(0xFF17171A)).padding(vertical = 8.dp)) {
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(card).padding(vertical = 8.dp)) {
                         Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                             app?.let { Image(it, null, Modifier.size(24.dp)) }
                             Spacer(Modifier.width(10.dp))
@@ -119,7 +125,7 @@ fun NotePanel(onClose: () -> Unit, top: Dp = 0.dp) {
                                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                         if (!secret && n.title.isNotBlank()) Line(n.title, Color.White, 15, 1, bold = true)
                                         Line(if (secret) "New notification" else n.text, Color(0xFFC9C9CF), 13, 2)
-                                        if (!secret && (n.canReply || n.buttons.isNotEmpty())) Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                                        if (LP.noteActions && !secret && (n.canReply || n.buttons.isNotEmpty())) Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                                             val tint = LocalAccent.current
                                             if (n.canReply) Line("Reply", tint, 13, 1, Modifier.clickable {
                                                 VyomPlusA11y.instance?.let { ReplyBox.show(it, n.key, n.title.ifBlank { n.app }, n.text); onClose() }

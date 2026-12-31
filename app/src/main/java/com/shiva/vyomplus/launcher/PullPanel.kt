@@ -57,6 +57,7 @@ class PullPanel(private val service: AccessibilityService) {
     private var panel: View? = null
     private var homeKey: BroadcastReceiver? = null
     private var owner: PanelOwner? = null
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
 
     private fun params(w: Int, h: Int, at: Int = Gravity.END, keys: Boolean = false) = WindowManager.LayoutParams(
         w, h, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
@@ -82,10 +83,16 @@ class PullPanel(private val service: AccessibilityService) {
         for (left in listOf(true, false)) {
             val view = object : View(service) {
                 private var downY = 0f
+                private var pulled = false
                 override fun onTouchEvent(event: MotionEvent): Boolean {
                     when (event.actionMasked) {
-                        MotionEvent.ACTION_DOWN -> downY = event.rawY
-                        MotionEvent.ACTION_MOVE -> if (event.rawY - downY > 14 * screen.density) open(left)
+                        MotionEvent.ACTION_DOWN -> { downY = event.rawY; pulled = false }
+                        MotionEvent.ACTION_MOVE -> if (event.rawY - downY > 10 * screen.density) { pulled = true; open(left) }
+                        // Some phones open their shade as the finger lifts, or take the touch away to do it.
+                        MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
+                            if (pulled) sendShadeAway()
+                            else if (event.actionMasked == MotionEvent.ACTION_UP && kotlin.math.abs(event.rawX - screen.widthPixels / 2) < 48 * screen.density)
+                                VyomPlusA11y.instance?.tapNotch()
                     }
                     return true
                 }
@@ -105,6 +112,10 @@ class PullPanel(private val service: AccessibilityService) {
     /** Some phones pull their own shade down from the same swipe; it is sent away again. */
     private fun dismissSystemShade() {
         if (Build.VERSION.SDK_INT >= 31) service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
+    }
+
+    private fun sendShadeAway() {
+        for (after in longArrayOf(0, 120, 300, 550, 850, 1300)) main.postDelayed(::dismissSystemShade, after)
     }
 
     private fun open(left: Boolean) {
@@ -131,7 +142,12 @@ class PullPanel(private val service: AccessibilityService) {
                 setContent { VyomPlusTheme { Sliding { if (left) NotePanel(::close, top) else QuickPanel(onClose = ::close, onSettings = ::settings, top = top) } } }
             })
         }
-        try { windows.addView(view, params(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT, keys = true)) }
+        val window = params(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT, keys = true)
+        if (left && Build.VERSION.SDK_INT >= 31) {
+            window.flags = window.flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
+            window.blurBehindRadius = (24 * screen.density).toInt()
+        }
+        try { windows.addView(view, window) }
         catch (e: Exception) { com.shiva.vyomplus.Health.note(service, "panel", e); life.end(); return }
         view.requestFocus()
         // Home and Recents do not send a key, only this notice.
@@ -140,8 +156,7 @@ class PullPanel(private val service: AccessibilityService) {
         }
         panel = view
         owner = life
-        dismissSystemShade()
-        view.postDelayed(::dismissSystemShade, 350)
+        sendShadeAway()
     }
 
     fun close() {

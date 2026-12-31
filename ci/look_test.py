@@ -97,6 +97,6 @@ sheet = Image.new("RGB", (270 * len(SHOTS) + 6 * len(SHOTS), 600), (255, 0, 255)
 for i, s in enumerate(SHOTS): sheet.paste(s, (i * 276, 0))
 for q in (60, 50, 40, 30, 22, 16, 12):
     b = io.BytesIO(); sheet.save(b, "JPEG", quality=q); data = base64.b64encode(b.getvalue()).decode()
-    if len(data) <= 28000: break
+    if len(data) <= 22000: break
 for i in range((len(data) + 3999) // 4000):
     print(f"::notice title=shot {i:02d}::{data[i*4000:(i+1)*4000]}", flush=True)

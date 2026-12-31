@@ -103,15 +103,16 @@ class OrbitWheel(
         describe()
     }
 
-    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) { post(::report) }
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) { postDelayed(::report, 400) }
 
     /** Positions for tests, in screen pixels; nothing personal. */
     private fun report() {
         if (count == 0) return
         val f = spot(0f)
         val n = spot(step)
-        Log.d("VyomWheel", "geom front=${f.x.toInt()},${f.y.toInt()} next=${n.x.toInt()},${n.y.toInt()} tabs=" +
-            tabRects().joinToString(";") { "${it.centerX().toInt()},${it.centerY().toInt()}" })
+        val at = IntArray(2).also(::getLocationOnScreen)
+        fun point(x: Float, y: Float) = "${x.toInt() + at[0]},${y.toInt() + at[1]}"
+        Log.d("VyomWheel", "geom front=${point(f.x, f.y)} next=${point(n.x, n.y)} tabs=" + tabRects().joinToString(";") { point(it.centerX(), it.centerY()) })
     }
 
     private fun say() {
@@ -202,9 +203,9 @@ class OrbitWheel(
         canvas.drawPath(tray, paint)
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = dp(1f)
-        paint.color = white(.16f)
+        paint.color = white(.28f)
         canvas.drawPath(tray, paint)
-        paint.color = white(.09f)
+        paint.color = white(.14f)
         canvas.drawPath(ring(1f), paint)
         canvas.drawPath(ring(.62f), paint)
 

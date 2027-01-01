@@ -62,8 +62,7 @@ import kotlin.math.roundToInt
 internal class Control(val id: String, val label: String, val isOn: (() -> Boolean)?, val press: () -> Unit)
 
 private val DEFAULT_TILES = listOf(
-    TileSpec("vani", false),
-    TileSpec("wifi", false), TileSpec("data", false), TileSpec("bluetooth", false), TileSpec("airplane", false),
+    TileSpec("wifi", false), TileSpec("data", false), TileSpec("bluetooth", false), TileSpec("vani", false), TileSpec("airplane", false),
     TileSpec("people", false),
     TileSpec("torch", false), TileSpec("rotation", false), TileSpec("dnd", false), TileSpec("ringer", false),
     TileSpec("location", false), TileSpec("saver", false), TileSpec("theme", false), TileSpec("screenshot", false),
@@ -178,6 +177,15 @@ fun QuickPanel(onClose: () -> Unit, onSettings: () -> Unit, top: Dp = 0.dp) {
         if (!LP.vaniTile) {
             if (LP.tiles.isNotEmpty()) save(listOf(TileSpec("vani", false)) + decodeTiles(LP.tiles, all.keys, DEFAULT_TILES).filter { it.id != "vani" })
             LP.putBool("vaniTile", true)
+        }
+        // Wi-Fi, mobile data and Bluetooth lead; Vani follows them.
+        if (!LP.vaniPlace) {
+            if (LP.tiles.isNotEmpty()) {
+                val now = decodeTiles(LP.tiles, all.keys, DEFAULT_TILES)
+                val first = listOf("wifi", "data", "bluetooth", "vani").mapNotNull { id -> now.firstOrNull { it.id == id } }
+                save(first + now.filter { it !in first })
+            }
+            LP.putBool("vaniPlace", true)
         }
     }
 
@@ -458,21 +466,22 @@ private fun MediaCard(tick: Int, modifier: Modifier) {
     val meta = remember(tick) { player?.metadata }
     val allowed = remember(tick) { notificationListenerOn(ctx) }
     GlassCard(modifier) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        // The name gets a line of its own; the buttons sit under it.
+        Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             VIcon("music", LocalAccent.current, 24.dp)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Mono(meta?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: if (allowed) "Nothing playing" else "Media controls", Vx.Ivory, 13, maxLines = 1)
-                Mono(meta?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: if (allowed) "" else "Needs permission", Vx.Dim, 10, maxLines = 1)
+                Mono(meta?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: if (allowed) "Nothing playing" else "Media controls", Vx.Ivory, 14, maxLines = 1)
+                Mono(meta?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: if (allowed) "" else "Needs permission", Vx.Dim, 11, maxLines = 1)
             }
             if (!allowed) VxButton("Allow", accent = true) { open(ctx, Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
-            else Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconKey("prev", (40 * LP.mediaSize / 100).dp, Color.Transparent, Vx.Ivory) { player?.transportControls?.skipToPrevious() }
-                IconKey(if (playing) "pause" else "playSolid", (46 * LP.mediaSize / 100).dp, LocalAccent.current, onColor(LocalAccent.current)) {
-                    if (playing) player?.transportControls?.pause() else player?.transportControls?.play()
-                }
-                IconKey("next", (40 * LP.mediaSize / 100).dp, Color.Transparent, Vx.Ivory) { player?.transportControls?.skipToNext() }
+        }
+        if (allowed) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+            IconKey("prev", (40 * LP.mediaSize / 100).dp, Color.Transparent, Vx.Ivory) { player?.transportControls?.skipToPrevious() }
+            IconKey(if (playing) "pause" else "playSolid", (46 * LP.mediaSize / 100).dp, LocalAccent.current, onColor(LocalAccent.current)) {
+                if (playing) player?.transportControls?.pause() else player?.transportControls?.play()
             }
+            IconKey("next", (40 * LP.mediaSize / 100).dp, Color.Transparent, Vx.Ivory) { player?.transportControls?.skipToNext() }
         }
     }
 }

@@ -811,6 +811,7 @@ private fun PanelPage() {
         Toggle("Vibrate", "keyVibrate", LP.keyVibrate)
         Toggle("Sound", "keySound", LP.keySound)
         Toggle("Word suggestions", "keySuggest", LP.keySuggest)
+        Toggle("Auto-correction", "keyCorrect", LP.keyCorrect)
         Toggle("Capital at the start", "keyCaps", LP.keyCaps)
         Toggle("Two spaces make a full stop", "keyPeriod", LP.keyPeriod)
         Note("Slide on the space bar to move the cursor, and left from delete to remove words. Hold a letter for more. Colours follow the Vyom+ theme.")

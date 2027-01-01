@@ -40,6 +40,24 @@ object VaniCursor {
 
     private val idle = Runnable { stop() }
 
+    private val glass = object : Runnable {
+        override fun run() {
+            val s = service ?: return
+            Frost.shot(s) { picture -> dock?.let { it.glass = picture; it.invalidate() } }
+            main.postDelayed(this, 2500)
+        }
+    }
+
+    /** Closing by choice: the pointer breaks into sparks first. */
+    private fun leave() {
+        val pointer = sky ?: return stop()
+        voice?.stop()
+        pointer.burst(46)
+        pointer.leaving = SystemClock.uptimeMillis()
+        dock?.animate()?.alpha(0f)?.translationY(60f)?.setDuration(300)?.start()
+        main.postDelayed({ if (sky === pointer) stop() }, 480)
+    }
+
     fun start(s: AccessibilityService) {
         if (active) return
         if (s.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) { toast(s, "Allow the microphone for Vani first"); return }
@@ -64,6 +82,10 @@ object VaniCursor {
             return toast(s, "The cursor could not be shown")
         }
         service = s; sky = pointer; dock = bar; dockSpot = spot
+        bar.alpha = 0f; bar.translationY = 90 * d; bar.scaleX = .6f; bar.scaleY = .6f
+        bar.animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f).setStartDelay(650).setDuration(520)
+            .setInterpolator(android.view.animation.OvershootInterpolator(1.3f)).start()
+        main.post(glass)
         Vani.hand = ::reach
         Vani.tell = { say(it) }
         voice = VoiceController(
@@ -80,6 +102,7 @@ object VaniCursor {
     fun stop() {
         val s = service ?: return
         main.removeCallbacks(idle)
+        main.removeCallbacks(glass)
         voice?.stop(); voice = null
         tts?.shutdown(); tts = null
         val windows = s.getSystemService(Context.WINDOW_SERVICE) as WindowManager
@@ -126,7 +149,7 @@ object VaniCursor {
         val move = Regex("^(?:(?:move|cursor|go) )?(up|down|left|right|upar|niche|neeche|baaye|daaye|center|centre|beech)(?: (?:side|me|mein|thoda|more|jao))*$").find(q)
         val moveAsked = move != null && (q.startsWith("move") || q.startsWith("cursor") || q.startsWith("go ") || !q.contains(' ') || q.endsWith("jao") || q.endsWith("thoda"))
         when {
-            q in listOf("stop", "close", "exit", "stop listening", "close cursor", "cursor off", "cursor band", "band", "bas", "ruk jao") -> stop()
+            q in listOf("stop", "close", "exit", "stop listening", "close cursor", "cursor off", "cursor band", "band", "bas", "ruk jao") -> leave()
             number != null && number in 1..numbers.size -> { val box = numbers[number - 1]; numbers(emptyList()); reach(box, "Tap $number") { gesture(box.exactCenterX(), box.exactCenterY(), 60) } }
             moveAsked -> {
                 val w = s.resources.displayMetrics.widthPixels.toFloat()
@@ -234,11 +257,62 @@ object VaniCursor {
         var listening = false
         var badges: List<Rect> = emptyList()
         private val origin = IntArray(2)
+        private val born = SystemClock.uptimeMillis()
+        var leaving = 0L
+
+        private class Spark(var x: Float, var y: Float, var vx: Float, var vy: Float, val size: Float, val white: Boolean, var life: Float = 1f)
+        private val sparks = ArrayList<Spark>()
+        private val random = java.util.Random()
+        // The dust that gathers into the pointer when it arrives: angle, distance, delay, size.
+        private val dust = Array(110) { floatArrayOf(random.nextFloat() * 6.283f, (90 + random.nextFloat() * 330) * d, random.nextFloat() * .3f, (1f + random.nextFloat() * 2.6f) * d) }
+
+        fun burst(count: Int) {
+            repeat(count) {
+                if (sparks.size > 160) return
+                val a = random.nextFloat() * 6.283f
+                val speed = (1.5f + random.nextFloat() * 5f) * d
+                sparks.add(Spark(x0, y0, kotlin.math.cos(a) * speed, kotlin.math.sin(a) * speed, (1.2f + random.nextFloat() * 2.2f) * d, random.nextInt(3) == 0))
+            }
+            invalidate()
+        }
+
+        private fun arrive(c: Canvas, age: Long) {
+            val all = age / 900f
+            if (all < 1.25f) {
+                paint.style = Paint.Style.STROKE; paint.strokeCap = Paint.Cap.ROUND
+                dust.forEachIndexed { i, p ->
+                    val t = ((all - p[2]) / .7f).coerceIn(0f, 1f)
+                    if (t <= 0f || t >= 1f) return@forEachIndexed
+                    fun at(u: Float): PointF {
+                        val left = (1 - u) * (1 - u) * (1 - u)
+                        val a = p[0] + (1 - left) * 2.6f
+                        return PointF(x0 + kotlin.math.cos(a) * p[1] * left, y0 + kotlin.math.sin(a) * p[1] * left)
+                    }
+                    val head = at(t)
+                    val tail = at((t - .07f).coerceAtLeast(0f))
+                    paint.strokeWidth = p[3]
+                    paint.color = shade(if (i % 4 == 0) Color.WHITE else accent, (255 * (t * 3).coerceAtMost(1f)).toInt())
+                    c.drawLine(tail.x, tail.y, head.x, head.y, paint)
+                }
+                paint.strokeCap = Paint.Cap.BUTT
+            }
+            val wave = (age - 780) / 700f
+            if (wave in 0f..1f) {
+                val out = 1 - (1 - wave) * (1 - wave)
+                paint.style = Paint.Style.STROKE
+                for (i in 0..2) {
+                    val w = (out - i * .14f).coerceAtLeast(0f)
+                    paint.strokeWidth = (3.5f - i) * d * (1 - wave)
+                    paint.color = shade(if (i == 0) Color.WHITE else accent, (230 * (1 - wave)).toInt())
+                    c.drawCircle(x0, y0, w * 170 * d, paint)
+                }
+            }
+        }
 
         fun glide(x: Float, y: Float, what: String) {
             toX = x; toY = y; label = what; labelUntil = SystemClock.uptimeMillis() + 1800; invalidate()
         }
-        fun ripple() { tapped = SystemClock.uptimeMillis(); invalidate() }
+        fun ripple() { tapped = SystemClock.uptimeMillis(); burst(16) }
 
         private fun shade(color: Int, alpha: Int) = (color and 0xFFFFFF) or (alpha.coerceIn(0, 255) shl 24)
 
@@ -256,6 +330,21 @@ object VaniCursor {
             x0 += (toX - x0) * step
             y0 += (toY - y0) * step
             val moving = kotlin.math.hypot(toX - x0, toY - y0) > 2 * d
+            val age = now - born
+            if (age < 1500) arrive(c, age)
+            if (age in 800L..860L && sparks.size < 20) burst(40)
+            if (moving && sparks.size < 90) sparks.add(Spark(x0, y0, (random.nextFloat() - .5f) * 2 * d, (random.nextFloat() - .2f) * 2 * d, (1f + random.nextFloat() * 2f) * d, random.nextInt(4) == 0, .8f))
+            val pace = (step / .14f).coerceIn(.2f, 3f)
+            paint.style = Paint.Style.FILL
+            val it = sparks.iterator()
+            while (it.hasNext()) {
+                val p = it.next()
+                p.life -= .025f * pace
+                if (p.life <= 0f) { it.remove(); continue }
+                p.x += p.vx * pace; p.y += p.vy * pace; p.vx *= .94f; p.vy = p.vy * .94f + .06f * d
+                paint.color = shade(if (p.white) Color.WHITE else accent, (255 * p.life).toInt())
+                c.drawCircle(p.x, p.y, p.size * (.4f + .6f * p.life), paint)
+            }
             if (moving) trail.addLast(PointF(x0, y0))
             if (!moving || trail.size > 16) trail.removeFirstOrNull()
 
@@ -275,6 +364,13 @@ object VaniCursor {
             val bob = if (moving) 0f else kotlin.math.sin(now / 420.0).toFloat() * 3 * d
             val x = x0
             val y = y0 + bob
+            // It pops in with a little overshoot once the dust has gathered, and shrinks away when closed.
+            val grown = ((age - 620) / 480f).coerceIn(0f, 1f) - 1f
+            var size = 1f + grown * grown * (2.7f * grown + 1.7f)
+            if (leaving > 0) size *= (1f - (now - leaving) / 220f).coerceIn(0f, 1f)
+            if (size <= .01f) { postInvalidateOnAnimation(); return }
+            c.save()
+            c.scale(size, size, x, y)
             val glow = (26 + level * 22) * d
             paint.shader = RadialGradient(x, y, glow, intArrayOf(shade(accent, 150), shade(accent, 0)), null, Shader.TileMode.CLAMP)
             c.drawCircle(x, y, glow, paint)
@@ -305,6 +401,7 @@ object VaniCursor {
             paint.style = Paint.Style.STROKE; paint.strokeWidth = 1.5f * d; paint.color = 0xCC000000.toInt()
             c.drawPath(arrow, paint)
             paint.pathEffect = null
+            c.restore()
 
             if (label.isNotEmpty() && now < labelUntil) {
                 paint.style = Paint.Style.FILL; paint.textSize = 12 * d; paint.textAlign = Paint.Align.LEFT
@@ -326,6 +423,8 @@ object VaniCursor {
         var line = "Listening…"
         var level = 0f
         var listening = false
+        var glass: Bitmap? = null
+        private val corners = IntArray(2)
         private var downX = 0f
         private var downY = 0f
         private var startX = 0
@@ -335,7 +434,22 @@ object VaniCursor {
         override fun onDraw(c: Canvas) {
             val w = width.toFloat()
             val h = height.toFloat()
-            paint.style = Paint.Style.FILL; paint.color = 0xF2141419.toInt(); c.drawRoundRect(0f, 0f, w, h, h / 2, h / 2, paint)
+            paint.style = Paint.Style.FILL
+            val behind = glass
+            if (behind != null) {
+                // Frosted glass: the part of the blurred screen that lies under the bar, then a light tint.
+                getLocationOnScreen(corners)
+                val sx = behind.width / resources.displayMetrics.widthPixels.toFloat()
+                val sy = behind.height / resources.displayMetrics.heightPixels.toFloat()
+                val from = android.graphics.Rect((corners[0] * sx).toInt(), (corners[1] * sy).toInt(), ((corners[0] + w) * sx).toInt(), ((corners[1] + h) * sy).toInt())
+                c.save()
+                c.clipPath(Path().apply { addRoundRect(0f, 0f, w, h, h / 2, h / 2, Path.Direction.CW) })
+                paint.color = Color.BLACK; c.drawBitmap(behind, from, RectF(0f, 0f, w, h), paint)
+                c.restore()
+            }
+            paint.color = if (behind != null) 0x99141419.toInt() else 0xE6141419.toInt(); c.drawRoundRect(0f, 0f, w, h, h / 2, h / 2, paint)
+            paint.shader = LinearGradient(0f, 0f, 0f, h, 0x33FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP)
+            c.drawRoundRect(0f, 0f, w, h, h / 2, h / 2, paint); paint.shader = null
             paint.style = Paint.Style.STROKE; paint.strokeWidth = d; paint.color = accent; c.drawRoundRect(d, d, w - d, h - d, h / 2, h / 2, paint)
             paint.style = Paint.Style.FILL
             val cx = h / 2
@@ -370,7 +484,7 @@ object VaniCursor {
                     }
                 }
                 MotionEvent.ACTION_UP -> if (!dragged) {
-                    if (e.x > width - height) stop()
+                    if (e.x > width - height) leave()
                     else if (listening) { voice?.stop(); listening = false; level = 0f; line = "Tap the mic to speak"; sky?.listening = false; invalidate() }
                     else { touch(); voice?.start("en-IN") }
                 }

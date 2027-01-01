@@ -54,6 +54,10 @@ private val COMMON = ("the you and that for are with this have not but was can w
     "hai haan nahi kya kar karo raha rahe rahi tha thi aap tum main hum mera tera apna kaise kahan kyun abhi phir bhi aur lekin accha theek bhai yaar " +
     "ghar kaam kal aaj baat bolo batao dekho chalo milte matlab wala wali kuch bahut thoda").split(' ')
 
+private val SLIPS = ("teh:the adn:and nad:and hte:the taht:that thier:their recieve:receive dont:don't cant:can't wont:won't im:I'm ive:I've didnt:didn't doesnt:doesn't isnt:isn't " +
+    "youre:you're thats:that's whats:what's plz:please pls:please wich:which becuase:because beacuse:because definately:definitely seperate:separate occured:occurred untill:until " +
+    "tommorow:tomorrow tommorrow:tomorrow freind:friend beleive:believe wierd:weird alot:a\u00a0lot backround:background proper:proper nhi:nahi").split(' ').associate { it.substringBefore(':') to it.substringAfter(':').replace('\u00a0', ' ') }
+
 class VyomKeyboard : InputMethodService() {
     private var keys: Board? = null
     private var voice: VoiceController? = null
@@ -78,7 +82,7 @@ class VyomKeyboard : InputMethodService() {
         keys?.start(info)
     }
 
-    override fun onFinishInputView(finishingInput: Boolean) { voice?.stop(); keys?.stop(); super.onFinishInputView(finishingInput) }
+    override fun onFinishInputView(finishingInput: Boolean) { voice?.stop(); currentInputConnection?.finishComposingText(); keys?.listening(false, null); keys?.stop(); super.onFinishInputView(finishingInput) }
 
     override fun onEvaluateFullscreenMode() = false
 
@@ -94,12 +98,14 @@ class VyomKeyboard : InputMethodService() {
         }
         val v = voice ?: VoiceController(
             this,
-            onPartial = { keys?.hearing(it) },
+            // The words appear in the box as they are spoken.
+            onPartial = { currentInputConnection?.setComposingText(it, 1); keys?.hearing(it) },
             onFinal = { heard -> currentInputConnection?.commitText(heard.first() + " ", 1); keys?.hearing("") },
             onLevel = {},
             onState = { on, problem -> keys?.listening(on, problem) },
         ).also { voice = it }
-        if (keys?.mic == true) v.stop().also { keys?.listening(false, null) } else v.start("en-IN")
+        if (keys?.mic == true) { v.stop(); currentInputConnection?.finishComposingText(); keys?.listening(false, null) }
+        else v.start(if (keys?.hindi == true) "hi-IN" else "en-IN")
     }
 }
 
@@ -121,6 +127,53 @@ private class Board(private val ime: VyomKeyboard) : View(ime) {
     private var heard = ""
     var mic = false
         private set
+    val hindi get() = panel == Panel.HINDI || panel == Panel.HINDI2
+
+    // ---- auto-correction: the phone's spell checker, a few common slips, and swapped or doubled letters
+    private var plain = false
+    private var checked = ""
+    private var better: String? = null
+    private var undo: Pair<String, String>? = null
+    private val refused = HashSet<String>()
+    private var checker: android.view.textservice.SpellCheckerSession? = null
+
+    private val spelled = object : android.view.textservice.SpellCheckerSession.SpellCheckerSessionListener {
+        override fun onGetSuggestions(results: Array<out android.view.textservice.SuggestionsInfo>?) {}
+        override fun onGetSentenceSuggestions(results: Array<out android.view.textservice.SentenceSuggestionsInfo>?) {
+            val info = results?.firstOrNull()?.takeIf { it.suggestionsCount > 0 }?.getSuggestionsInfoAt(0) ?: return
+            val typo = info.suggestionsAttributes and android.view.textservice.SuggestionsInfo.RESULT_ATTR_LOOKS_LIKE_TYPO != 0
+            better = if (typo && info.suggestionsCount > 0) info.getSuggestionAt(0) else null
+        }
+    }
+
+    private fun check(word: String) {
+        if (!LP.keyCorrect || secret || plain || word.length < 3) return
+        if (checker == null) checker = try {
+            ime.getSystemService(android.view.textservice.TextServicesManager::class.java)?.newSpellCheckerSession(null, java.util.Locale.ENGLISH, spelled, false)
+        } catch (e: Exception) { null }
+        checked = word.lowercase(); better = null
+        try { checker?.getSentenceSuggestions(arrayOf(android.view.textservice.TextInfo(word)), 3) } catch (e: Exception) {}
+    }
+
+    private fun correction(word: String): String? {
+        val low = word.lowercase()
+        if (low in refused || word.drop(1).any { it.isUpperCase() }) return null
+        val fixed = SLIPS[low] ?: run {
+            if (low.length < 3 || low in COMMON || words.getInt("w_$low", 0) >= 3) return null
+            better?.takeIf { checked == low && kotlin.math.abs(it.length - low.length) <= 2 && !it.contains(' ') }
+                ?: COMMON.firstOrNull { low.length >= 4 && slip(low, it) }
+        } ?: return null
+        return if (word.first().isUpperCase()) fixed.replaceFirstChar { it.uppercase() } else fixed
+    }
+
+    /** Two neighbouring letters swapped, or one letter typed twice. */
+    private fun slip(typed: String, real: String): Boolean {
+        if (typed.length == real.length) {
+            val off = typed.indices.filter { typed[it] != real[it] }
+            return off.size == 2 && off[1] == off[0] + 1 && typed[off[0]] == real[off[1]] && typed[off[1]] == real[off[0]]
+        }
+        return typed.length == real.length + 1 && (1 until typed.length).any { typed[it] == typed[it - 1] && typed.removeRange(it, it + 1) == real }
+    }
 
     private var rows: List<List<Key>> = emptyList()
     private val toolbar = ArrayList<Key>()
@@ -159,6 +212,9 @@ private class Board(private val ime: VyomKeyboard) : View(ime) {
         action = if (info.imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION != 0) EditorInfo.IME_ACTION_NONE else info.imeOptions and EditorInfo.IME_MASK_ACTION
         panel = if (kind == InputType.TYPE_CLASS_NUMBER || kind == InputType.TYPE_CLASS_PHONE || kind == InputType.TYPE_CLASS_DATETIME) Panel.SYMBOLS else Panel.LETTERS
         shift = 0
+        undo = null
+        plain = kind != InputType.TYPE_CLASS_TEXT || variation == InputType.TYPE_TEXT_VARIATION_URI || variation == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS ||
+            variation == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS || info.inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS != 0
         capitals()
         relayout()
         animateIn()
@@ -536,7 +592,16 @@ private class Board(private val ime: VyomKeyboard) : View(ime) {
     private fun type(value: String) {
         val c = ime.currentInputConnection ?: return
         val out = if (shift > 0 && panel == Panel.LETTERS) value.uppercase() else value
-        if (out.length == 1 && out[0] in " .,!?\n") learn()
+        undo = null
+        if (out.length == 1 && out[0] in " .,!?\n") {
+            val word = current()
+            val fixed = if (LP.keyCorrect && !secret && !plain && panel == Panel.LETTERS && word.isNotEmpty()) correction(word) else null
+            if (fixed != null && fixed != word) {
+                c.deleteSurroundingText(word.length, 0); c.commitText(fixed, 1)
+                undo = word to fixed + out
+            }
+            learn()
+        }
         c.commitText(out, 1)
         if (shift == 1) { shift = 0; rows = layout() }
     }
@@ -550,7 +615,15 @@ private class Board(private val ime: VyomKeyboard) : View(ime) {
                 shiftAt = now
                 rows = layout()
             }
-            "back" -> { if (!c?.getSelectedText(0).isNullOrEmpty()) c?.commitText("", 1) else send(KeyEvent.KEYCODE_DEL) }
+            "back" -> {
+                val last = undo
+                undo = null
+                // Deleting straight after a correction brings back what was typed, and leaves it alone from then on.
+                if (last != null && c?.getTextBeforeCursor(last.second.length, 0)?.toString() == last.second) {
+                    c.deleteSurroundingText(last.second.length, 0); c.commitText(last.first + last.second.last(), 1)
+                    refused.add(last.first.lowercase())
+                } else if (!c?.getSelectedText(0).isNullOrEmpty()) c?.commitText("", 1) else send(KeyEvent.KEYCODE_DEL)
+            }
             "enter" -> {
                 learn()
                 if (action == EditorInfo.IME_ACTION_NONE || action == EditorInfo.IME_ACTION_UNSPECIFIED) send(KeyEvent.KEYCODE_ENTER)
@@ -642,6 +715,7 @@ private class Board(private val ime: VyomKeyboard) : View(ime) {
         if (secret || panel != Panel.LETTERS) { suggestions = emptyList() } else {
             val typed = current()
             val low = typed.lowercase()
+            if (low != checked) check(typed)
             suggestions = if (!LP.keySuggest || low.isEmpty()) emptyList() else {
                 val mine = words.all.entries.filter { it.key.startsWith("w_$low") }.sortedByDescending { it.value as? Int ?: 0 }.map { it.key.removePrefix("w_") }
                 (mine + COMMON.filter { it.startsWith(low) }).distinct().filter { it != low }.take(3)

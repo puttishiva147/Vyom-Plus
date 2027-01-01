@@ -28,6 +28,7 @@ class VoiceController(
     private var on = false
     private var failures = 0
     private var muted = false
+    private var partial = ""
     private val main = Handler(Looper.getMainLooper())
     private val again = Runnable { listen() }
     private val audio = ctx.getSystemService(AudioManager::class.java)
@@ -58,7 +59,10 @@ class VoiceController(
                     .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                     .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                     .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
-                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang),
+                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang)
+                    // A short pause in the middle of a sentence should not end it.
+                    .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1600L)
+                    .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1600L),
             )
         } catch (e: Exception) { end(tr("The microphone did not start")) }
     }
@@ -72,6 +76,8 @@ class VoiceController(
         override fun onEvent(eventType: Int, params: Bundle?) {}
         override fun onError(error: Int) {
             if (!on) return
+            // Words already heard are kept even when the service gives up on the sentence.
+            if (partial.isNotBlank()) { val kept = partial; partial = ""; onFinal(listOf(kept)); failures = 0; later(150); return }
             if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) { failures = 0; later(150); return }
             if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) { end(tr("Microphone permission is missing")); return }
             // Busy or dropped service: start afresh, and give up only if it keeps failing.
@@ -81,18 +87,20 @@ class VoiceController(
         override fun onResults(results: Bundle?) {
             if (!on) return
             failures = 0
+            partial = ""
             val heard = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty()
             if (heard.isNotEmpty()) onFinal(heard)
             later(150)
         }
         override fun onPartialResults(partialResults: Bundle?) {
             val t = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-            if (!t.isNullOrBlank()) onPartial(t)
+            if (!t.isNullOrBlank()) { partial = t; onPartial(t) }
         }
     }
 
     fun stop() {
         on = false
+        partial = ""
         main.removeCallbacks(again)
         try { rec?.destroy() } catch (e: Exception) { /* already gone */ }
         rec = null

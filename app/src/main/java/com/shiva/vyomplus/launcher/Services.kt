@@ -338,6 +338,7 @@ class VyomPlusA11y : AccessibilityService() {
             return
         }
         restoreOrb()
+        if (event?.packageName?.toString() == "com.android.systemui") pull?.guardShade()
         // A call or alarm screen must never be left underneath the lock screen.
         val from = event?.packageName?.toString() ?: return
         // Quick settings and notifications stay shut while our lock screen is up.

@@ -323,7 +323,7 @@ private fun SectionBox(id: String, on: Boolean, editing: Boolean, order: List<Pa
                 var value = 0f
                 detectVerticalDragGestures(onDragStart = { value = when (size) { "heroHeight" -> LP.heroHeight; "sliderHeight" -> LP.sliderHeight; else -> LP.tileHeight }.toFloat() }) { change, amount ->
                     change.consume()
-                    value = (value + amount / density / 2).coerceIn(range.first.toFloat(), range.last.toFloat())
+                    value = (value + amount / density).coerceIn(range.first.toFloat(), range.last.toFloat())
                     LP.putInt(size, value.roundToInt())
                 }
             },

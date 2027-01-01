@@ -1,6 +1,7 @@
 package com.shiva.vyomplus.launcher
 
 import kotlin.math.roundToInt
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -63,6 +64,9 @@ fun QuickEditor(tiles: List<TileSpec>, labels: Map<String, String>, save: (List<
     fun size(icon: String, label: String, key: String, value: Int, range: IntRange) =
         PillSlider(icon, "$label  $value", (value - range.first) / (range.last - range.first).toFloat()) { LP.putInt(key, range.first + (it * (range.last - range.first)).roundToInt()) }
     size("sun", "Glass, lower is clearer", "glass", LP.glass, 15..100)
+    size("apps", "Button size", "tileHeight", LP.tileHeight, 46..100)
+    size("wifi", "Top buttons size", "heroHeight", LP.heroHeight, 48..110)
+    size("sound", "Slider size", "sliderHeight", LP.sliderHeight, 34..80)
     size("shade", "Space above", "quickTop", LP.quickTop, 0..240)
     size("apps", "Space between", "tileGap", LP.tileGap, 2..24)
     size("apps", "Tile rows before pulling down", "quickRows", LP.quickRows, 1..12)
@@ -89,7 +93,7 @@ fun QuickEditor(tiles: List<TileSpec>, labels: Map<String, String>, save: (List<
         listOf("Circle", "Rounded", "Square").forEachIndexed { i, name -> VxButton(name, Modifier.weight(1f), accent = LP.tileShape == i) { LP.putInt("tileShape", i) } }
     }
 
-    Mono("Hold and drag to move. Drag the edge grip to resize. Tap to change the icon.", Vx.Dim, 11)
+    Mono("Hold and drag to move. Tap or drag the edge grip to resize. Tap to change the icon.", Vx.Dim, 11)
     Column(
         Modifier.fillMaxWidth().onGloballyPositioned { origin = it.positionInRoot() }
             .pointerInput(Unit) {
@@ -130,12 +134,14 @@ fun QuickEditor(tiles: List<TileSpec>, labels: Map<String, String>, save: (List<
                         }
                         // The grip sits on the tile's edge: pull it out to widen, push it in to shrink.
                         Box(
-                            Modifier.align(Alignment.CenterEnd).width(22.dp).height(48.dp).pointerInput(spec.id) {
+                            Modifier.align(Alignment.CenterEnd).width(34.dp).height(56.dp).pointerInput(spec.id) {
+                                detectTapGestures { save(latest.map { if (it.id == spec.id) it.copy(wide = !it.wide) else it }) }
+                            }.pointerInput(spec.id) {
                                 var total = 0f
                                 detectHorizontalDragGestures(onDragStart = { total = 0f }) { change, amount ->
                                     change.consume()
                                     total += amount
-                                    if (kotlin.math.abs(total) > 20.dp.toPx()) {
+                                    if (kotlin.math.abs(total) > 4.dp.toPx()) {
                                         val wide = total > 0
                                         save(latest.map { if (it.id == spec.id) it.copy(wide = wide) else it })
                                         total = 0f

@@ -88,7 +88,9 @@ class PullPanel(private val service: AccessibilityService) {
                 private var pulled = false
                 override fun onTouchEvent(event: MotionEvent): Boolean {
                     when (event.actionMasked) {
-                        MotionEvent.ACTION_DOWN -> { downY = event.rawY; pulled = false; if (panel == null) Frost.capture(service) }
+                        MotionEvent.ACTION_DOWN -> { downY = event.rawY; pulled = false; if (panel == null) Frost.capture(service)
+                            touchedAt = android.os.SystemClock.uptimeMillis(); touchedLeft = left
+                            main.removeCallbacks(watchShade); main.postDelayed(watchShade, 60) }
                         MotionEvent.ACTION_MOVE -> if (event.rawY - downY > 6 * screen.density) { pulled = true; open(left) }
                         // Some phones open their shade as the finger lifts, or take the touch away to do it.
                         MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
@@ -125,6 +127,34 @@ class PullPanel(private val service: AccessibilityService) {
     }
 
     private val away = Runnable { dismissSystemShade() }
+
+    private var touchedAt = 0L
+    private var touchedLeft = false
+    private val watchShade = object : Runnable {
+        override fun run() {
+            guardShade()
+            if (android.os.SystemClock.uptimeMillis() - touchedAt < 3000) main.postDelayed(this, 60)
+        }
+    }
+
+    /** True while the phone's notification shade or quick settings cover the screen. */
+    private fun shadeOpen(): Boolean = try {
+        val tall = service.resources.displayMetrics.heightPixels * .5f
+        service.windows.any { w ->
+            val box = android.graphics.Rect()
+            w.getBoundsInScreen(box)
+            box.height() > tall && w.root?.packageName?.toString() == "com.android.systemui"
+        }
+    } catch (e: RuntimeException) { false }
+
+    /** Some phones open their own shade whatever covers the status bar, so it is swapped for ours as it appears. */
+    fun guardShade() {
+        if (ShadeSwitch.busy) return
+        val recent = android.os.SystemClock.uptimeMillis() - touchedAt < 3000
+        if ((!recent && panel == null) || !shadeOpen()) return
+        dismissSystemShade()
+        if (panel == null) open(touchedLeft)
+    }
 
     private fun sendShadeAway() {
         for (after in longArrayOf(0, 120, 300, 550, 850, 1300)) main.postDelayed(away, after)
@@ -186,6 +216,7 @@ class PullPanel(private val service: AccessibilityService) {
 
     fun close() {
         val view = panel ?: return
+        touchedAt = 0
         panel = null
         Frost.drop()
         ShadeSwitch.letThrough = null

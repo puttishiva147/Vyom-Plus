@@ -13,7 +13,8 @@ import android.view.accessibility.AccessibilityNodeInfo
  */
 object ShadeSwitch {
     private val main = Handler(Looper.getMainLooper())
-    private var busy = false
+    var busy = false
+        private set
 
     /** Set by the panel window, so that it stops hiding the shade from the service while a tile is pressed. */
     var letThrough: ((Boolean) -> Unit)? = null

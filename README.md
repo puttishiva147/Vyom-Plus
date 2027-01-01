@@ -157,6 +157,7 @@ QR scanning uses Google Play services' code scanner (`play-services-code-scanner
 - 0.36.1: the notch card is large enough to hide the system popup; a setting keeps it compact instead.
 - 0.37.0: Vyom Drop and Vyom Orbit have their own settings pages, as does the notification panel; see-through notification panel with Clear all; tap the notch to open; system shade sent away more firmly.
 - 0.37.1: the panels can be pulled from just below the status bar, where the system shade does not listen.
+- 0.43.0: the phone shade is swapped for Vyom+ as it appears; size sliders and an easier resize grip.
 - 0.42.0: Vyom Vani, voice and typed control of the phone; edge grip to resize tiles.
 - 0.41.0: sliders on top, swipeable tile pages, no edit on hold, drag to widen tiles, notification panel hint only without access, full wallpaper behind the app library.
 - 0.40.0: frosted glass panels, colours and fonts apply at once, drag to move and resize quick settings blocks, undo and redo.

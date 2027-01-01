@@ -27,6 +27,7 @@ import android.view.inputmethod.EditorInfo
 import androidx.compose.ui.graphics.toArgb
 import com.shiva.vyomplus.VoiceController
 import com.shiva.vyomplus.ui.Vx
+import com.shiva.vyomplus.ui.onColor
 
 private enum class Panel { LETTERS, SYMBOLS, MORE, HINDI, HINDI2, EMOJI, CLIPS, EDIT }
 

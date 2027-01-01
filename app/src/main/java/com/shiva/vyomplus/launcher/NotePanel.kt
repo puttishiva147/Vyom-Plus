@@ -101,10 +101,12 @@ fun NotePanel(onClose: () -> Unit, top: Dp = 0.dp) {
                     if (clearable.isEmpty()) toast(ctx, "These are still running and cannot be cleared") else clearable.forEach { NotifListener.dismiss(it.key) }
                 }.padding(horizontal = 20.dp, vertical = 11.dp),
             ) { Line("Clear all", Color.White, 14, 1, bold = true) }
-            if (notes.isEmpty()) Box(
+            // A listener that an update disconnected is asked to come back.
+            LaunchedEffect(Unit) { try { android.service.notification.NotificationListenerService.requestRebind(android.content.ComponentName(ctx, NotifListener::class.java)) } catch (e: Exception) {} }
+            if (notes.isEmpty() && !notificationListenerOn(ctx)) Box(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(card)
                     .clickable { open(ctx, Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)); onClose() }.padding(20.dp),
-            ) { Line("Nothing new. If this is always empty, tap here to allow notification access.", soft, 14, 3) }
+            ) { Line("Tap here to allow notification access.", soft, 14, 3) }
             notes.groupBy { if (LP.noteGroup) it.pkg else it.key }.forEach { (groupKey, group) ->
                 val pkg = group.first().pkg
                 key(groupKey) {

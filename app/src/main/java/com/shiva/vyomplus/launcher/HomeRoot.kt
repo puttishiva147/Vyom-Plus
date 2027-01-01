@@ -497,14 +497,14 @@ fun HomeRoot(vm: HomeViewModel, widgets: WidgetController, onAddWidget: (AppWidg
             LaunchedEffect(HomeSignal.resume) { Motion.drop() }
             LaunchedEffect(overlay) { if (overlay is Overlay.Folder) Motion.drop() }
             Box(Modifier.fillMaxSize().graphicsLayer {
-                val s = 1f - depth * .07f
+                val s = if (overlay == Overlay.Library) 1f else 1f - depth * .07f
                 scaleX = s; scaleY = s
             }.then(if (blurred && LP.blur > 0) Modifier.blur(LP.blur.dp) else Modifier)) {
             Wallpaper(wallpaperVersion)
 
             val clockShown = LP.clockStyle != 3
             SideEffect { if (!clockShown) geo.clock = Rect.Zero }
-            Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            Column(Modifier.fillMaxSize().statusBarsPadding().graphicsLayer { alpha = if (overlay == Overlay.Library) 1f - depth else 1f }) {
                 if (LP.statusBar == 1) LockHeader(Modifier.displayCutoutPadding(), ink = Vx.Ivory, showTime = true)
                 val clock: @Composable () -> Unit = {
                     if (clockShown) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {

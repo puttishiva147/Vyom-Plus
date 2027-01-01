@@ -1,6 +1,7 @@
 package com.shiva.vyomplus.launcher
 
 import kotlin.math.roundToInt
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -36,7 +37,7 @@ fun tileIcons(): Map<String, String> = LP.tileIcons.split(';').mapNotNull { it.s
 
 private val PANELS = listOf(0, 0xFF000000.toInt(), 0xFF0E1A2B.toInt(), 0xFF1B1030.toInt(), 0xFF0F241C.toInt(), 0xFF2A1215.toInt(), 0xFF2B2117.toInt())
 
-private val SECTIONS = listOf("connect" to "Connections and music", "sliders" to "Sliders", "tiles" to "Tiles")
+private val SECTIONS = listOf("sliders" to "Sliders", "connect" to "Connections and music", "tiles" to "Tiles")
 
 /** Section ids in their saved order; false means hidden. */
 fun quickSections(): List<Pair<String, Boolean>> {
@@ -88,7 +89,7 @@ fun QuickEditor(tiles: List<TileSpec>, labels: Map<String, String>, save: (List<
         listOf("Circle", "Rounded", "Square").forEachIndexed { i, name -> VxButton(name, Modifier.weight(1f), accent = LP.tileShape == i) { LP.putInt("tileShape", i) } }
     }
 
-    Mono("Hold and drag to move. Tap a tile to change it.", Vx.Dim, 11)
+    Mono("Hold and drag to move. Drag ⇔ sideways to resize. Tap to change the icon.", Vx.Dim, 11)
     Column(
         Modifier.fillMaxWidth().onGloballyPositioned { origin = it.positionInRoot() }
             .pointerInput(Unit) {
@@ -107,14 +108,14 @@ fun QuickEditor(tiles: List<TileSpec>, labels: Map<String, String>, save: (List<
             },
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        tiles.chunked(4).forEach { row ->
+        tileRows(tiles, 4).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { spec ->
                     key(spec.id) {
                         val held = dragged == spec.id
                         val shape = RoundedCornerShape(18.dp)
                         Column(
-                            Modifier.weight(1f).zIndex(if (held) 1f else 0f)
+                            Modifier.weight(if (spec.wide) 2f else 1f).zIndex(if (held) 1f else 0f)
                                 .onGloballyPositioned { places[spec.id] = it.boundsInRoot() }
                                 .graphicsLayer { val s = if (held) 1.12f else 1f; scaleX = s; scaleY = s }
                                 .clip(shape).background(Vx.Ghost)
@@ -125,10 +126,25 @@ fun QuickEditor(tiles: List<TileSpec>, labels: Map<String, String>, save: (List<
                             VIcon(icons[spec.id] ?: spec.id, Vx.Ivory, 24.dp)
                             Spacer(Modifier.height(4.dp))
                             Mono(labels[spec.id].orEmpty(), Vx.Dim, 9, maxLines = 1)
+                            Box(
+                                Modifier.fillMaxWidth().height(26.dp).pointerInput(spec.id) {
+                                    var total = 0f
+                                    detectHorizontalDragGestures(onDragStart = { total = 0f }) { change, amount ->
+                                        change.consume()
+                                        total += amount
+                                        if (kotlin.math.abs(total) > 24.dp.toPx()) {
+                                            val wide = total > 0
+                                            save(latest.map { if (it.id == spec.id) it.copy(wide = wide) else it })
+                                            total = 0f
+                                        }
+                                    }
+                                },
+                                contentAlignment = Alignment.Center,
+                            ) { Mono("⇔", LocalAccent.current, 14) }
                         }
                     }
                 }
-                repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+                (4 - row.sumOf { if (it.wide) 2.0 else 1.0 }.toInt()).let { if (it > 0) Spacer(Modifier.weight(it.toFloat())) }
             }
         }
     }

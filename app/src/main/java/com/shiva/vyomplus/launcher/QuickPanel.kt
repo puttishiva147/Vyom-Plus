@@ -29,6 +29,14 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -143,6 +151,7 @@ private fun controls(ctx: Context, torch: Torch, canWrite: Boolean, changed: () 
     )
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun QuickPanel(onClose: () -> Unit, onSettings: () -> Unit, top: Dp = 0.dp) {
     val ctx = LocalContext.current
@@ -207,7 +216,7 @@ fun QuickPanel(onClose: () -> Unit, onSettings: () -> Unit, top: Dp = 0.dp) {
                             "connect" -> {
                                 hero.chunked(2).forEach { row ->
                                     Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-                                        row.forEach { spec -> WideKey(all.getValue(spec.id), tick, Modifier.weight(1f), LP.heroHeight.dp, onHold = { editing = true }) }
+                                        row.forEach { spec -> WideKey(all.getValue(spec.id), tick, Modifier.weight(1f), LP.heroHeight.dp) }
                                         if (row.size == 1) Spacer(Modifier.weight(1f))
                                     }
                                 }
@@ -215,26 +224,36 @@ fun QuickPanel(onClose: () -> Unit, onSettings: () -> Unit, top: Dp = 0.dp) {
                             }
                             "sliders" -> if (LP.panelSliders) Sliders(expanded, canWrite)
                             else -> if (LP.bigTiles) {
-                                // A few rows at first, so the panel does not fill the screen; pull down for all.
                                 (if (expanded) rest else rest.take(LP.quickRows * 2)).chunked(2).forEach { row ->
                                     Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-                                        row.forEach { spec -> WideKey(all.getValue(spec.id), tick, Modifier.weight(1f), LP.tileHeight.dp, onHold = { editing = true }) }
+                                        row.forEach { spec -> WideKey(all.getValue(spec.id), tick, Modifier.weight(1f), LP.tileHeight.dp) }
                                         if (row.size == 1) Spacer(Modifier.weight(1f))
                                     }
                                 }
                             } else {
+                                // Pages that swipe sideways, as on the phone, so every control is one flick away.
                                 val columns = LP.tileColumns.coerceAtLeast(4)
-                                tileRows(if (expanded) rest else rest.take(columns * LP.quickRows), columns).forEach { row ->
-                                    Row(Modifier.fillMaxWidth()) {
-                                        row.forEach { spec ->
-                                            val control = all.getValue(spec.id)
-                                            Column(Modifier.weight(if (spec.wide) 2f else 1f)) {
-                                                RoundKey(control, tick, Modifier.fillMaxWidth().fall(row.indexOf(spec) + 4), LP.tileHeight.dp, spec.wide, onHold = { editing = true }) { control.press() }
+                                val rows = tileRows(rest, columns)
+                                val pages = rows.chunked(if (expanded || editing) rows.size.coerceAtLeast(1) else LP.quickRows.coerceAtLeast(1))
+                                val pager = rememberPagerState { pages.size }
+                                HorizontalPager(pager, Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) { page ->
+                                    Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+                                        pages.getOrNull(page)?.forEach { row ->
+                                            Row(Modifier.fillMaxWidth()) {
+                                                row.forEach { spec ->
+                                                    val control = all.getValue(spec.id)
+                                                    Column(Modifier.weight(if (spec.wide) 2f else 1f)) {
+                                                        RoundKey(control, tick, Modifier.fillMaxWidth(), LP.tileHeight.dp, spec.wide) { control.press() }
+                                                    }
+                                                }
+                                                val used = row.sumOf { if (it.wide) 2.0 else 1.0 }.toFloat()
+                                                if (used < columns) Spacer(Modifier.weight(columns - used))
                                             }
                                         }
-                                        val used = row.sumOf { if (it.wide) 2.0 else 1.0 }.toFloat()
-                                        if (used < columns) Spacer(Modifier.weight(columns - used))
                                     }
+                                }
+                                if (pages.size > 1) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                                    repeat(pages.size) { Box(Modifier.padding(horizontal = 3.dp).size(if (it == pager.currentPage) 8.dp else 6.dp).clip(CircleShape).background(if (it == pager.currentPage) Vx.Ivory else Vx.Dim)) }
                                 }
                             }
                         }
@@ -364,16 +383,18 @@ private fun tapped(view: android.view.View, control: Control, run: () -> Unit = 
 /** A connection: its mark, its name and whether it is on, in one wide pill. */
 @Composable
 @OptIn(ExperimentalFoundationApi::class)
-private fun WideKey(control: Control, tick: Int, modifier: Modifier, height: Dp, onHold: () -> Unit) {
+private fun WideKey(control: Control, tick: Int, modifier: Modifier, height: Dp) {
     val ctx = LocalContext.current
     val view = LocalView.current
     val active = shownOn(control, tick)
     val detail = remember(tick, control.id, active) { if (active) networkName(ctx, control.id) else null }
-    val fill = if (active) LocalAccent.current else Vx.Ghost
-    val ink = if (active) onColor(fill) else Vx.Ivory
+    val fill by animateColorAsState(if (active) LocalAccent.current else Vx.Ghost, label = "tile")
+    val ink = if (active) onColor(LocalAccent.current) else Vx.Ivory
+    val press = remember { MutableInteractionSource() }
+    val give by animateFloatAsState(if (press.collectIsPressedAsState().value) .93f else 1f, spring(.5f, 700f), label = "give")
     val shape = RoundedCornerShape(when (LP.tileShape) { 1 -> 22.dp; 2 -> 10.dp; else -> 36.dp })
     Row(
-        modifier.height(height).clip(shape).background(fill).combinedClickable(onClick = { tapped(view, control) }, onLongClick = onHold).padding(horizontal = 16.dp),
+        modifier.graphicsLayer { scaleX = give; scaleY = give }.height(height).clip(shape).background(fill).clickable(press, LocalIndication.current) { tapped(view, control) }.padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         VIcon(tileIcons()[control.id] ?: ICON_OF[control.id] ?: control.id, ink, 24.dp)
@@ -388,19 +409,21 @@ private fun WideKey(control: Control, tick: Int, modifier: Modifier, height: Dp,
 /** A round control with its name underneath. A wide one stretches into a pill. */
 @Composable
 @OptIn(ExperimentalFoundationApi::class)
-private fun RoundKey(control: Control, tick: Int, modifier: Modifier, size: Dp, wide: Boolean = false, onHold: () -> Unit = {}, onClick: () -> Unit) {
+private fun RoundKey(control: Control, tick: Int, modifier: Modifier, size: Dp, wide: Boolean = false, onClick: () -> Unit) {
     val view = LocalView.current
     val active = shownOn(control, tick)
     val shape = when (LP.tileShape) { 1 -> RoundedCornerShape(18.dp); 2 -> RoundedCornerShape(8.dp); else -> CircleShape }
-    val fill = if (active) LocalAccent.current else Vx.Ghost
-    val ink = if (active) onColor(fill) else Vx.Ivory
-    Column(modifier.combinedClickable(onClick = { tapped(view, control, onClick) }, onLongClick = onHold), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+    val fill by animateColorAsState(if (active) LocalAccent.current else Vx.Ghost, label = "tile")
+    val ink = if (active) onColor(LocalAccent.current) else Vx.Ivory
+    val press = remember { MutableInteractionSource() }
+    val give by animateFloatAsState(if (press.collectIsPressedAsState().value) .88f else 1f, spring(.5f, 700f), label = "give")
+    Column(modifier.graphicsLayer { scaleX = give; scaleY = give }.clickable(press, null) { tapped(view, control, onClick) }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Box(
             (if (wide) Modifier.fillMaxWidth().padding(horizontal = 6.dp).height(size) else Modifier.size(size)).clip(shape).background(fill),
             contentAlignment = Alignment.Center,
         ) { VIcon(tileIcons()[control.id] ?: ICON_OF[control.id] ?: control.id, ink, size * .46f) }
         Spacer(Modifier.height(4.dp))
-        Mono(control.label, if (active) Vx.Ivory else Vx.Dim, 9, maxLines = 1)
+        Mono(control.label, Vx.Ivory, 10, maxLines = 1)
     }
 }
 

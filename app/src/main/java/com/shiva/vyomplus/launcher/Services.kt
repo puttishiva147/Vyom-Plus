@@ -316,6 +316,7 @@ class VyomPlusA11y : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) = guarded("event") { handle(event) }
 
     private var catcher: android.view.View? = null
+    private val guardLater = Runnable { pull?.guardShade() }
 
     private fun catchCopy() {
         if (catcher != null || !LP.autoClips || lock != null) return
@@ -338,7 +339,11 @@ class VyomPlusA11y : AccessibilityService() {
             return
         }
         restoreOrb()
-        if (event?.packageName?.toString() == "com.android.systemui") pull?.guardShade()
+        if (event?.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED || event?.packageName?.toString() == "com.android.systemui") {
+            pull?.guardShade()
+            handler.removeCallbacks(guardLater); handler.postDelayed(guardLater, 250)
+        }
+        if (event?.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) return
         // A call or alarm screen must never be left underneath the lock screen.
         val from = event?.packageName?.toString() ?: return
         // Quick settings and notifications stay shut while our lock screen is up.

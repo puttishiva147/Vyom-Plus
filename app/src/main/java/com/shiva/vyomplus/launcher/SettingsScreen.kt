@@ -815,6 +815,21 @@ private fun PanelPage() {
         Toggle("Two spaces make a full stop", "keyPeriod", LP.keyPeriod)
         Note("Slide on the space bar to move the cursor, and left from delete to remove words. Hold a letter for more. Colours follow the Vyom+ theme.")
     }
+    Card("Only Vyom+ at the top") {
+        Toggle("Replace the phone's quick settings", "replaceShade", LP.replaceShade)
+    }
+    Card("Notch card") {
+        val here = LocalContext.current
+        Range("Card stays", "tideStay", LP.tideStay, 3..12, " s")
+        Note("To have no popup behind the card at all, turn off pop-up (banner) notifications for the app. Sound still plays.")
+        val pm = here.packageManager
+        listOf("com.whatsapp", "org.telegram.messenger", "com.instagram.android", "com.google.android.apps.messaging", "com.google.android.gm").forEach { pkg ->
+            val name = remember(pkg) { try { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() } catch (e: Exception) { null } }
+            if (name != null) VxButton("$name popup settings", Modifier.fillMaxWidth()) {
+                open(here, Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, pkg))
+            }
+        }
+    }
     Card("Vyom Vani") {
         Toggle("Open with both volume buttons", "vaniKeys", LP.vaniKeys)
         Note("Say or type what the phone should do. Also opens from its tile, and by holding the middle of the status bar.")

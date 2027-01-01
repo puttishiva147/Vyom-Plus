@@ -14,7 +14,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Path
-import android.graphics.PixelFormat
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.location.LocationManager
@@ -29,9 +28,16 @@ import android.os.PowerManager
 import android.provider.AlarmClock
 import android.provider.Settings
 import android.view.KeyEvent
-import android.view.WindowManager
 import android.view.accessibility.AccessibilityNodeInfo
-import android.widget.FrameLayout
+import androidx.activity.compose.setContent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.material3.Text
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
@@ -47,111 +53,146 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.setViewTreeLifecycleOwner
-import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.shiva.vyomplus.VoiceController
 import com.shiva.vyomplus.ui.*
 
-object Vani {
-    private val main = Handler(Looper.getMainLooper())
-    private var window: android.view.View? = null
-    private var owner: PanelOwner? = null
+/** The sheet is a screen of its own, so the microphone and keyboard behave as they do in any app. */
+class VaniActivity : androidx.activity.ComponentActivity() {
     private var voice: VoiceController? = null
+    private var text by mutableStateOf("")
+    private var status by mutableStateOf("Tap the orb and speak, or type")
+    private var listening by mutableStateOf(false)
+    private var level by mutableStateOf(0f)
+    private val ask = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { if (it) listen() else status = "Allow the microphone to speak to Vani" }
 
-    fun show(service: AccessibilityService) {
-        if (window != null || service.getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked) return
-        val windows = service.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-        val life = PanelOwner()
-        val view = object : FrameLayout(service) {
-            override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-                if (event.keyCode != KeyEvent.KEYCODE_BACK) return super.dispatchKeyEvent(event)
-                if (event.action == KeyEvent.ACTION_UP) hide(service)
-                return true
-            }
-        }.apply {
-            setViewTreeLifecycleOwner(life)
-            setViewTreeSavedStateRegistryOwner(life)
-            addView(ComposeView(service).apply { setContent { VyomPlusTheme { Sheet(service) } } })
-        }
-        val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT,
-        ).apply { softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE }
-        try { windows.addView(view, params) } catch (e: Exception) { com.shiva.vyomplus.Health.note(service, "vani", e); life.end(); return }
-        window = view
-        owner = life
-        orbBuzz(service, 2)
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent { VyomPlusTheme { Sheet() } }
+        orbBuzz(this, 2)
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) listen()
     }
 
-    fun hide(service: AccessibilityService) {
-        voice?.stop()
-        voice = null
-        val view = window ?: return
-        window = null
-        view.post { try { (service.getSystemService(Context.WINDOW_SERVICE) as WindowManager).removeView(view) } catch (e: Exception) {} }
-        owner?.end()
-        owner = null
+    override fun onStop() {
+        voice?.stop(); voice = null
+        super.onStop()
+        if (!isChangingConfigurations) finish()
+    }
+
+    private fun listen() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) { ask.launch(Manifest.permission.RECORD_AUDIO); return }
+        val v = voice ?: VoiceController(
+            this,
+            onPartial = { text = it },
+            onFinal = { heard -> text = heard.first(); go(heard) },
+            onLevel = { level = it },
+            onState = { on, problem -> listening = on; status = problem ?: if (on) "Listening…" else "Tap the orb and speak, or type" },
+        ).also { voice = it }
+        v.start("en-IN")
+    }
+
+    private fun quiet() { voice?.stop(); listening = false; level = 0f }
+
+    /** [heard] holds what was probably said, best guess first. */
+    private fun go(heard: List<String>) {
+        if (heard.firstOrNull().isNullOrBlank()) return
+        quiet()
+        val service = VyomPlusA11y.instance
+        if (service == null) { status = "Turn on Vyom+ Navigation in Accessibility, then try again"; return }
+        finish()
+        overridePendingTransition(0, 0)
+        // The app underneath is in front again before anything is done to it.
+        Handler(Looper.getMainLooper()).postDelayed({ Vani.run(service, heard) }, 550)
     }
 
     @Composable
-    private fun Sheet(service: AccessibilityService) {
-        var text by remember { mutableStateOf("") }
-        var status by remember { mutableStateOf("Say it or type it") }
-        var listening by remember { mutableStateOf(false) }
-        fun go(command: String) {
-            if (command.isBlank()) return
-            hide(service)
-            main.postDelayed({ run(service, command) }, 350)
-        }
-        fun listen() {
-            if (service.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                hide(service)
-                open(service, Intent(service, NamesActivity::class.java).putExtra("mic", true))
-                return
-            }
-            val v = voice ?: VoiceController(
-                service,
-                onPartial = { text = it },
-                onFinal = { heard -> go(heard.first()) },
-                onLevel = {},
-                onState = { on, problem -> listening = on; status = problem ?: if (on) "Listening…" else "Say it or type it" },
-            ).also { voice = it }
-            v.start("en-IN")
-        }
-        LaunchedEffect(Unit) { if (service.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) listen() }
-        Box(Modifier.fillMaxSize().background(Color(0x66000000)).pointerInput(Unit) { detectTapGestures { hide(service) } }, contentAlignment = Alignment.BottomCenter) {
+    private fun Sheet() {
+        val accent = LocalAccent.current
+        var shown by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) { shown = true }
+        val up by animateFloatAsState(if (shown) 0f else 1f, spring(.8f, 320f), label = "up")
+        var time by remember { mutableLongStateOf(0L) }
+        LaunchedEffect(Unit) { while (true) withFrameMillis { time = it } }
+        val loud by animateFloatAsState(level, label = "loud")
+        Box(Modifier.fillMaxSize().background(Color(0x99000000)).pointerInput(Unit) { detectTapGestures { finish() } }, contentAlignment = Alignment.BottomCenter) {
+            val shape = RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp)
             Column(
-                Modifier.fillMaxWidth().padding(10.dp).clip(RoundedCornerShape(32.dp)).background(Vx.Graphite).border(1.dp, Vx.Edge, RoundedCornerShape(32.dp))
-                    .pointerInput(Unit) { detectTapGestures { } }.navigationBarsPadding().imePadding().padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                Modifier.fillMaxWidth().graphicsLayer { translationY = size.height * up }.clip(shape)
+                    .background(Brush.verticalGradient(listOf(Color(0xF2202028), Color(0xFA0C0C10))))
+                    .border(1.dp, Brush.verticalGradient(listOf(accent.copy(alpha = .8f), Color.Transparent)), shape)
+                    .pointerInput(Unit) { detectTapGestures { } }.navigationBarsPadding().imePadding().padding(horizontal = 20.dp, vertical = 18.dp),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                Mono("Vyom Vani", Vx.Ivory, 18)
-                Mono(status, if (listening) LocalAccent.current else Vx.Dim, 12)
+                Text("Vyom Vani", color = Color.White, fontSize = 13.sp, letterSpacing = 3.sp)
+                Box(Modifier.size(132.dp).clip(CircleShape).clickable { if (listening) quiet() else listen() }, contentAlignment = Alignment.Center) {
+                    Canvas(Modifier.fillMaxSize()) {
+                        val r = size.minDimension / 2
+                        val breathe = (kotlin.math.sin(time / 500.0).toFloat() + 1f) / 2f
+                        for (i in 3 downTo 1) {
+                            val swell = .44f + i * .13f + (if (listening) loud * .16f + breathe * .04f else breathe * .02f) * i / 2
+                            drawCircle(accent.copy(alpha = if (listening) .34f - i * .08f else .18f - i * .045f), r * swell.coerceAtMost(1f))
+                        }
+                        drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = .95f), accent, accent.copy(alpha = .75f)), center, r * .5f), r * (.42f + loud * .08f))
+                        // Three lights circle the orb.
+                        for (i in 0..2) {
+                            val turn = time / (if (listening) 420.0 else 1300.0) + i * 2.094
+                            drawCircle(Color.White.copy(alpha = .85f), r * .03f, center + Offset(kotlin.math.cos(turn).toFloat(), kotlin.math.sin(turn).toFloat()) * (r * .6f))
+                        }
+                    }
+                }
+                Text(text.ifBlank { "What should I do?" }, color = Color.White, fontSize = 22.sp, textAlign = TextAlign.Center, maxLines = 3)
+                Text(status, color = if (listening) accent else Color(0xFF9A9AA6), fontSize = 12.sp, textAlign = TextAlign.Center)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     BasicTextField(
-                        text, { text = it; if (listening) { voice?.stop(); listening = false; status = "Typing" } },
-                        modifier = Modifier.weight(1f).clip(CircleShape).background(Vx.Ghost).padding(horizontal = 18.dp, vertical = 15.dp),
-                        textStyle = TextStyle(color = Vx.Ivory, fontSize = 15.sp), cursorBrush = SolidColor(LocalAccent.current), singleLine = true,
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go), keyboardActions = KeyboardActions(onGo = { go(text) }),
-                        decorationBox = { field -> if (text.isEmpty()) Mono("open youtube", Vx.Dim, 14); field() },
+                        text, { text = it; if (listening) quiet() },
+                        modifier = Modifier.weight(1f).clip(CircleShape).background(Color(0x1FFFFFFF)).padding(horizontal = 18.dp, vertical = 14.dp),
+                        textStyle = TextStyle(color = Color.White, fontSize = 15.sp), cursorBrush = SolidColor(accent), singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go), keyboardActions = KeyboardActions(onGo = { go(listOf(text)) }),
+                        decorationBox = { field -> if (text.isEmpty()) Text("Type a command", color = Color(0xFF80808A), fontSize = 15.sp); field() },
                     )
-                    Box(
-                        Modifier.size(52.dp).clip(CircleShape).background(if (listening) LocalAccent.current else Vx.Ghost)
-                            .clickable { if (text.isNotBlank() && !listening) go(text) else listen() },
-                        contentAlignment = Alignment.Center,
-                    ) { Mono(if (text.isNotBlank() && !listening) "➤" else "🎤", if (listening) onColor(LocalAccent.current) else Vx.Ivory, 18) }
+                    Box(Modifier.size(48.dp).clip(CircleShape).background(accent).clickable { go(listOf(text)) }, contentAlignment = Alignment.Center) {
+                        Canvas(Modifier.size(20.dp)) {
+                            val ink = onColor(accent)
+                            val w = size.width
+                            drawLine(ink, Offset(w * .1f, w / 2), Offset(w * .88f, w / 2), w * .12f, StrokeCap.Round)
+                            drawLine(ink, Offset(w * .55f, w * .18f), Offset(w * .88f, w / 2), w * .12f, StrokeCap.Round)
+                            drawLine(ink, Offset(w * .55f, w * .82f), Offset(w * .88f, w / 2), w * .12f, StrokeCap.Round)
+                        }
+                    }
                 }
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("open app library", "torch on", "wifi off", "scroll down", "volume 50", "screenshot", "lock phone").forEach { VxButton(it) { go(it) } }
+                listOf(
+                    listOf("apps" to "open app library", "torch" to "torch on"),
+                    listOf("wifi" to "wifi off", "sound" to "volume 50"),
+                    listOf("screenshot" to "screenshot", "lock" to "lock phone"),
+                ).forEach { pair ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        pair.forEach { (icon, command) ->
+                            Row(
+                                Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).background(Color(0x14FFFFFF)).clickable { go(listOf(command)) }.padding(horizontal = 14.dp, vertical = 13.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                VIcon(icon, accent, 18.dp)
+                                Spacer(Modifier.width(10.dp))
+                                Text(command, color = Color.White, fontSize = 13.sp, maxLines = 1)
+                            }
+                        }
+                    }
                 }
-                Mono("Try: open WhatsApp · type hello and enter · tap Send · brightness 70 · timer 5 minutes", Vx.Dim, 10)
+                Text("Also: open WhatsApp · type hello and enter · tap Send · brightness 70 · timer 5 minutes", color = Color(0xFF80808A), fontSize = 11.sp, textAlign = TextAlign.Center)
             }
         }
+    }
+}
+
+object Vani {
+    private val main = Handler(Looper.getMainLooper())
+
+    fun show(ctx: Context) {
+        if (ctx.getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked) return
+        open(ctx, Intent(ctx, VaniActivity::class.java))
     }
 
     // ---- understanding
@@ -159,9 +200,9 @@ object Vani {
     private val JOIN = Regex("\\s+(?:and then|then|and|aur|phir|fir|uske baad)\\s+")
     private val FILLER = Regex("\\b(please|plz|bhai|vyom|vani|hey|zara|kar|karo|karna|kardo|kr|do|de|dena|the|my|ko|mujhe|wala|button)\\b")
 
-    /** Runs every step of [command], one after another. */
-    fun run(service: AccessibilityService, command: String) {
-        val said = command.trim()
+    /** Runs every step that was asked for, one after another. */
+    fun run(service: AccessibilityService, heard: List<String>) {
+        val said = heard.first().trim()
         // Words to be typed are kept exactly, including any "and" among them.
         val typing = Regex("^(?:type|likho|likh|write)\\s+(.+)$", RegexOption.IGNORE_CASE).find(said)
         val steps = if (typing != null) {
@@ -173,17 +214,19 @@ object Vani {
         } else said.split(JOIN)
         fun next(i: Int) {
             val step = steps.getOrNull(i) ?: return
-            val wait = one(service, step)
+            var wait = one(service, step)
+            if (wait == null && steps.size == 1) for (other in heard.drop(1)) { wait = one(service, other); if (wait != null) break }
+            if (wait == null) { toast(service, "I did not understand \"$step\""); return }
             if (i + 1 < steps.size) main.postDelayed({ next(i + 1) }, wait)
         }
         next(0)
     }
 
     /** Does one step and answers how long the screen needs before the next. */
-    private fun one(s: AccessibilityService, raw: String): Long {
+    private fun one(s: AccessibilityService, raw: String): Long? {
         val low = raw.lowercase().trim().trimEnd('.', '?', '!')
         if (low.startsWith("type ")) { type(s, raw.trim().substring(5)); return 400 }
-        val q = low.replace(FILLER, " ").replace(Regex("\\s+"), " ").trim()
+        val q = low.replace("you tube", "youtube").replace("whats app", "whatsapp").replace(FILLER, " ").replace(Regex("\\s+"), " ").trim()
         fun has(vararg words: String) = words.any { Regex("(^|\\s)${Regex.escape(it)}($|\\s)").containsMatchIn(q) }
         val number = Regex("\\d+").find(q)?.value?.toIntOrNull()
         val on = has("on", "chalu", "enable", "jalao", "चालू", "ऑन")
@@ -220,7 +263,7 @@ object Vani {
         // navigation
         if (has("unlock", "unblock")) return say("Android does not let any app unlock the phone for you")
         if (has("quick settings", "quick setting", "control center", "controls")) {
-            if (has("system", "phone")) return global(AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS)
+            if (has("system", "phone")) { PullPanel.wantSystem(); return global(AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS) }
             if (off || up || has("close")) { VyomPlusA11y.instance?.closePulled(); return 500 }
             VyomPlusA11y.instance?.openPulled(false); return 900
         }
@@ -285,7 +328,7 @@ object Vani {
         Regex("^(?:call|dial)\\s+([+\\d ]{3,})$").find(q)?.let { return go(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + it.groupValues[1].replace(" ", "")))) }
 
         val name = q.replace(Regex("\\b(open|kholo|khol|chalao|start|launch|app|खोलो)\\b"), " ").trim()
-        return app(s, name) ?: say("I did not understand \"$raw\"")
+        return app(s, name)
     }
 
     private fun app(s: AccessibilityService, name: String): Long? {

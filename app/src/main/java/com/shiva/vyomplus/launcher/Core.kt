@@ -110,6 +110,7 @@ fun notificationListenerOn(ctx: Context): Boolean =
 
 /** Notification shade: accessibility action if enabled, otherwise the status bar service (EXPAND_STATUS_BAR). */
 fun openShade(ctx: Context) {
+    PullPanel.wantSystem()
     if (VyomPlusA11y.act(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS)) return
     try {
         val sb = ctx.getSystemService("statusbar")

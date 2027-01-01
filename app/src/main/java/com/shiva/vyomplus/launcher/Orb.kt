@@ -198,6 +198,10 @@ class Orb(private val service: AccessibilityService) {
 
     private fun run(key: String) {
         closeMenu()
+        if ((key == "notifications" || key == "settings") && LP.pullPanel && VyomPlusA11y.instance != null) {
+            VyomPlusA11y.instance?.openPulled(key == "notifications")
+            return
+        }
         val global = when (key) {
             "back" -> AccessibilityService.GLOBAL_ACTION_BACK
             "home" -> AccessibilityService.GLOBAL_ACTION_HOME

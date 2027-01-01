@@ -59,7 +59,7 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 /** One control. [isOn] is null for controls that only open something. */
-private class Control(val id: String, val label: String, val isOn: (() -> Boolean)?, val press: () -> Unit)
+internal class Control(val id: String, val label: String, val isOn: (() -> Boolean)?, val press: () -> Unit)
 
 private val DEFAULT_TILES = listOf(
     TileSpec("vani", false),
@@ -207,15 +207,26 @@ fun QuickPanel(onClose: () -> Unit, onSettings: () -> Unit, top: Dp = 0.dp) {
                     VxButton("↷ Redo", Modifier.weight(1f), active = LP.canRedo) { LP.redo() }
                     VxButton("Done", Modifier.weight(1f), accent = true) { editing = false }
                 }
-                Mono("Drag a ≡ bar to move a block. Drag a ↕ bar to make it bigger or smaller.", Vx.Dim, 11)
+                if (!LP.freeQuick) Mono("Drag a ≡ bar to move a block. Drag a ↕ bar to make it bigger or smaller.", Vx.Dim, 11)
             }
             val hero = tiles.take(4)
             val rest = tiles.drop(4)
             val gap = LP.tileGap.dp
             val order = quickSections()
             // Sections come in the order, and with the gaps, chosen in the editor.
+            if (editing) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                VxButton("Blocks", Modifier.weight(1f), accent = !LP.freeQuick) { LP.putBool("freeQuick", false) }
+                VxButton("Move anything", Modifier.weight(1f), accent = LP.freeQuick) { LP.putBool("freeQuick", true) }
+            }
+            if (LP.freeQuick) {
+                if (editing) {
+                    Mono("Drag any button, key or slider to move it. Drag its corner dot to size it.", Vx.Dim, 11)
+                    VxButton("Reset positions") { LP.reset("freeItems") }
+                }
+                FreeBoard(all, tiles, tick, canWrite, editing)
+            }
             order.forEach { (section, on) ->
-                if (!on && !editing) return@forEach
+                if (LP.freeQuick || (!on && !editing)) return@forEach
                 key(section) {
                     SectionBox(section, on, editing, order) {
                         when (section) {
@@ -389,7 +400,7 @@ private fun tapped(view: android.view.View, control: Control, run: () -> Unit = 
 /** A connection: its mark, its name and whether it is on, in one wide pill. */
 @Composable
 @OptIn(ExperimentalFoundationApi::class)
-private fun WideKey(control: Control, tick: Int, modifier: Modifier, height: Dp) {
+internal fun WideKey(control: Control, tick: Int, modifier: Modifier, height: Dp) {
     val ctx = LocalContext.current
     val view = LocalView.current
     val active = shownOn(control, tick)
@@ -415,7 +426,7 @@ private fun WideKey(control: Control, tick: Int, modifier: Modifier, height: Dp)
 /** A round control with its name underneath. A wide one stretches into a pill. */
 @Composable
 @OptIn(ExperimentalFoundationApi::class)
-private fun RoundKey(control: Control, tick: Int, modifier: Modifier, size: Dp, wide: Boolean = false, onClick: () -> Unit) {
+internal fun RoundKey(control: Control, tick: Int, modifier: Modifier, size: Dp, wide: Boolean = false, onClick: () -> Unit) {
     val view = LocalView.current
     val active = shownOn(control, tick)
     val shape = when (LP.tileShape) { 1 -> RoundedCornerShape(18.dp); 2 -> RoundedCornerShape(8.dp); else -> CircleShape }
@@ -495,12 +506,12 @@ private fun Sliders(all: Boolean, canWrite: Boolean) {
 
 /** A thick slider that fills as you slide, with its icon inside. */
 @Composable
-internal fun PillSlider(icon: String, label: String, fraction: Float, onChange: (Float) -> Unit) {
+internal fun PillSlider(icon: String, label: String, fraction: Float, high: Dp = LP.sliderHeight.dp, onChange: (Float) -> Unit) {
     val accent = LocalAccent.current
     val latest by rememberUpdatedState(onChange)
     val shape = RoundedCornerShape(27.dp)
     Box(
-        Modifier.fillMaxWidth().height(LP.sliderHeight.dp).clip(shape).background(Vx.Panel).border(1.dp, Vx.Edge, shape)
+        Modifier.fillMaxWidth().height(high).clip(shape).background(Vx.Panel).border(1.dp, Vx.Edge, shape)
             .pointerInput(Unit) { detectTapGestures { latest((it.x / size.width).coerceIn(0f, 1f)) } }
             .pointerInput(Unit) { detectHorizontalDragGestures { change, _ -> change.consume(); latest((change.position.x / size.width).coerceIn(0f, 1f)) } },
     ) {

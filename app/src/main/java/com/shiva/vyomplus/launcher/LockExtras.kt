@@ -441,6 +441,18 @@ private fun Charging(across: androidx.compose.ui.unit.Dp) {
                     }
                 }
                 drawCircle(Color.White.copy(alpha = .35f), inner, style = Stroke(r * .025f))
+                // A glowing arc shows the charge, with a spark running along it.
+                val arc = r * .9f
+                val corner = Offset(center.x - arc, center.y - arc)
+                val box = Size(arc * 2, arc * 2)
+                val sweep = 360f * level.coerceIn(0, 100) / 100f
+                drawArc(Color.White.copy(alpha = .12f), 0f, 360f, false, corner, box, style = Stroke(r * .05f))
+                drawArc(green.copy(alpha = .25f), -90f, sweep, false, corner, box, style = Stroke(r * .14f, cap = StrokeCap.Round))
+                drawArc(green, -90f, sweep, false, corner, box, style = Stroke(r * .055f, cap = StrokeCap.Round))
+                val turn = Math.toRadians((-90.0 + sweep * ((time % 1500) / 1500.0)))
+                val spark = Offset(center.x + arc * kotlin.math.cos(turn).toFloat(), center.y + arc * kotlin.math.sin(turn).toFloat())
+                drawCircle(Color.White.copy(alpha = .35f), r * .09f, spark)
+                drawCircle(Color.White, r * .04f, spark)
             }
             Text("$level%", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
         }

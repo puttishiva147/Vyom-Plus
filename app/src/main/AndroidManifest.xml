@@ -177,6 +177,7 @@
             <intent-filter><action android:name="android.view.InputMethod" /></intent-filter>
             <meta-data android:name="android.view.im" android:resource="@xml/keyboard_method" />
         </service>
+        <activity android:name=".launcher.VaniActivity" android:exported="false" android:taskAffinity="" android:excludeFromRecents="true" android:windowSoftInputMode="adjustResize" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <activity android:name=".launcher.NamesActivity" android:exported="false" android:taskAffinity="" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <activity
             android:name=".launcher.NotesActivity"

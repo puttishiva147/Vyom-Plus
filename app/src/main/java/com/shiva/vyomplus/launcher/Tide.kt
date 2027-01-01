@@ -245,7 +245,7 @@ class Tide(private val service: AccessibilityService) {
         if (words.isEmpty() || !LP.tideCover || rim == null || (VyomPlusA11y.instance?.canSwipe() != true)) return
         main.postDelayed({
             val at = popup(words)
-            if (at == null) { if (tries < 7) sweepPopup(words, tries + 1); return@postDelayed }
+            if (at == null) { if (tries < 22) sweepPopup(words, tries + 1); return@postDelayed }
             fun passing(on: Boolean) {
                 val view = card ?: return
                 val p = view.layoutParams as? WindowManager.LayoutParams ?: return
@@ -259,11 +259,11 @@ class Tide(private val service: AccessibilityService) {
             main.postDelayed({
                 try {
                     service.dispatchGesture(android.accessibilityservice.GestureDescription.Builder()
-                        .addStroke(android.accessibilityservice.GestureDescription.StrokeDescription(path, 0, 90)).build(), null, null)
+                        .addStroke(android.accessibilityservice.GestureDescription.StrokeDescription(path, 0, 50)).build(), null, null)
                 } catch (e: RuntimeException) {}
                 main.postDelayed({ passing(false) }, 220)
-            }, 60)
-        }, if (tries == 0) 250L else 150L)
+            }, 20)
+        }, if (tries == 0) 40L else 50L)
     }
 
     /** Where Android is showing a popup with these words, near the top of the screen. */
@@ -336,7 +336,7 @@ class Tide(private val service: AccessibilityService) {
             view.enter()
         }
         // Longer than Android's own popup, so that one is never uncovered. A call stays while it rings.
-        if (n.call == null) main.postDelayed(forget, if (n.big) 9500L else 3200L)
+        if (n.call == null) main.postDelayed(forget, if (n.big) LP.tideStay * 1000L else 3000L)
     }
 
     private fun dropCard() {

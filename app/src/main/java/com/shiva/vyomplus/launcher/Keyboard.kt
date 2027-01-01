@@ -44,6 +44,9 @@ private val EMOJI = listOf(
     "❤️ 🧡 💛 💚 💙 💜 🖤 🤍 🤎 💔 ❣️ 💕 💞 💓 💗 💖 💘 💝 🔥 ✨ 🌟 ⭐ 💫 💥 💯 💢 💦 💨 🎉 🎊 🎈 🎁 🎂 🍰 🏆 🥇 ⚽ 🏏 🏀 🎮 🎯 🎵 🎶 🎤 🎧 📱 💻 ⌚ 📷 📞 ✅ ❌ ❓ ❗ ⚠️ 🚫 ➡️ ⬅️ ⬆️ ⬇️",
     "🐶 🐱 🐭 🐹 🐰 🦊 🐻 🐼 🐨 🐯 🦁 🐮 🐷 🐸 🐵 🙈 🙉 🙊 🐔 🐧 🐦 🦆 🦅 🦉 🐺 🐗 🐴 🦄 🐝 🦋 🐌 🐞 🐢 🐍 🐙 🦀 🐠 🐬 🐳 🐘 🦒 🐄 🐐 🐕 🐈 🌵 🌲 🌳 🌴 🌱 🍀 🌸 🌹 🌺 🌻 🌼 🌞 🌝 🌚 🌙 🌈 ☀️ ⛅ ☁️ 🌧️ ⛈️ ❄️ 💧 🌊",
     "🍎 🍐 🍊 🍋 🍌 🍉 🍇 🍓 🍒 🍑 🥭 🍍 🥥 🥝 🍅 🥑 🍆 🥔 🥕 🌽 🌶️ 🥒 🥦 🧄 🧅 🥜 🍞 🥐 🧀 🍳 🥞 🍔 🍟 🍕 🌭 🥪 🌮 🌯 🥗 🍝 🍜 🍲 🍛 🍣 🍱 🥟 🍤 🍚 🍙 🍨 🍦 🍩 🍪 🍫 🍬 🍭 ☕ 🍵 🥤 🧃 🥛 🚗 🏍️ 🛵 🚲 🚌 🚆 ✈️ 🚀 🏠 🏫 🏥 🛕 🕌 ⛪",
+    "🚗 🚕 🚙 🚌 🚎 🏎️ 🚓 🚑 🚒 🚐 🛻 🚚 🚛 🚜 🛵 🏍️ 🛺 🚲 🛴 🚨 🚆 🚇 🚊 🚉 ✈️ 🛫 🛬 🚁 🚀 🛸 ⛵ 🚤 🛳️ 🚢 ⚓ ⛽ 🚦 🚧 🗺️ 🗿 🗽 🗼 🏰 🏯 🏟️ 🎡 🎢 🎠 ⛲ ⛱️ 🏖️ 🏝️ 🏜️ 🌋 ⛰️ 🏔️ 🗻 🏕️ ⛺ 🏠 🏡 🏘️ 🏢 🏬 🏣 🏥 🏦 🏨 🏪 🏫 🛕 🕌 ⛪ 🕍 🌅 🌄 🌇 🌆 🌃 🌌",
+    "💡 🔦 🕯️ 📱 📲 ☎️ 📞 💻 ⌨️ 🖥️ 🖨️ 🖱️ 💽 💾 💿 📀 📷 📸 📹 🎥 📺 📻 🎙️ ⏰ ⌚ ⏳ 🔋 🔌 💸 💵 💰 💳 💎 ⚖️ 🔧 🔨 🛠️ ⛏️ 🔩 ⚙️ 🧲 💣 🔪 🛡️ 🚬 ⚰️ 🔮 💈 🔭 🔬 💊 💉 🩺 🌡️ 🚽 🚿 🛁 🧼 🧽 🔑 🗝️ 🚪 🛋️ 🛏️ 🧸 🖼️ 🛍️ 🛒 🎁 🎈 🎀 📩 📨 📧 💌 📦 🏷️ 📪 📜 📄 📊 📈 📉 🗓️ 📅 📋 📁 📂 📰 📓 📕 📖 🔖 🔗 📎 📐 📏 📌 📍 ✂️ 🖊️ ✏️ 🔍 🔒 🔓",
+    "🏁 🚩 🎌 🏴 🏳️ 🏳️‍🌈 🇮🇳 🇺🇸 🇬🇧 🇨🇦 🇦🇺 🇯🇵 🇨🇳 🇰🇷 🇫🇷 🇩🇪 🇮🇹 🇪🇸 🇷🇺 🇧🇷 🇿🇦 🇦🇪 🇸🇦 🇵🇰 🇧🇩 🇱🇰 🇳🇵 🇧🇹 🇲🇻 🇸🇬 🇲🇾 🇹🇭 🇮🇩 🇳🇿 ✔️ ☑️ 🔘 ⚪ ⚫ 🔴 🟠 🟡 🟢 🔵 🟣 🟤 ⬛ ⬜ 🔶 🔷 🔺 🔻 💠 ♠️ ♣️ ♥️ ♦️ 🎴 🀄 ♈ ♉ ♊ ♋ ♌ ♍ ♎ ♏ ♐ ♑ ♒ ♓ ☮️ ✝️ ☪️ 🕉️ ☸️ ✡️ ☯️ ☦️ ♻️ ⚜️ 🔱 ©️ ®️ ™️",
 ).map { it.split(' ') }
 
 private val COMMON = ("the you and that for are with this have not but was can what your all will just how about they from know like good time when one would there been now " +
@@ -260,16 +263,64 @@ private class Board(private val ime: VyomKeyboard) : View(ime) {
         canvas.drawText(t, box.centerX(), box.centerY() - (paint.ascent() + paint.descent()) / 2, paint)
     }
 
+    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
+
+    /** Line icons, drawn so that no key depends on an emoji font. */
+    private fun icon(canvas: Canvas, name: String, cx: Float, cy: Float, color: Int): Boolean {
+        val u = dp(11f)
+        stroke.color = color; stroke.strokeWidth = dp(1.9f); paint.style = Paint.Style.FILL; paint.color = color
+        val p = android.graphics.Path()
+        fun m(x: Float, y: Float) = p.moveTo(cx + x * u, cy + y * u)
+        fun l(x: Float, y: Float) = p.lineTo(cx + x * u, cy + y * u)
+        fun ring(x: Float, y: Float, r: Float) = canvas.drawCircle(cx + x * u, cy + y * u, r * u, stroke)
+        fun dot(x: Float, y: Float) = canvas.drawCircle(cx + x * u, cy + y * u, u * .11f, paint)
+        fun round(a: Float, b: Float, c: Float, d: Float, r: Float) = canvas.drawRoundRect(cx + a * u, cy + b * u, cx + c * u, cy + d * u, r * u, r * u, stroke)
+        when (name) {
+            "emoji" -> { ring(0f, 0f, 1f); dot(-.35f, -.25f); dot(.35f, -.25f); canvas.drawArc(cx - u * .55f, cy - u * .45f, cx + u * .55f, cy + u * .55f, 30f, 120f, false, stroke) }
+            "clips" -> { round(-.72f, -.75f, .72f, 1f, .2f); round(-.32f, -1f, .32f, -.55f, .12f); m(-.35f, 0f); l(.35f, 0f); m(-.35f, .45f); l(.2f, .45f) }
+            "edit" -> { m(-1f, 0f); l(1f, 0f); m(0f, -1f); l(0f, 1f); m(-.7f, -.3f); l(-1f, 0f); l(-.7f, .3f); m(.7f, -.3f); l(1f, 0f); l(.7f, .3f); m(-.3f, -.7f); l(0f, -1f); l(.3f, -.7f); m(-.3f, .7f); l(0f, 1f); l(.3f, .7f) }
+            "mic" -> { round(-.35f, -1f, .35f, .2f, .35f); canvas.drawArc(cx - u * .7f, cy - u * .7f, cx + u * .7f, cy + u * .55f, 0f, 180f, false, stroke); m(0f, .55f); l(0f, 1f) }
+            "vani" -> { m(0f, -1f); p.quadTo(cx + u * .15f, cy - u * .15f, cx + u, cy); p.quadTo(cx + u * .15f, cy + u * .15f, cx, cy + u); p.quadTo(cx - u * .15f, cy + u * .15f, cx - u, cy); p.quadTo(cx - u * .15f, cy - u * .15f, cx, cy - u); canvas.drawPath(p, paint); return true }
+            "side" -> { m(-1f, -.35f); l(1f, -.35f); l(.6f, -.75f); m(1f, .45f); l(-1f, .45f); l(-.6f, .85f) }
+            "settings" -> { ring(0f, 0f, .36f); ring(0f, 0f, .8f); for (i in 0 until 8) { val a = i * Math.PI / 4; m(kotlin.math.cos(a).toFloat() * .82f, kotlin.math.sin(a).toFloat() * .82f); l(kotlin.math.cos(a).toFloat() * 1.08f, kotlin.math.sin(a).toFloat() * 1.08f) } }
+            "hide" -> { m(-.7f, -.25f); l(0f, .4f); l(.7f, -.25f) }
+            "back" -> { m(-1.15f, 0f); l(-.5f, -.7f); l(1.05f, -.7f); l(1.05f, .7f); l(-.5f, .7f); p.close(); m(-.1f, -.3f); l(.5f, .3f); m(.5f, -.3f); l(-.1f, .3f) }
+            "shift", "caps" -> { m(0f, -.95f); l(.95f, .05f); l(.45f, .05f); l(.45f, .65f); l(-.45f, .65f); l(-.45f, .05f); l(-.95f, .05f); p.close(); if (name == "caps") { m(-.45f, 1f); l(.45f, 1f) } }
+            "enter" -> { m(.85f, -.7f); l(.85f, .15f); l(-.85f, .15f); m(-.4f, -.3f); l(-.85f, .15f); l(-.4f, .6f) }
+            "search" -> { ring(-.2f, -.2f, .65f); m(.28f, .28f); l(.9f, .9f) }
+            "send" -> { m(-.9f, -.8f); l(1f, 0f); l(-.9f, .8f); l(-.5f, 0f); p.close(); m(-.5f, 0f); l(.3f, 0f) }
+            "done" -> { m(-.8f, 0f); l(-.2f, .6f); l(.85f, -.55f) }
+            "lang" -> { ring(0f, 0f, 1f); canvas.drawOval(cx - u * .45f, cy - u, cx + u * .45f, cy + u, stroke); m(-1f, 0f); l(1f, 0f) }
+            else -> return false
+        }
+        canvas.drawPath(p, stroke)
+        return true
+    }
+
+    private fun iconOf(k: Key): String? = when (k.code) {
+        "emoji", "clips", "edit", "mic", "vani", "side", "settings", "hide", "back", "lang" -> k.code
+        "shift" -> if (shift == 2) "caps" else "shift"
+        "enter" -> when (action) { EditorInfo.IME_ACTION_SEARCH -> "search"; EditorInfo.IME_ACTION_SEND -> "send"; EditorInfo.IME_ACTION_DONE -> "done"; EditorInfo.IME_ACTION_NONE, EditorInfo.IME_ACTION_UNSPECIFIED -> "enter"; else -> null }
+        else -> null
+    }
+
     override fun onDraw(canvas: Canvas) {
         place()
         val ink = Vx.Ivory.toArgb()
         val accent = Vx.accent.toArgb()
         canvas.drawColor(Vx.Graphite.toArgb())
+        // Glass: soft light in the accent colour behind keys that let it through.
+        paint.style = Paint.Style.FILL
+        paint.color = -1
+        paint.shader = android.graphics.LinearGradient(0f, 0f, width.toFloat(), height.toFloat(), intArrayOf(accent and 0x00FFFFFF or 0x40000000, 0x00000000, accent and 0x00FFFFFF or 0x2C000000), null, android.graphics.Shader.TileMode.CLAMP)
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
+        paint.shader = null
         canvas.save()
         canvas.translate(0f, (1f - rise) * height * .25f)
         toolbar.forEach { k ->
             if (k === down) { paint.style = Paint.Style.FILL; paint.color = Vx.Ghost.toArgb(); canvas.drawRoundRect(k.box, dp(20f), dp(20f), paint) }
-            text(canvas, k.label, k.box, if (k.code.startsWith("word:") || k.code == "none") 16f else 19f, if (k.code == "mic" && mic) accent else ink)
+            if (!icon(canvas, iconOf(k).orEmpty(), k.box.centerX(), k.box.centerY(), if (k.code == "mic" && mic) accent else ink))
+                text(canvas, k.label, k.box, if (k.code.startsWith("word:") || k.code == "none") 16f else 19f, ink)
         }
         val now = SystemClock.uptimeMillis()
         var moving = false
@@ -286,14 +337,31 @@ private class Board(private val ime: VyomKeyboard) : View(ime) {
                 paint.style = Paint.Style.FILL
                 paint.color = when {
                     k.code == "enter" || (k.code == "shift" && shift > 0) || (k.code == "select" && selecting) -> accent
-                    pressed -> Vx.Edge.toArgb()
-                    special -> Vx.Ghost.toArgb()
-                    else -> Vx.Panel.toArgb()
+                    pressed -> 0x55FFFFFF
+                    special -> 0x14FFFFFF
+                    else -> 0x24FFFFFF
                 }
-                if (LP.keyBorders || special || k.code == "space" || pressed) canvas.drawRoundRect(box, dp(LP.keyRound.toFloat()), dp(LP.keyRound.toFloat()), paint)
+                if (LP.keyBorders || special || k.code == "space" || pressed) {
+                    val round = dp(LP.keyRound.toFloat())
+                    canvas.drawRoundRect(box, round, round, paint)
+                    // The light catching the top edge of the glass.
+                    stroke.color = 0x2EFFFFFF; stroke.strokeWidth = dp(1f)
+                    canvas.save(); canvas.clipRect(box.left, box.top, box.right, box.top + box.height() * .45f)
+                    canvas.drawRoundRect(box, round, round, stroke)
+                    canvas.restore()
+                }
+                // A ring of light spreads from the key just struck.
+                if (LP.anim && k === released && now - releasedAt < 260) {
+                    val t = (now - releasedAt) / 260f
+                    canvas.save(); canvas.clipRect(box)
+                    paint.color = accent and 0x00FFFFFF or (((1f - t) * 110).toInt() shl 24)
+                    canvas.drawCircle(box.centerX(), box.centerY(), box.width() * (.2f + t * .8f), paint)
+                    canvas.restore()
+                    moving = true
+                }
                 val label = if (k.code.length == 1 && shift > 0 && panel == Panel.LETTERS) k.label.uppercase() else k.label
                 val colour = if (k.code == "enter" || (k.code == "shift" && shift > 0) || (k.code == "select" && selecting)) onColor(Vx.accent).toArgb() else ink
-                text(canvas, label, box, if (k.code == "space" || k.label.length > 2) 13f else 22f, colour)
+                if (!icon(canvas, iconOf(k).orEmpty(), box.centerX(), box.centerY(), colour)) text(canvas, label, box, if (k.code == "space" || k.label.length > 2) 13f else 22f, colour)
                 if (k.alternates.isNotEmpty() && k.code.length == 1 && panel == Panel.LETTERS && k.alternates[0][0].isDigit())
                     text(canvas, k.alternates[0], RectF(box.right - dp(14f), box.top, box.right, box.top + dp(16f)), 9f, Vx.Dim.toArgb())
             }
@@ -337,12 +405,12 @@ private class Board(private val ime: VyomKeyboard) : View(ime) {
         }
         canvas.restore()
         // The row under a sheet: back to letters, the emoji sets, and delete.
-        val labels = if (panel == Panel.EMOJI) listOf("ABC", "🕘", "😀", "👍", "❤️", "🐶", "🍎", "⌫") else listOf("ABC", "⌫")
+        val labels = if (panel == Panel.EMOJI) listOf("ABC", "🕘", "😀", "👍", "❤️", "🐶", "🍎", "🚗", "💡", "🏁", "⌫") else listOf("ABC", "⌫")
         val unit = width.toFloat() / labels.size
         labels.forEachIndexed { i, label ->
             val box = RectF(i * unit, bottom, (i + 1) * unit, height - dp(8f))
             if (panel == Panel.EMOJI && i == emojiTab + 1) { paint.style = Paint.Style.FILL; paint.color = accent; canvas.drawRoundRect(box, dp(14f), dp(14f), paint) }
-            text(canvas, label, box, if (label.length > 2) 14f else 18f, ink)
+            if (label == "⌫") icon(canvas, "back", box.centerX(), box.centerY(), ink) else text(canvas, label, box, if (label.length > 2) 14f else 18f, ink)
             cells.add(box to "nav:$label")
         }
     }
@@ -541,7 +609,7 @@ private class Board(private val ime: VyomKeyboard) : View(ime) {
         when {
             value == "nav:ABC" -> { panel = Panel.LETTERS; relayout() }
             value == "nav:⌫" -> send(KeyEvent.KEYCODE_DEL)
-            value.startsWith("nav:") -> { emojiTab = listOf("🕘", "😀", "👍", "❤️", "🐶", "🍎").indexOf(value.removePrefix("nav:")).coerceAtLeast(0); scroll = 0f }
+            value.startsWith("nav:") -> { emojiTab = listOf("🕘", "😀", "👍", "❤️", "🐶", "🍎", "🚗", "💡", "🏁").indexOf(value.removePrefix("nav:")).coerceAtLeast(0); scroll = 0f }
             panel == Panel.EMOJI -> {
                 c?.commitText(value, 1)
                 val recent = listOf(value) + words.getString("emoji", "").orEmpty().split(' ').filter { it.isNotEmpty() && it != value }

@@ -129,6 +129,11 @@ class PullPanel(private val service: AccessibilityService) {
     private val away = Runnable { dismissSystemShade() }
 
     private var touchedAt = 0L
+    companion object {
+        /** When the phone's own shade was last asked for on purpose. */
+        var wantedAt = 0L
+        fun wantSystem() { wantedAt = android.os.SystemClock.uptimeMillis() }
+    }
     private var touchedLeft = false
     private val watchShade = object : Runnable {
         override fun run() {
@@ -137,23 +142,40 @@ class PullPanel(private val service: AccessibilityService) {
         }
     }
 
+    /** Told apart from the power menu and other full-screen parts of the system by what is in it. */
+    private fun looksLikeShade(root: android.view.accessibility.AccessibilityNodeInfo): Boolean {
+        val queue = ArrayDeque<android.view.accessibility.AccessibilityNodeInfo>().apply { add(root) }
+        var looked = 0
+        while (queue.isNotEmpty() && looked++ < 250) {
+            val node = queue.removeFirst()
+            val id = node.viewIdResourceName?.substringAfter('/').orEmpty()
+            if (node.isVisibleToUser && (id.contains("qs") || id.contains("quick") || id.contains("notification_stack") || id.contains("shade_header"))) return true
+            for (i in 0 until node.childCount) node.getChild(i)?.let { queue.add(it) }
+        }
+        return false
+    }
+
     /** True while the phone's notification shade or quick settings cover the screen. */
     private fun shadeOpen(): Boolean = try {
         val tall = service.resources.displayMetrics.heightPixels * .5f
         service.windows.any { w ->
             val box = android.graphics.Rect()
             w.getBoundsInScreen(box)
-            box.height() > tall && w.root?.packageName?.toString() == "com.android.systemui"
+            val root = if (box.height() > tall) w.root else null
+            root?.packageName?.toString() == "com.android.systemui" && looksLikeShade(root)
         }
     } catch (e: RuntimeException) { false }
 
     /** Some phones open their own shade whatever covers the status bar, so it is swapped for ours as it appears. */
     fun guardShade() {
+        val now = android.os.SystemClock.uptimeMillis()
         if (ShadeSwitch.busy) return
-        val recent = android.os.SystemClock.uptimeMillis() - touchedAt < 3000
-        if ((!recent && panel == null) || !shadeOpen()) return
+        if (!shadeOpen()) { if (now - wantedAt > 1500) wantedAt = 0; return }
+        // Asked for by name: left alone until it is closed again.
+        if (wantedAt != 0L || !LP.replaceShade || !LP.pullPanel) return
+        if (service.getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked) return
         dismissSystemShade()
-        if (panel == null) open(touchedLeft)
+        if (panel == null) open(now - touchedAt < 3000 && touchedLeft)
     }
 
     private fun sendShadeAway() {
@@ -230,7 +252,7 @@ class PullPanel(private val service: AccessibilityService) {
 
     private fun settings() {
         close()
-        open(service, android.content.Intent(service, HomeActivity::class.java))
+        open(service, android.content.Intent(service, HomeActivity::class.java).putExtra("vani_open", "settings").addFlags(android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP))
     }
 
     @Composable

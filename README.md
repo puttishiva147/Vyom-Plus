@@ -1,143 +1,152 @@
 <div align="center">
 
-<img src="vyom-plus-logo.svg" alt="Vyom+ app logo" width="112" />
+<img src="vyom-plus-logo.svg" alt="Vyom+ official app logo" width="104" />
 
 # Vyom+
 
-**A considered home-screen experience for Android, with a native companion for VYOM.**
+**A native Android home-screen experience, with a companion interface for VYOM on TV.**
 
-[Overview](#product-overview) · [Vyom+ Home](#vyom-home) · [TV Connect](#tv-connect) · [Visual Preview](#visual-preview) · [Build](#build)
+[Features](#features) · [Architecture](#how-the-repository-builds) · [Build](#build) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
+
+[![Build Vyom+ APK](https://github.com/puttishiva147/Vyom-Plus/actions/workflows/build-apk.yml/badge.svg)](https://github.com/puttishiva147/Vyom-Plus/actions/workflows/build-apk.yml)
+[![Android](https://img.shields.io/badge/platform-Android-3DDC84?logo=android&logoColor=white)](https://www.android.com/)
+[![Language](https://img.shields.io/badge/app-language-Kotlin-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org/)
 
 </div>
 
 ---
 
-## Product overview
+## About
 
-Vyom+ brings two distinct experiences together in one phone app, built in the VYOM design language:
+Vyom+ is an Android application with two related experiences:
 
-- **Vyom+ Home** — a phone home-screen replacement (launcher).
-- **TV Connect** — a companion for pairing with VYOM on your TV, with remote control, keys, voice and activity.
+- **Vyom+ Home** — a customizable home-screen replacement for Android phones.
+- **TV Connect** — a phone-side companion for pairing with and controlling a TV running VYOM.
 
-Vyom+ is a separate Android app and repository (`com.shiva.vyomplus`). It does not modify, include or replace VYOM (the Google TV launcher). **No Firebase.**
+Vyom+ is a separate application with its own package identity (`com.shiva.vyomplus), settings and lifecycle. It does not replace or modify the VYOM TV application. The phone-to-TV connection uses VYOM's local-network HTTP interface. **Firebase is not used.**
 
-## Vyom+ Home
+This repository is maintained by **Putti Shiva Mallaya**.
 
-A customizable Android home screen with app access, widgets, navigation gestures and a VYOM-inspired visual system.
+## Features
 
-### Core experience
+### Vyom+ Home
 
-| Area | Capabilities |
-|---|---|
-| Home | Multiple app pages, configurable grid (3–6 columns × 4–7 rows), 4-app dock, all-apps control, page indicators and notification dots |
-| Clock | VYOM-style dot-matrix clock; BIG, SMALL or OFF; 12/24-hour format, date, battery percentage and blinking colon |
-| Widgets | Native Android widgets from installed apps on a swipe-left widgets page; add, configure and remove |
-| All apps | Installed-app access, instant search, website entry and web search; hide apps and restore them |
-| App menu | Long-press actions to add/remove Home, add/remove Dock, hide, view app info and uninstall |
-| Quick panel | Torch, volume and brightness sliders, auto-rotate, and shortcuts for Wi-Fi, Bluetooth, airplane mode, location, sound, battery and display |
-| Navigation | Swipe up for apps; swipe down for notification shade, quick panel or search; double-tap to lock; long-press for settings; Home returns to page one |
-| Accessibility tools | Optional “Vyom+ Navigation” service for Back, Recents, Lock, Screenshot, Power menu and the shade. It does not read the screen |
-| Look | Six accent colours, circle/squircle/square icons, icon sizing, app-name visibility and dots, solid or system wallpaper |
-| Feel | Haptics and animations can be enabled or disabled |
-| TV entry points | The “TV” chip on the clock and a quick-panel tile open TV Connect |
+| Area | Current capabilities |
+| --- | --- |
+| Home screen | Multiple pages, configurable grid, dock, page indicators and notification dots |
+| App Library | Left-edge gesture and central 9-dot dock control; searchable, dynamically categorized installed apps |
+| Widgets | Android app widgets on a dedicated page; add, configure and remove |
+| App management | Launch, hide/restore, app information, uninstall and Home/Dock actions |
+| Clock | Dot-matrix clock, date, battery percentage and 12/24-hour settings |
+| Quick panel | Brightness and volume controls, torch, rotation and system shortcuts |
+| Navigation | Configurable gestures for app library, notifications, quick settings, search and lock |
+| Personalization | Accent colours, icon shapes and sizes, labels, wallpaper, haptics and animation preferences |
+| Accessibility | Optional navigation service for supported system actions |
 
-### Left App Library
+### TV Connect
 
-The newer App Library experience replaces the traditional full-screen app drawer with a left-side library.
+- Pair using a QR code or a private-network IP address and pairing code.
+- Use touchpad, D-pad, keyboard, volume and supported system controls.
+- Send text to the focused TV field.
+- Use phone speech input for command or dictation modes.
+- Inspect connection state and activity.
+- Reconnect automatically while the app process is running.
 
-- The dock's central 9-dot control opens the library with one tap.
-- An inward swipe from the left screen edge opens the same surface.
-- Search finds installed, launchable apps by label or package name and launches them directly.
-- Apps are organized dynamically into expandable categories using installed-app metadata, labels and package identifiers; the app catalogue is not hardcoded.
-- Original app icons, long-press app actions and installed-app discovery are retained.
+See [PROTOCOL.md](PROTOCOL.md) for the phone-to-TV protocol and [docs/](docs/) for implementation notes.
 
-### Current scope and limitations
+## Screenshots and media
 
-The following are explicit scope limits, not implied capabilities: no icon packs, no home-screen folders, no drag-and-drop rearranging (use the long-press menu), no app shortcuts/long-press jump actions, and no built-in weather (use an Android weather widget). A normal app cannot replace Android's system navigation bar or lock screen.
+The official app mark is stored in [vyom-plus-logo.svg](vyom-plus-logo.svg). The repository does not currently include verified in-app screenshots or a recorded demo. They will be added here when actual device captures are available; no mockups are presented as product screenshots.
 
-## TV Connect
+## How the repository builds
 
-TV Connect is the phone companion for VYOM on your TV. Open it from the TV chip, the quick panel or Settings.
+The Android project is currently packaged as a Base64-encoded ZIP in `vyom-plus-bundle.txt`. The GitHub Actions workflow:
 
-Its visual language follows VYOM: Graphite `#0B0B0C`, Panel `#111113`, Edge `#2A2A2F`, Ivory `#EDEDEA`, Ember `#FF4D2E`, Dim `#808086`, Ghost `#1E1E22`, monospace typography and the dot-matrix “V” logo.
+1. Decodes and extracts the Android project.
+2. Applies the checked-in feature patch and customization scripts.
+3. Builds the debug APK with JDK 17 and Gradle 8.7.
+4. Uploads the APK, source-repair archive and build logs as workflow artifacts.
 
-### Features
-
-| Tab / feature | What it provides | Requirement |
-|---|---|---|
-| PAIR | Scan the QR shown by VYOM (VYOM menu > Pair phone) or enter IP + code. Pairing is saved. Only private-network IPs are accepted. | VYOM as-is |
-| REMOTE | Touchpad, click, long press, drag, scroll strip, D-pad, OK, back/home/recents, volume, Spotlight, Terminal, TV notifications, power and screenshot | VYOM as-is; “Vyom Input” accessibility service enabled on TV; D-pad/OK need Android 13+ on TV |
-| KEYS | Live typing into the TV's focused field, enter/backspace, copy/paste/cut/select-all | Same as REMOTE |
-| VOICE | Phone microphone; COMMAND mode maps speech to VYOM commands, TYPE mode dictates into the TV field; English and Hindi | VYOM as-is; phone speech service (often needs internet) |
-| ACTIVITY | Connection state, TV input-service state, TV API level and a live log of sent/received activity | VYOM as-is |
-| Reconnect | Status poll every 2.5 seconds, exponential back-off (1–8 seconds), automatic recovery and phone notification on loss/recovery | VYOM as-is |
-| Live TV → phone events | TV notification mirroring into phone notifications through `GET /events` (Server-Sent Events) | **VYOM patch** `docs/vyom-events.patch` |
-
-## Connection design
-
-See [docs/PROTOCOL.md](docs/PROTOCOL.md).
-
-VYOM already runs a token-protected HTTP server on the TV (`RemoteServer`, port 8765..8775, `X-Vyom-Key`). Vyom+ is a native client of that server (`GET /s`, `POST /e`).
-
-Because VYOM has no push channel, a small, backward-compatible addition is provided as a patch: `GET /events` using Server-Sent Events. Old Vyom+ builds and the existing phone web page keep working. Vyom+ detects a missing `/events` endpoint (404) and falls back to polling.
-
-## Visual preview
-
-The supplied reference set covers the following Vyom+ screens and states:
-
-| Preview | What is shown |
-|---|---|
-| Home screen | Dot-matrix clock, search widget, app shortcuts, page indicator and dock |
-| Home screen widgets | Folder cards, RAM usage and junk-data cards |
-| Music widgets | Playback controls, current track and recently played content |
-| Health and activity widgets | Steps and sleep cards |
-| Screen-time widget | Usage summary and app-time visualization |
-| Category folder | Social category, app search, app grid and folder editing controls |
-| App Library | Category grid, app counts, search and library controls |
-| Quick panel | Connectivity toggles, media controls, brightness, volume and system shortcuts |
-| Locked folder | Vyom+ PIN entry and biometric unlock affordance |
-
-> Preview image files are not yet stored in this repository. The descriptions above document the supplied reference set without linking to missing or external image files.
+This packaging approach is an implementation detail and a contributor limitation: the complete Android Studio project is not yet laid out as ordinary source files at the repository root. See [repository maintenance notes](docs/REPOSITORY_MAINTENANCE.md). Do not assume a successful build until the latest workflow run is green.
 
 ## Build
 
-- Push to GitHub: the **Build Vyom+ APK** workflow produces the `Vyom-Plus-debug-apk` artifact.
-- Or open the project in Android Studio with JDK 17.
-- QR scanning uses Google Play services' code scanner (`play-services-code-scanner`); this is not Firebase.
+### Automated build
 
-## Latest launcher updates
+1. Open [Actions](https://github.com/puttishiva147/Vyom-Plus/actions).
+2. Select **Build Vyom+ APK**.
+3. Choose **Run workflow** on the branch you want to build.
+4. Open the completed run and download the `Vyom-Plus-debug-apk` artifact.
 
-### 0.3.3
+A debug APK is for testing. It is not a Play Store release and may not be compatible with an already-installed build signed with a different key.
 
-- Exposes Private Space and Lock Screen Studio directly in the app drawer.
-- Adds left/right lock-screen shortcut choices to the Lock Screen Studio design preview.
-- Persists clock style, colour, position and shortcut preview selections.
-- The preview does not override Android/OEM lock-screen UI or system shortcuts; wallpaper selection applies to the lock-screen wallpaper where supported.
+### Local Android Studio build
 
-### 0.3.5 — Left App Library
+The repository currently does not expose the extracted Gradle project at its root. To build locally, first decode `vyom-plus-bundle.txt` as a ZIP, extract it, then follow the Android project's own Gradle configuration. The CI workflow is the authoritative, checked-in build procedure.
 
-- Replaces the traditional full-screen app drawer with a single left-side App Library.
-- The dock's central 9-dot control opens the library on one tap; a left-edge inward swipe opens the same surface.
-- Searches installed launchable apps by label or package name and launches directly from results.
-- Organizes apps dynamically into expandable categories using installed app metadata and app labels/package identifiers; no app catalogue is hardcoded.
-- Keeps original app icons, long-press app actions and existing installed-app discovery intact.
-- The old drawer composable and its drawer-only Settings tile are removed from the generated launcher source.
+## Requirements
 
-## Engineering status and known limitations
+- Android device running a version supported by the packaged project.
+- For local builds: Android Studio, JDK 17 and the Gradle version used by CI.
+- For TV Connect: a VYOM installation on the same private network.
+- Microphone access only when using voice input; notification access only for notification badges; accessibility access only for the optional navigation service.
 
-- The repository documents an approximately 2,200-line Kotlin implementation. It was **not compiled or run at the time of the original implementation notes**; build and on-device verification remain necessary before treating it as release-verified.
-- Launcher areas requiring on-device checking include widget bind/configure dialogs, icon re-masking, torch, brightness and shade.
-- VYOM has no “tasks” concept, so there are no tasks to sync. The dashboard reflects what VYOM actually exposes: connection, Vyom Input state, commands and events.
-- Transport is plain HTTP on the home Wi-Fi (as VYOM's own server is), and the pairing code is the session token. TLS with a fingerprint in the QR and revocable per-device tokens are not built; they require a larger VYOM change.
-- TV notification mirroring needs a TV-side `NotificationListenerService` in VYOM that publishes `notify` events to `EventBus`. The patch provides the bus and endpoint, not the listener.
-- There is no background service: reconnect and notifications work while the app process is alive.
-- Remote control does not cover other TV vendors' protocols (HDMI-CEC, Samsung, LG, etc.); it controls VYOM's TV.
-- The Browser “Add to VYOM Home / website shortcuts” feature belongs to VYOM and is out of scope here.
+Android and OEM restrictions may affect individual launcher, accessibility and system-control features.
+
+## Privacy and network behaviour
+
+- TV pairing is intended for private-network addresses.
+- TV requests carry the pairing token in the `X-Vyom-Key` header.
+- The current VYOM server uses plain HTTP on the local network; this is not end-to-end encrypted transport.
+- Voice input uses the Android speech-recognition service available on the device and may require internet, depending on that service.
+- Vyom+ does not claim to provide a background always-on connection. Reconnection and live activity are available while the app process is active.
+
+Review [AndroidManifest.xml](AndroidManifest.xml) and [PROTOCOL.md](PROTOCOL.md) before enabling sensitive permissions or pairing a device.
+
+## Known limitations
+
+- No icon-pack support, home-screen folders or drag-and-drop rearrangement are documented in the current implementation.
+- Android controls the system navigation bar and lock screen; a normal launcher cannot freely replace them.
+- TV notification mirroring requires the corresponding TV-side VYOM event listener implementation.
+- TV remote functions target VYOM, not arbitrary television vendors or proprietary remote protocols.
+- Accessibility and device-specific controls require testing across Android versions and OEMs.
+
+## Project documentation
+
+- [TV communication protocol](PROTOCOL.md)
+- [Repository maintenance and source layout](docs/REPOSITORY_MAINTENANCE.md)
+- [Launcher upgrade specification](docs/VYOM_PLUS_LAUNCHER_UPGRADE_SPEC.md)
+- [App Library folder specification](docs/APP_LIBRARY_FOLDER_SPEC.md)
+- [App Library folder behaviour](docs/APP_LIBRARY_FOLDER_BEHAVIOUR.md)
+- [App Library folder QA notes](docs/APP_LIBRARY_FOLDER_QA.md)
+
+## Contributing
+
+Contributions, bug reports and carefully scoped improvements are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request. Please report reproducible behaviour, Android version, device/OEM and relevant workflow run where possible.
+
+## Credits and acknowledgements
+
+- **Project creator and maintainer:** Putti Shiva Mallaya.
+- **Android platform:** Android APIs and Android Open Source Project documentation.
+- **Build tooling:** Kotlin, Gradle and GitHub Actions, as used by the project.
+- **TV integration:** VYOM's existing local-network remote interface; Vyom+ remains a separate companion app.
+
+Third-party names and marks belong to their respective owners. This section acknowledges technologies and integration points; it does not imply endorsement.
+
+## License
+
+**A project license has not yet been selected or added.** Until a license is included, do not assume that this public repository grants permission to reuse, redistribute or modify its code. A public GitHub repository is not automatically open-source licensed.
+
+## Project identity
+
+Vyom+ has its own app identity and official logo. It is a separate companion project and must not be confused with, or represented as a replacement for, VYOM.
 
 ---
 
 <div align="center">
 
-**Vyom+** · Android home-screen experience and VYOM companion
+**Vyom+** · Built for Android
+
+[Repository](https://github.com/puttishiva147/Vyom-Plus) · [Issues](https://github.com/puttishiva147/Vyom-Plus/issues)
 
 </div>

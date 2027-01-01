@@ -94,7 +94,7 @@ class PullPanel(private val service: AccessibilityService) {
                         MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
                             if (pulled) sendShadeAway()
                             else if (event.actionMasked == MotionEvent.ACTION_UP && kotlin.math.abs(event.rawX - screen.widthPixels / 2) < 48 * screen.density)
-                                VyomPlusA11y.instance?.tapNotch()
+                                if (event.eventTime - event.downTime > 450) Vani.show(service) else VyomPlusA11y.instance?.tapNotch()
                     }
                     return true
                 }

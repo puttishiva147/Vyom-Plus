@@ -62,6 +62,7 @@ import kotlin.math.roundToInt
 private class Control(val id: String, val label: String, val isOn: (() -> Boolean)?, val press: () -> Unit)
 
 private val DEFAULT_TILES = listOf(
+    TileSpec("vani", false),
     TileSpec("wifi", false), TileSpec("data", false), TileSpec("bluetooth", false), TileSpec("airplane", false),
     TileSpec("people", false),
     TileSpec("torch", false), TileSpec("rotation", false), TileSpec("dnd", false), TileSpec("ringer", false),
@@ -73,7 +74,7 @@ private val DEFAULT_TILES = listOf(
 )
 
 /** Drawn marks for tiles that have none of their own. */
-private val ICON_OF = mapOf("record" to "screenshot", "dark" to "theme", "night" to "sun", "datasaver" to "data", "share" to "cast", "qr" to "apps")
+private val ICON_OF = mapOf("vani" to "chat", "record" to "screenshot", "dark" to "theme", "night" to "sun", "datasaver" to "data", "share" to "cast", "qr" to "apps")
 
 private fun controls(ctx: Context, torch: Torch, canWrite: Boolean, changed: () -> Unit, close: () -> Unit, openSettings: () -> Unit): List<Control> {
     val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -147,6 +148,7 @@ private fun controls(ctx: Context, torch: Torch, canWrite: Boolean, changed: () 
         Control("nfc", "NFC", null) { system(Settings.ACTION_NFC_SETTINGS) },
         Control("settings", "Vyom settings", null, openSettings),
         Control("space", "My Space", null) { open(ctx, Intent(ctx, com.shiva.vyomplus.space.SpaceActivity::class.java)); close() },
+        Control("vani", "Vyom Vani", null) { close(); VyomPlusA11y.instance?.let { Vani.show(it) } ?: toast(ctx, "Vyom Vani needs Vyom+ Navigation") },
         Control("tv", "TV Connect", null) { open(ctx, Intent(ctx, ConnectActivity::class.java)); close() },
     )
 }
@@ -172,6 +174,10 @@ fun QuickPanel(onClose: () -> Unit, onSettings: () -> Unit, top: Dp = 0.dp) {
         if (!LP.tilesAdded) {
             if (LP.tiles.isNotEmpty()) save(tiles + DEFAULT_TILES.filter { new -> tiles.none { it.id == new.id } })
             LP.putBool("tilesAdded", true)
+        }
+        if (!LP.vaniTile) {
+            if (LP.tiles.isNotEmpty()) save(listOf(TileSpec("vani", false)) + decodeTiles(LP.tiles, all.keys, DEFAULT_TILES).filter { it.id != "vani" })
+            LP.putBool("vaniTile", true)
         }
     }
 

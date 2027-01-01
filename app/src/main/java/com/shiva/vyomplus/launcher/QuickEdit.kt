@@ -89,7 +89,7 @@ fun QuickEditor(tiles: List<TileSpec>, labels: Map<String, String>, save: (List<
         listOf("Circle", "Rounded", "Square").forEachIndexed { i, name -> VxButton(name, Modifier.weight(1f), accent = LP.tileShape == i) { LP.putInt("tileShape", i) } }
     }
 
-    Mono("Hold and drag to move. Drag ⇔ sideways to resize. Tap to change the icon.", Vx.Dim, 11)
+    Mono("Hold and drag to move. Drag the edge grip to resize. Tap to change the icon.", Vx.Dim, 11)
     Column(
         Modifier.fillMaxWidth().onGloballyPositioned { origin = it.positionInRoot() }
             .pointerInput(Unit) {
@@ -114,8 +114,9 @@ fun QuickEditor(tiles: List<TileSpec>, labels: Map<String, String>, save: (List<
                     key(spec.id) {
                         val held = dragged == spec.id
                         val shape = RoundedCornerShape(18.dp)
+                        Box(Modifier.weight(if (spec.wide) 2f else 1f).zIndex(if (held) 1f else 0f)) {
                         Column(
-                            Modifier.weight(if (spec.wide) 2f else 1f).zIndex(if (held) 1f else 0f)
+                            Modifier.fillMaxWidth()
                                 .onGloballyPositioned { places[spec.id] = it.boundsInRoot() }
                                 .graphicsLayer { val s = if (held) 1.12f else 1f; scaleX = s; scaleY = s }
                                 .clip(shape).background(Vx.Ghost)
@@ -126,21 +127,23 @@ fun QuickEditor(tiles: List<TileSpec>, labels: Map<String, String>, save: (List<
                             VIcon(icons[spec.id] ?: spec.id, Vx.Ivory, 24.dp)
                             Spacer(Modifier.height(4.dp))
                             Mono(labels[spec.id].orEmpty(), Vx.Dim, 9, maxLines = 1)
-                            Box(
-                                Modifier.fillMaxWidth().height(26.dp).pointerInput(spec.id) {
-                                    var total = 0f
-                                    detectHorizontalDragGestures(onDragStart = { total = 0f }) { change, amount ->
-                                        change.consume()
-                                        total += amount
-                                        if (kotlin.math.abs(total) > 24.dp.toPx()) {
-                                            val wide = total > 0
-                                            save(latest.map { if (it.id == spec.id) it.copy(wide = wide) else it })
-                                            total = 0f
-                                        }
+                        }
+                        // The grip sits on the tile's edge: pull it out to widen, push it in to shrink.
+                        Box(
+                            Modifier.align(Alignment.CenterEnd).width(22.dp).height(48.dp).pointerInput(spec.id) {
+                                var total = 0f
+                                detectHorizontalDragGestures(onDragStart = { total = 0f }) { change, amount ->
+                                    change.consume()
+                                    total += amount
+                                    if (kotlin.math.abs(total) > 20.dp.toPx()) {
+                                        val wide = total > 0
+                                        save(latest.map { if (it.id == spec.id) it.copy(wide = wide) else it })
+                                        total = 0f
                                     }
-                                },
-                                contentAlignment = Alignment.Center,
-                            ) { Mono("⇔", LocalAccent.current, 14) }
+                                }
+                            },
+                            contentAlignment = Alignment.CenterEnd,
+                        ) { Box(Modifier.width(7.dp).height(28.dp).clip(CircleShape).background(LocalAccent.current)) }
                         }
                     }
                 }

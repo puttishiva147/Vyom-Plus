@@ -214,6 +214,10 @@ fun HomeRoot(vm: HomeViewModel, widgets: WidgetController, onAddWidget: (AppWidg
             if (pager.currentPage != home) if (LP.transitionStyle == 2 || !LP.anim) pager.scrollToPage(home) else pager.animateScrollToPage(home)
         }
     }
+    LaunchedEffect(HomeSignal.ask) {
+        when (HomeSignal.ask) { "library" -> overlay = Overlay.Library; "settings" -> overlay = Overlay.Settings }
+        HomeSignal.ask = ""
+    }
     LaunchedEffect(LP.cols, LP.rows) { WorkspaceStore.update(WorkspaceStore.layout.regrid(LP.cols, LP.rows)) }
     // A free-standing clock keeps its room: icons and widgets under it move aside.
     LaunchedEffect(WorkspaceStore.layout, LP.clockPosition, LP.clockStyle, LP.clockX, LP.clockY, LP.clockScale, LP.clockWidth, clockEdit, overlay) {

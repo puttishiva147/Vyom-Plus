@@ -250,7 +250,10 @@ class NamesActivity : androidx.activity.ComponentActivity() {
     private val ask = registerForActivityResult(ActivityResultContracts.RequestPermission()) { finish() }
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
-        if (namesAllowed(this)) { toast(this, "Already allowed. Keep Location on to see the Wi-Fi name."); finish() }
+        if (intent.getBooleanExtra("mic", false)) {
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) finish() else ask.launch(Manifest.permission.RECORD_AUDIO)
+        }
+        else if (namesAllowed(this)) { toast(this, "Already allowed. Keep Location on to see the Wi-Fi name."); finish() }
         else ask.launch(Manifest.permission.ACCESS_FINE_LOCATION)
     }
 }

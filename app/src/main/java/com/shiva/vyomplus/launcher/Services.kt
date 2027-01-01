@@ -47,6 +47,20 @@ class VyomPlusA11y : AccessibilityService() {
     private var orb: Orb? = null
     private var tide: Tide? = null
     fun tapNotch() { tide?.openPanel() }
+    fun closePulled() { pull?.close() }
+
+    // Both volume buttons pressed together open Vyom Vani. Other keys pass untouched.
+    private val held = HashSet<Int>()
+    override fun onKeyEvent(event: android.view.KeyEvent): Boolean {
+        val key = event.keyCode
+        if (key != android.view.KeyEvent.KEYCODE_VOLUME_UP && key != android.view.KeyEvent.KEYCODE_VOLUME_DOWN) return false
+        if (event.action != android.view.KeyEvent.ACTION_DOWN) { held.remove(key); return false }
+        held.add(key)
+        if (held.size < 2 || !LP.vaniKeys) return false
+        held.clear()
+        Vani.show(this)
+        return true
+    }
     fun openPulled(left: Boolean) { (pull ?: PullPanel(this).also { pull = it }).openPanel(left) }
 
     private var pull: PullPanel? = null

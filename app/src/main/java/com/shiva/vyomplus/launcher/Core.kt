@@ -41,6 +41,8 @@ val LocalAccent = compositionLocalOf { Vx.accent }
 
 /** Signals from the Activity into Compose: HOME pressed again, or the app resumed. */
 object HomeSignal {
+    /** Something Vyom Vani asked the home screen to show. */
+    var ask by mutableStateOf("")
     var tick by mutableIntStateOf(0)
     var resume by mutableIntStateOf(0)
 }

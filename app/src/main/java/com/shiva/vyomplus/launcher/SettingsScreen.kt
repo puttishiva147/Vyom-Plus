@@ -796,6 +796,10 @@ private fun PanelPage() {
         if (LP.pullPanel && LP.pullBelow) Note("Start your swipe just under the status bar so the phone's own panel stays shut. That thin band does not pass taps to the app underneath; switch this off if it gets in the way.")
         Note("Left of the camera: notifications. Right of it: the control centre. Needs Vyom+ Navigation.")
     }
+    Card("Vyom Vani") {
+        Toggle("Open with both volume buttons", "vaniKeys", LP.vaniKeys)
+        Note("Say or type what the phone should do. Also opens from its tile, and by holding the middle of the status bar.")
+    }
     Card("Network names") {
         val here = LocalContext.current
         Note("Shows the Wi-Fi name on its tile. Android gives it only with the location permission, and with Location on.")

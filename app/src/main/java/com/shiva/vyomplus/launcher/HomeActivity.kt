@@ -191,7 +191,7 @@ class HomeActivity : FragmentActivity() {
     }
     override fun onDestroy() {
         getSystemService(LauncherApps::class.java)?.unregisterCallback(profileApps); unregisterReceiver(pkgReceiver); super.onDestroy() }
-    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); HomeSignal.tick++ }
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); HomeSignal.tick++; intent.getStringExtra("vani_open")?.let { HomeSignal.ask = it } }
 
     // ---- widget bind / configure flow (system dialogs return here)
     private fun addWidget(info: AppWidgetProviderInfo, page: Int, w: Int, h: Int) {

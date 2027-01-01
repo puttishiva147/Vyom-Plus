@@ -65,7 +65,7 @@ object LP {
 
     /** One slide or drag is one step, however many values it passed through. */
     internal fun remember(key: String, before: Any, after: Any) {
-        if (replaying || before == after || key == "tilesAdded") return
+        if (replaying || before == after || key == "tilesAdded" || key == "vaniTile") return
         val now = android.os.SystemClock.elapsedRealtime()
         val last = past.lastOrNull()
         if (last != null && last.key == key && now - last.at < 900) { last.after = after; last.at = now }
@@ -234,6 +234,8 @@ object LP {
     val quickTop by int("quickTop", 0, 0..240)
     val quickRows by int("quickRows", 2, 1..12)
     val tilesAdded by bool("tilesAdded", false)
+    val vaniTile by bool("vaniTile", false)
+    val vaniKeys by bool("vaniKeys", true)
     val quickSections by str("quickSections")
     val tileColumns by int("tileColumns", 4, 3..5)
     val tileShape by int("tileShape", 0, 0..2)

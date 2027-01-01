@@ -67,7 +67,7 @@ fun NotePanel(onClose: () -> Unit, top: Dp = 0.dp) {
     val ctx = LocalContext.current
     val all by NotifCounts.notes.collectAsState()
     val notes = all.filter { it.pkg !in LP.hidden && (LP.noteOngoing || !it.ongoing) }
-    val card = Color(0xFF1C1C21).copy(alpha = (LP.noteAlpha / 100f + .12f).coerceAtMost(1f))
+    val card = Color(0xFF1C1C21).copy(alpha = (LP.glass / 100f + .15f).coerceAtMost(.92f))
     val soft = Color(0xFF9A9AA3)
     // Android 14 and later drop a start from a background app unless it is allowed here.
     fun send(intent: PendingIntent?, pkg: String) {
@@ -83,7 +83,7 @@ fun NotePanel(onClose: () -> Unit, top: Dp = 0.dp) {
         if (!sent) ctx.packageManager.getLaunchIntentForPackage(pkg)?.let { open(ctx, it) }
         onClose()
     }
-    Box(Modifier.fillMaxSize().background(Color(0xFF0A0A0C).copy(alpha = LP.noteAlpha / 100f)).pointerInput(Unit) { detectTapGestures { onClose() } }) {
+    Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { onClose() } }) {
         Column(
             Modifier.fillMaxSize().statusBarsPadding().padding(top = top).verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),

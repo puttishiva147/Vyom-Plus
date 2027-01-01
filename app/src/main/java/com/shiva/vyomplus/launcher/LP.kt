@@ -37,7 +37,7 @@ object LP {
         private var state by mutableStateOf<T?>(null)
         operator fun getValue(owner: Any?, p: KProperty<*>): T = value()
         fun value(): T = state ?: default()
-        fun reset() { state = null; sp.edit().remove(key).apply(); state = default() }
+        fun reset() { val old = value(); state = null; sp.edit().remove(key).apply(); state = default(); LP.remember(key, old, value()) }
         fun read(from: SharedPreferences, prefix: String = "") {
             @Suppress("UNCHECKED_CAST")
             val raw = from.all[prefix + key] as? T
@@ -45,14 +45,48 @@ object LP {
         }
         fun write(to: SharedPreferences.Editor, prefix: String = "") { put(to, prefix + key, state ?: default()) }
         fun set(value: Any) {
+            val old = this.value()
             @Suppress("UNCHECKED_CAST")
             state = clamp(value as T)
+            LP.remember(key, old, state!!)
             sp.edit().also { put(it, key, state!!) }.apply()
         }
         private fun put(e: SharedPreferences.Editor, k: String, v: Any) {
             when (v) { is Int -> e.putInt(k, v); is Boolean -> e.putBoolean(k, v); is String -> e.putString(k, v) }
         }
     }
+
+    private class Change(val key: String, val before: Any, var after: Any, var at: Long)
+    private val past = mutableStateListOf<Change>()
+    private val future = mutableStateListOf<Change>()
+    private var replaying = false
+    val canUndo get() = past.isNotEmpty()
+    val canRedo get() = future.isNotEmpty()
+
+    /** One slide or drag is one step, however many values it passed through. */
+    internal fun remember(key: String, before: Any, after: Any) {
+        if (replaying || before == after || key == "tilesAdded") return
+        val now = android.os.SystemClock.elapsedRealtime()
+        val last = past.lastOrNull()
+        if (last != null && last.key == key && now - last.at < 900) { last.after = after; last.at = now }
+        else { past.add(Change(key, before, after, now)); if (past.size > 60) past.removeAt(0) }
+        future.clear()
+    }
+
+    /** Settings that changed together, such as by a reset, go back together. */
+    private fun replay(from: MutableList<Change>, to: MutableList<Change>, value: (Change) -> Any) {
+        var step = from.removeLastOrNull() ?: return
+        replaying = true
+        while (true) {
+            pref(step.key).set(value(step)); to.add(step)
+            val next = from.lastOrNull() ?: break
+            if (kotlin.math.abs(next.at - step.at) > 40) break
+            step = from.removeAt(from.lastIndex)
+        }
+        replaying = false
+    }
+    fun undo() = replay(past, future) { it.before }
+    fun redo() = replay(future, past) { it.after }
 
     private fun <T : Any> reg(p: Pref<T>) = p.also { registry += it }
     private fun int(key: String, def: Int, range: IntRange) = reg(Pref(key, { def }) { it.coerceIn(range) })
@@ -192,6 +226,13 @@ object LP {
     val mediaSize by int("mediaSize", 100, 80..170)
     val autoClips by bool("autoClips", true)
     val bigTiles by bool("bigTiles", true)
+    val glass by int("glass", 55, 15..100)
+    val heroHeight by int("heroHeight", 62, 48..110)
+    val tileHeight by int("tileHeight", 56, 46..100)
+    val sliderHeight by int("sliderHeight", 50, 34..80)
+    val tileGap by int("tileGap", 9, 2..24)
+    val quickTop by int("quickTop", 0, 0..240)
+    val quickRows by int("quickRows", 3, 1..12)
     val tilesAdded by bool("tilesAdded", false)
     val quickSections by str("quickSections")
     val tileColumns by int("tileColumns", 4, 3..5)

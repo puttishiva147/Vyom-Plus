@@ -35,6 +35,8 @@ import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.shiva.vyomplus.ui.Motion
+import com.shiva.vyomplus.ui.Vx
+import androidx.compose.ui.graphics.Color
 import com.shiva.vyomplus.ui.VyomPlusTheme
 
 internal class PanelOwner : LifecycleOwner, SavedStateRegistryOwner {
@@ -86,8 +88,8 @@ class PullPanel(private val service: AccessibilityService) {
                 private var pulled = false
                 override fun onTouchEvent(event: MotionEvent): Boolean {
                     when (event.actionMasked) {
-                        MotionEvent.ACTION_DOWN -> { downY = event.rawY; pulled = false }
-                        MotionEvent.ACTION_MOVE -> if (event.rawY - downY > 10 * screen.density) { pulled = true; open(left) }
+                        MotionEvent.ACTION_DOWN -> { downY = event.rawY; pulled = false; if (panel == null) Glass.capture(service) }
+                        MotionEvent.ACTION_MOVE -> if (event.rawY - downY > 6 * screen.density) { pulled = true; open(left) }
                         // Some phones open their shade as the finger lifts, or take the touch away to do it.
                         MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
                             if (pulled) sendShadeAway()
@@ -117,7 +119,10 @@ class PullPanel(private val service: AccessibilityService) {
     }
 
     /** The notch window asks for a panel directly. */
-    fun openPanel(left: Boolean) = open(left)
+    fun openPanel(left: Boolean) {
+        Glass.capture(service)
+        main.postDelayed({ open(left) }, 120)
+    }
 
     private val away = Runnable { dismissSystemShade() }
 
@@ -148,14 +153,18 @@ class PullPanel(private val service: AccessibilityService) {
             // Having focus is what lets the clipboard be read.
             viewTreeObserver.addOnWindowFocusChangeListener { if (it) Clips.grab(service) }
             addView(ComposeView(service).apply {
-                setContent { VyomPlusTheme { Sliding { if (left) NotePanel(::close, top) else QuickPanel(onClose = ::close, onSettings = ::settings, top = top) } } }
+                setContent {
+                    VyomPlusTheme {
+                        Box(Modifier.fillMaxSize()) {
+                            // The glass stays put; only what is on it slides in.
+                            Glass.Background(if (left) Color(0xFF0A0A0C) else if (LP.cQuick != 0) Color(LP.cQuick) else Vx.Graphite)
+                            Sliding { if (left) NotePanel(::close, top) else QuickPanel(onClose = ::close, onSettings = ::settings, top = top) }
+                        }
+                    }
+                }
             })
         }
         val window = params(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT, keys = true)
-        if (left && Build.VERSION.SDK_INT >= 31) {
-            window.flags = window.flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
-            window.blurBehindRadius = (24 * screen.density).toInt()
-        }
         try { windows.addView(view, window) }
         catch (e: Exception) { com.shiva.vyomplus.Health.note(service, "panel", e); life.end(); return }
         view.requestFocus()
@@ -178,6 +187,7 @@ class PullPanel(private val service: AccessibilityService) {
     fun close() {
         val view = panel ?: return
         panel = null
+        Glass.drop()
         ShadeSwitch.letThrough = null
         homeKey?.let { try { service.unregisterReceiver(it) } catch (e: Exception) {} }
         homeKey = null

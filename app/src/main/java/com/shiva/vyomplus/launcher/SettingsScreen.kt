@@ -138,6 +138,8 @@ fun SettingsScreen(
                 Mono(page?.title ?: "Customization Studio", Vx.Ivory, 17, .5f, maxLines = 1)
                 page?.let { Mono("Settings › ${it.section}", it.tint, 10, maxLines = 1) }
             }
+            if (LP.canUndo) { VxButton("↶") { LP.undo() }; Spacer(Modifier.width(6.dp)) }
+            if (LP.canRedo) { VxButton("↷") { LP.redo() }; Spacer(Modifier.width(6.dp)) }
             VxButton("Done") { onClose() }
         }
         // A page slides in from the side it lives on: deeper from the right, back from the left.
@@ -777,7 +779,7 @@ private fun GesturePage(repo: AppRepo, apps: List<AppInfo>) {
 private fun StreamPage() {
     Card("Notification panel") {
         Note("Pull down from the top, left of the camera. It uses the same switch as Quick settings.")
-        Range("Solid (lower is more see-through)", "noteAlpha", LP.noteAlpha, 30..100, "%")
+        Range("Glass (lower is clearer)", "glass", LP.glass, 15..100, "%")
         Toggle("Group by app", "noteGroup", LP.noteGroup)
         Toggle("Reply and action buttons", "noteActions", LP.noteActions)
         Toggle("Show running tasks", "noteOngoing", LP.noteOngoing)
@@ -818,7 +820,7 @@ private fun PanelPage() {
     }
     Card("Background") {
         ColorRow("Colour", LP.cQuick, Vx.Panel) { LP.putInt("cQuick", it) }
-        Range("Solid", "quickAlpha", LP.quickAlpha, 40..100, "%")
+        Range("Glass (lower is clearer)", "glass", LP.glass, 15..100, "%")
         Range("Blur behind", "blur", LP.blur, 0..30)
     }
     Note("Android lets only the system switch Wi-Fi, Bluetooth, mobile data, airplane mode, location and battery saver, so those tiles show the state and open the system switch. Screen recording is started from the System panel tile.")

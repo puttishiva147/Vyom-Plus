@@ -166,15 +166,15 @@ fun QuickPanel(onClose: () -> Unit, onSettings: () -> Unit, top: Dp = 0.dp) {
         }
     }
 
-    val base = if (LP.cQuick != 0) Color(LP.cQuick) else Vx.Graphite
     var menu by remember { mutableStateOf(false) }
     // The whole screen and fully solid, so nothing underneath competes with it.
-    Box(Modifier.fillMaxSize().background(base.copy(alpha = 1f)).pointerInput(Unit) { detectTapGestures { menu = false } }) {
+    Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { menu = false } }) {
         Column(
             Modifier.fillMaxSize().statusBarsPadding().padding(top = top).verticalScroll(rememberScrollState())
                 .padding(horizontal = 18.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            if (LP.quickTop > 0) Spacer(Modifier.height(LP.quickTop.dp))
             Header(tick, menu, onMenu = { menu = !menu })
             if (menu) Column(
                 Modifier.align(Alignment.End).width(220.dp).clip(RoundedCornerShape(20.dp)).background(Vx.Panel).border(1.dp, Vx.Edge, RoundedCornerShape(20.dp))
@@ -186,53 +186,62 @@ fun QuickPanel(onClose: () -> Unit, onSettings: () -> Unit, top: Dp = 0.dp) {
                 MenuLine("apps", "Vyom+ settings", onSettings)
             }
 
-            if (editing) QuickEditor(tiles, all.mapValues { it.value.label }, ::save) { editing = false }
-            val hero = if (editing) emptyList() else tiles.take(4)
-            val rest = if (editing) emptyList() else tiles.drop(4)
+            if (editing) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    VxButton("↶ Undo", Modifier.weight(1f), active = LP.canUndo) { LP.undo() }
+                    VxButton("↷ Redo", Modifier.weight(1f), active = LP.canRedo) { LP.redo() }
+                    VxButton("Done", Modifier.weight(1f), accent = true) { editing = false }
+                }
+                Mono("Drag a ≡ bar to move a block. Drag a ↕ bar to make it bigger or smaller.", Vx.Dim, 11)
+            }
+            val hero = tiles.take(4)
+            val rest = tiles.drop(4)
+            val gap = LP.tileGap.dp
+            val order = quickSections()
             // Sections come in the order, and with the gaps, chosen in the editor.
-            if (!editing) quickSections().filter { it.second }.forEach { (section, _) ->
-                when (section) {
-                    "connect" -> {
-                        hero.chunked(2).forEach { row ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                row.forEach { spec -> WideKey(all.getValue(spec.id), tick, Modifier.weight(1f), onHold = { editing = true }) }
-                                if (row.size == 1) Spacer(Modifier.weight(1f))
+            order.forEach { (section, on) ->
+                if (!on && !editing) return@forEach
+                key(section) {
+                    SectionBox(section, on, editing, order) {
+                        when (section) {
+                            "connect" -> {
+                                hero.chunked(2).forEach { row ->
+                                    Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                                        row.forEach { spec -> WideKey(all.getValue(spec.id), tick, Modifier.weight(1f), LP.heroHeight.dp, onHold = { editing = true }) }
+                                        if (row.size == 1) Spacer(Modifier.weight(1f))
+                                    }
+                                }
+                                if (LP.panelMedia) MediaCard(tick, Modifier.fillMaxWidth())
+                            }
+                            "sliders" -> if (LP.panelSliders) Sliders(expanded, canWrite)
+                            else -> if (LP.bigTiles) {
+                                // A few rows at first, so the panel does not fill the screen; pull down for all.
+                                (if (expanded) rest else rest.take(LP.quickRows * 2)).chunked(2).forEach { row ->
+                                    Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                                        row.forEach { spec -> WideKey(all.getValue(spec.id), tick, Modifier.weight(1f), LP.tileHeight.dp, onHold = { editing = true }) }
+                                        if (row.size == 1) Spacer(Modifier.weight(1f))
+                                    }
+                                }
+                            } else {
+                                val columns = LP.tileColumns.coerceAtLeast(4)
+                                tileRows(if (expanded) rest else rest.take(columns * LP.quickRows), columns).forEach { row ->
+                                    Row(Modifier.fillMaxWidth()) {
+                                        row.forEach { spec ->
+                                            val control = all.getValue(spec.id)
+                                            Column(Modifier.weight(if (spec.wide) 2f else 1f)) {
+                                                RoundKey(control, tick, Modifier.fillMaxWidth().fall(row.indexOf(spec) + 4), LP.tileHeight.dp, spec.wide, onHold = { editing = true }) { control.press() }
+                                            }
+                                        }
+                                        val used = row.sumOf { if (it.wide) 2.0 else 1.0 }.toFloat()
+                                        if (used < columns) Spacer(Modifier.weight(columns - used))
+                                    }
+                                }
                             }
                         }
-                        if (LP.panelMedia) MediaCard(tick, Modifier.fillMaxWidth())
-                    }
-                    "sliders" -> {
-            if (LP.panelSliders && !editing) Sliders(expanded, canWrite)
-
-                    }
-                    else -> {
-            val columns = LP.tileColumns.coerceAtLeast(4)
-            val shown = rest
-            if (shown.isNotEmpty() && LP.bigTiles) Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                shown.chunked(2).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        row.forEach { spec -> WideKey(all.getValue(spec.id), tick, Modifier.weight(1f), onHold = { editing = true }) }
-                        if (row.size == 1) Spacer(Modifier.weight(1f))
                     }
                 }
             }
-            if (shown.isNotEmpty() && !LP.bigTiles) Column(Modifier.fillMaxWidth()) {
-                tileRows(shown, columns).forEach { row ->
-                    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
-                        row.forEach { spec ->
-                            val control = all.getValue(spec.id)
-                            Column(Modifier.weight(if (spec.wide) 2f else 1f)) {
-                                RoundKey(control, tick, Modifier.fillMaxWidth().fall(row.indexOf(spec) + 4), 58.dp, spec.wide, onHold = { editing = true }) { if (!editing) control.press() }
-                            }
-                        }
-                        val used = row.sumOf { if (it.wide) 2.0 else 1.0 }.toFloat()
-                        if (used < columns) Spacer(Modifier.weight(columns - used))
-                    }
-                }
-            }
-                    }
-                }
-            }
+            if (editing) QuickEditor(tiles, all.mapValues { it.value.label }, ::save) { editing = false }
             if (LP.panelInfo && expanded && !editing) BatteryCard(tick)
             // Pull down for everything, push up to fold or close; a tap toggles.
             Box(
@@ -247,6 +256,54 @@ fun QuickPanel(onClose: () -> Unit, onSettings: () -> Unit, top: Dp = 0.dp) {
                 contentAlignment = Alignment.Center,
             ) { Box(Modifier.width(48.dp).height(5.dp).clip(CircleShape).background(Vx.Dim)) }
         }
+    }
+}
+
+/** A block of the panel. While editing, it carries a bar to move it and a bar to size it, and its keys are asleep. */
+@Composable
+private fun SectionBox(id: String, on: Boolean, editing: Boolean, order: List<Pair<String, Boolean>>, content: @Composable ColumnScope.() -> Unit) {
+    val spacing = Arrangement.spacedBy(LP.tileGap.dp)
+    if (!editing) { Column(verticalArrangement = spacing, content = content); return }
+    val latest by rememberUpdatedState(order)
+    val shape = RoundedCornerShape(18.dp)
+    val (name, size, range) = when (id) {
+        "connect" -> Triple("Connections and music", "heroHeight", 48..110)
+        "sliders" -> Triple("Sliders", "sliderHeight", 34..80)
+        else -> Triple("Tiles", "tileHeight", 46..100)
+    }
+    Column(Modifier.fillMaxWidth().border(1.dp, LocalAccent.current.copy(alpha = .6f), shape).padding(6.dp), verticalArrangement = spacing) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.weight(1f).height(40.dp).clip(shape).background(Vx.Ghost).pointerInput(Unit) {
+                    var total = 0f
+                    detectVerticalDragGestures(onDragStart = { total = 0f }) { change, amount ->
+                        change.consume()
+                        total += amount
+                        val from = latest.indexOfFirst { it.first == id }
+                        val to = from + if (total > 60.dp.toPx()) 1 else if (total < -60.dp.toPx()) -1 else 0
+                        if (to != from && to in latest.indices) { keepSections(latest.toMutableList().apply { add(to, removeAt(from)) }); total = 0f }
+                    }
+                },
+                contentAlignment = Alignment.Center,
+            ) { Mono("≡  $name", Vx.Ivory, 12) }
+            Spacer(Modifier.width(8.dp))
+            VxButton(if (on) "Hide" else "Show") { keepSections(latest.map { if (it.first == id) id to !on else it }) }
+        }
+        if (on) Box {
+            Column(verticalArrangement = spacing, content = content)
+            Box(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures { } })
+        }
+        if (on) Box(
+            Modifier.fillMaxWidth().height(34.dp).clip(shape).background(Vx.Ghost).pointerInput(Unit) {
+                var value = 0f
+                detectVerticalDragGestures(onDragStart = { value = when (size) { "heroHeight" -> LP.heroHeight; "sliderHeight" -> LP.sliderHeight; else -> LP.tileHeight }.toFloat() }) { change, amount ->
+                    change.consume()
+                    value = (value + amount / density / 2).coerceIn(range.first.toFloat(), range.last.toFloat())
+                    LP.putInt(size, value.roundToInt())
+                }
+            },
+            contentAlignment = Alignment.Center,
+        ) { Mono("↕  drag to resize", Vx.Dim, 11) }
     }
 }
 
@@ -307,7 +364,7 @@ private fun tapped(view: android.view.View, control: Control, run: () -> Unit = 
 /** A connection: its mark, its name and whether it is on, in one wide pill. */
 @Composable
 @OptIn(ExperimentalFoundationApi::class)
-private fun WideKey(control: Control, tick: Int, modifier: Modifier, onHold: () -> Unit) {
+private fun WideKey(control: Control, tick: Int, modifier: Modifier, height: Dp, onHold: () -> Unit) {
     val ctx = LocalContext.current
     val view = LocalView.current
     val active = shownOn(control, tick)
@@ -316,7 +373,7 @@ private fun WideKey(control: Control, tick: Int, modifier: Modifier, onHold: () 
     val ink = if (active) onColor(fill) else Vx.Ivory
     val shape = RoundedCornerShape(when (LP.tileShape) { 1 -> 22.dp; 2 -> 10.dp; else -> 36.dp })
     Row(
-        modifier.height(70.dp).clip(shape).background(fill).combinedClickable(onClick = { tapped(view, control) }, onLongClick = onHold).padding(horizontal = 16.dp),
+        modifier.height(height).clip(shape).background(fill).combinedClickable(onClick = { tapped(view, control) }, onLongClick = onHold).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         VIcon(tileIcons()[control.id] ?: ICON_OF[control.id] ?: control.id, ink, 24.dp)
@@ -409,12 +466,12 @@ private fun Sliders(all: Boolean, canWrite: Boolean) {
 
 /** A thick slider that fills as you slide, with its icon inside. */
 @Composable
-private fun PillSlider(icon: String, label: String, fraction: Float, onChange: (Float) -> Unit) {
+internal fun PillSlider(icon: String, label: String, fraction: Float, onChange: (Float) -> Unit) {
     val accent = LocalAccent.current
     val latest by rememberUpdatedState(onChange)
     val shape = RoundedCornerShape(27.dp)
     Box(
-        Modifier.fillMaxWidth().height(54.dp).clip(shape).background(Vx.Panel).border(1.dp, Vx.Edge, shape)
+        Modifier.fillMaxWidth().height(LP.sliderHeight.dp).clip(shape).background(Vx.Panel).border(1.dp, Vx.Edge, shape)
             .pointerInput(Unit) { detectTapGestures { latest((it.x / size.width).coerceIn(0f, 1f)) } }
             .pointerInput(Unit) { detectHorizontalDragGestures { change, _ -> change.consume(); latest((change.position.x / size.width).coerceIn(0f, 1f)) } },
     ) {

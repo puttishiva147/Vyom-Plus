@@ -1,0 +1,79 @@
+package com.shiva.vyomplus.launcher
+
+import android.accessibilityservice.AccessibilityService
+import android.graphics.Bitmap
+import android.os.Build
+import android.view.Display
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+
+/**
+ * The glass behind the panels. Many phones cannot blur behind a window, so the screen is pictured just before a
+ * panel opens, shrunk until nothing can be read, and drawn under it. Kept in memory only and dropped on close.
+ */
+object Glass {
+    private var picture by mutableStateOf<ImageBitmap?>(null)
+
+    fun drop() { picture = null }
+
+    fun capture(service: AccessibilityService) {
+        drop()
+        if (Build.VERSION.SDK_INT < 30) return
+        try {
+            service.takeScreenshot(Display.DEFAULT_DISPLAY, service.mainExecutor, object : AccessibilityService.TakeScreenshotCallback {
+                override fun onSuccess(shot: AccessibilityService.ScreenshotResult) {
+                    val buffer = shot.hardwareBuffer
+                    try {
+                        val full = Bitmap.wrapHardwareBuffer(buffer, shot.colorSpace)?.copy(Bitmap.Config.ARGB_8888, false) ?: return
+                        picture = blurred(full).asImageBitmap()
+                        full.recycle()
+                    } catch (e: Exception) { com.shiva.vyomplus.Health.note(service, "glass", e) } finally { buffer.close() }
+                }
+                override fun onFailure(error: Int) {}
+            })
+        } catch (e: Exception) { com.shiva.vyomplus.Health.note(service, "glass", e) }
+    }
+
+    private fun blurred(full: Bitmap): Bitmap {
+        val half = Bitmap.createScaledBitmap(full, full.width / 4, full.height / 4, true)
+        val small = Bitmap.createScaledBitmap(half, full.width / 16, full.height / 16, true).copy(Bitmap.Config.ARGB_8888, true)
+        val w = small.width
+        val h = small.height
+        var from = IntArray(w * h).also { small.getPixels(it, 0, w, 0, 0, w, h) }
+        // Averaged along the rows and then down the columns, twice.
+        repeat(4) { pass ->
+            val across = pass % 2 == 0
+            val to = IntArray(w * h)
+            for (y in 0 until h) for (x in 0 until w) {
+                var r = 0; var g = 0; var b = 0
+                for (d in -2..2) {
+                    val c = if (across) from[y * w + (x + d).coerceIn(0, w - 1)] else from[(y + d).coerceIn(0, h - 1) * w + x]
+                    r += c shr 16 and 255; g += c shr 8 and 255; b += c and 255
+                }
+                to[y * w + x] = (255 shl 24) or (r / 5 shl 16) or (g / 5 shl 8) or (b / 5)
+            }
+            from = to
+        }
+        small.setPixels(from, 0, w, 0, 0, w, h)
+        return small
+    }
+
+    /** Solid [base] until the picture is there, so the phone's own shade never shows through. */
+    @Composable
+    fun Background(base: Color) {
+        Box(Modifier.fillMaxSize().background(base.copy(alpha = 1f)))
+        picture?.let {
+            Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds, filterQuality = FilterQuality.Medium)
+            Box(Modifier.fillMaxSize().background(base.copy(alpha = LP.glass / 100f)))
+        }
+    }
+}

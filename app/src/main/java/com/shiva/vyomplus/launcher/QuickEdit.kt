@@ -1,5 +1,6 @@
 package com.shiva.vyomplus.launcher
 
+import kotlin.math.roundToInt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -44,7 +45,7 @@ fun quickSections(): List<Pair<String, Boolean>> {
     return saved + SECTIONS.filter { s -> saved.none { it.first == s.first } }.map { it.first to true }
 }
 
-private fun keepSections(list: List<Pair<String, Boolean>>) = LP.putString("quickSections", list.joinToString(",") { (if (it.second) "" else "-") + it.first })
+internal fun keepSections(list: List<Pair<String, Boolean>>) = LP.putString("quickSections", list.joinToString(",") { (if (it.second) "" else "-") + it.first })
 
 /** Everything about the look of the control centre, changed where it is seen. Hold a tile and drag it. */
 @Composable
@@ -57,15 +58,19 @@ fun QuickEditor(tiles: List<TileSpec>, labels: Map<String, String>, save: (List<
     val places = remember { HashMap<String, Rect>() }
     val icons = tileIcons()
 
-    Mono("Sections: move up, or hide", Vx.Dim, 11)
-    val sections = quickSections()
-    sections.forEachIndexed { i, (id, on) ->
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Mono(SECTIONS.first { it.first == id }.second, if (on) Vx.Ivory else Vx.Dim, 12, 0f, Modifier.weight(1f))
-            VxButton("↑") { if (i > 0) keepSections(sections.toMutableList().apply { add(i - 1, removeAt(i)) }) }
-            VxButton(if (on) "Hide" else "Show") { keepSections(sections.map { if (it.first == id) id to !on else it }) }
-        }
+    @Composable
+    fun size(icon: String, label: String, key: String, value: Int, range: IntRange) =
+        PillSlider(icon, "$label  $value", (value - range.first) / (range.last - range.first).toFloat()) { LP.putInt(key, range.first + (it * (range.last - range.first)).roundToInt()) }
+    size("sun", "Glass, lower is clearer", "glass", LP.glass, 15..100)
+    size("shade", "Space above", "quickTop", LP.quickTop, 0..240)
+    size("apps", "Space between", "tileGap", LP.tileGap, 2..24)
+    size("apps", "Tile rows before pulling down", "quickRows", LP.quickRows, 1..12)
+    size("music", "Music button size", "mediaSize", LP.mediaSize, 80..170)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        VxButton("Large tiles", Modifier.weight(1f), accent = LP.bigTiles) { LP.putBool("bigTiles", true) }
+        VxButton("Round tiles", Modifier.weight(1f), accent = !LP.bigTiles) { LP.putBool("bigTiles", false) }
     }
+
     Mono("Tiles in a row", Vx.Dim, 11)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf(4, 5).forEach { n -> VxButton("$n", Modifier.weight(1f), accent = LP.tileColumns.coerceAtLeast(4) == n) { LP.putInt("tileColumns", n) } }
@@ -156,7 +161,7 @@ fun QuickEditor(tiles: List<TileSpec>, labels: Map<String, String>, save: (List<
         }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        VxButton("Reset", Modifier.weight(1f)) { LP.reset("tiles", "tileIcons", "tileShape", "cQuick", "quickSections", "tileColumns") }
+        VxButton("Reset", Modifier.weight(1f)) { LP.reset("tiles", "tileIcons", "tileShape", "cQuick", "quickSections", "tileColumns", "glass", "heroHeight", "tileHeight", "sliderHeight", "tileGap", "quickTop", "quickRows", "mediaSize", "bigTiles") }
         VxButton("Done", Modifier.weight(1f), accent = true, onClick = done)
     }
 }

@@ -66,6 +66,12 @@ object Vx {
 
 @Composable
 fun VyomPlusTheme(content: @Composable () -> Unit) {
+    // Read here so that the panels over other apps change the moment a setting does.
+    val lp = com.shiva.vyomplus.launcher.LP
+    fun custom(argb: Int) = if (argb == 0) Color.Unspecified else Color(argb)
+    Vx.mode = lp.themeMode; Vx.fontStyle = lp.fontStyle
+    Vx.customBg = custom(lp.cBg); Vx.customPanel = custom(lp.cPanel); Vx.customText = custom(lp.cText)
+    Vx.accent = lp.accentColor; Vx.corner = lp.corner
     MaterialTheme(
         colorScheme = darkColorScheme(
             surfaceVariant = Vx.Ghost, onSurfaceVariant = Vx.Ivory, surfaceContainerHigh = Vx.Panel,
@@ -79,7 +85,7 @@ fun VyomPlusTheme(content: @Composable () -> Unit) {
             labelLarge = TextStyle(fontFamily = Vx.font, fontSize = 12.sp, letterSpacing = 1.5.sp),
         ),
         // Every clickable in the app answers with the same spring.
-        content = { androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.LocalIndication provides PressIndication) { content() } },
+        content = { androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.LocalIndication provides PressIndication, com.shiva.vyomplus.launcher.LocalAccent provides lp.accentColor) { content() } },
     )
 }
 

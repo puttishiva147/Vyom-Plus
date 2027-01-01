@@ -242,8 +242,9 @@ class Tide(private val service: AccessibilityService) {
 
     /** Finds the popup by its own words, so nothing else on the screen is ever swiped. */
     private fun sweepPopup(words: List<String>, tries: Int = 0) {
-        if (words.isEmpty() || !LP.tideCover || rim == null || (VyomPlusA11y.instance?.canSwipe() != true)) return
+        if (words.isEmpty() || !LP.tideCover || rim == null || !awake() || (VyomPlusA11y.instance?.canSwipe() != true)) return
         main.postDelayed({
+            if (!awake()) return@postDelayed
             val at = popup(words)
             if (at == null) { if (tries < 22) sweepPopup(words, tries + 1); return@postDelayed }
             fun passing(on: Boolean) {
@@ -319,8 +320,12 @@ class Tide(private val service: AccessibilityService) {
 
     private fun say(title: String, text: String, icon: Drawable?, open: PendingIntent?) = say(News(title, text, icon, open))
 
+    /** The screen is on and unlocked. Otherwise nothing is drawn, buzzed or touched, so a sleeping phone stays asleep. */
+    private fun awake() = service.getSystemService(PowerManager::class.java).isInteractive &&
+        !service.getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked
+
     private fun say(n: News) {
-        if (rim == null || sheet != null) return
+        if (rim == null || sheet != null || !awake()) return
         // A ringing call is not pushed aside by smaller news.
         if (card?.news?.call != null && n.call == null) return
         main.removeCallbacks(forget)

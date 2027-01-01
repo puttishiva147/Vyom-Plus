@@ -88,7 +88,7 @@ class PullPanel(private val service: AccessibilityService) {
                 private var pulled = false
                 override fun onTouchEvent(event: MotionEvent): Boolean {
                     when (event.actionMasked) {
-                        MotionEvent.ACTION_DOWN -> { downY = event.rawY; pulled = false; if (panel == null) Glass.capture(service) }
+                        MotionEvent.ACTION_DOWN -> { downY = event.rawY; pulled = false; if (panel == null) Frost.capture(service) }
                         MotionEvent.ACTION_MOVE -> if (event.rawY - downY > 6 * screen.density) { pulled = true; open(left) }
                         // Some phones open their shade as the finger lifts, or take the touch away to do it.
                         MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
@@ -120,7 +120,7 @@ class PullPanel(private val service: AccessibilityService) {
 
     /** The notch window asks for a panel directly. */
     fun openPanel(left: Boolean) {
-        Glass.capture(service)
+        Frost.capture(service)
         main.postDelayed({ open(left) }, 120)
     }
 
@@ -157,7 +157,7 @@ class PullPanel(private val service: AccessibilityService) {
                     VyomPlusTheme {
                         Box(Modifier.fillMaxSize()) {
                             // The glass stays put; only what is on it slides in.
-                            Glass.Background(if (left) Color(0xFF0A0A0C) else if (LP.cQuick != 0) Color(LP.cQuick) else Vx.Graphite)
+                            Frost.Background(if (left) Color(0xFF0A0A0C) else if (LP.cQuick != 0) Color(LP.cQuick) else Vx.Graphite)
                             Sliding { if (left) NotePanel(::close, top) else QuickPanel(onClose = ::close, onSettings = ::settings, top = top) }
                         }
                     }
@@ -187,7 +187,7 @@ class PullPanel(private val service: AccessibilityService) {
     fun close() {
         val view = panel ?: return
         panel = null
-        Glass.drop()
+        Frost.drop()
         ShadeSwitch.letThrough = null
         homeKey?.let { try { service.unregisterReceiver(it) } catch (e: Exception) {} }
         homeKey = null

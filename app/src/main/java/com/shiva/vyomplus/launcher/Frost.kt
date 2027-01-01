@@ -20,7 +20,7 @@ import androidx.compose.ui.layout.ContentScale
  * The glass behind the panels. Many phones cannot blur behind a window, so the screen is pictured just before a
  * panel opens, shrunk until nothing can be read, and drawn under it. Kept in memory only and dropped on close.
  */
-object Glass {
+object Frost {
     private var picture by mutableStateOf<ImageBitmap?>(null)
 
     fun drop() { picture = null }

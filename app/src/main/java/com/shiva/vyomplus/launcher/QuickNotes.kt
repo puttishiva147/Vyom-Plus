@@ -20,6 +20,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
@@ -142,6 +143,9 @@ private fun QuickNotes(mode: String, close: () -> Unit) {
     var recording by remember { mutableStateOf<Recording?>(null) }
     var player by remember { mutableStateOf<MediaPlayer?>(null) }
     var playing by remember { mutableStateOf("") }
+    var tab by remember { mutableStateOf(if (mode == "voice") "Voice" else "All") }
+    var search by remember { mutableStateOf("") }
+    var removed by remember { mutableStateOf<Jot?>(null) }
     val focus = remember { FocusRequester() }
     val clipboard = remember { ctx.getSystemService(ClipboardManager::class.java) }
     val writing = mode == "quick" || mode == "create"
@@ -163,8 +167,10 @@ private fun QuickNotes(mode: String, close: () -> Unit) {
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) begin() else toast(ctx, "Voice notes need the microphone") }
     fun stopPlaying() { player?.release(); player = null; playing = "" }
 
+    // A deleted voice note's sound is thrown away only once it can no longer be brought back.
+    fun forget() { removed?.let { if (it.audio.isNotEmpty()) File(voiceDir(ctx), it.audio).delete() }; removed = null }
     // Leaving keeps what was recorded and what was typed.
-    val latest by rememberUpdatedState { finishRecording(); stopPlaying(); if (draft.isNotBlank()) { add(draft); draft = "" } }
+    val latest by rememberUpdatedState { finishRecording(); stopPlaying(); forget(); if (draft.isNotBlank()) { add(draft); draft = "" } }
     val owner = androidx.compose.ui.platform.LocalLifecycleOwner.current
     DisposableEffect(owner) {
         val watch = androidx.lifecycle.LifecycleEventObserver { _, event -> if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) latest() }
@@ -173,76 +179,102 @@ private fun QuickNotes(mode: String, close: () -> Unit) {
     }
     LaunchedEffect(Unit) { if (writing) { withFrameNanos { }; try { focus.requestFocus() } catch (e: Exception) {} } }
 
-    val shown = when (mode) {
-        "voice" -> jots.filter { it.audio.isNotEmpty() }
-        "recent" -> jots.sortedByDescending { it.time }.take(5)
-        else -> jots
+    val shown = jots.filter {
+        when (tab) { "Notes" -> !it.clip && it.audio.isEmpty(); "Copied" -> it.clip; "Voice" -> it.audio.isNotEmpty(); else -> true }
+    }.filter { search.isBlank() || it.text.contains(search.trim(), true) }.sortedByDescending { it.time }
+    val accent = LocalAccent.current
+    val card = Vx.Ivory.copy(alpha = .07f)
+    fun copy(jot: Jot) { clipboard.setPrimaryClip(ClipData.newPlainText("Vyom+", jot.text)); toast(ctx, "Copied") }
+    fun play(jot: Jot) {
+        if (playing == jot.audio) return stopPlaying()
+        stopPlaying()
+        try {
+            player = MediaPlayer().apply { setDataSource(File(voiceDir(ctx), jot.audio).absolutePath); prepare(); setOnCompletionListener { stopPlaying() }; start() }
+            playing = jot.audio
+        } catch (e: Exception) { toast(ctx, "Cannot play this note") }
     }
-    val title = when (mode) { "quick" -> "Quick note"; "create" -> "New note"; "voice" -> "Voice notes"; "recent" -> "Recent notes"; else -> "Saved notes" }
 
     Box(Modifier.fillMaxSize().background(Color(0x99000000)).pointerInput(Unit) { detectTapGestures { close() } }, contentAlignment = Alignment.BottomCenter) {
         Column(
-            Modifier.fillMaxWidth().fillMaxHeight(if (mode == "quick") .55f else .82f).clip(RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)).background(Vx.Graphite)
-                .pointerInput(Unit) { detectTapGestures {} }.navigationBarsPadding().imePadding().padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            Modifier.fillMaxWidth().fillMaxHeight(if (mode == "quick") .62f else .9f).clip(RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)).background(Vx.Graphite)
+                .pointerInput(Unit) { detectTapGestures {} }.navigationBarsPadding().imePadding().padding(horizontal = 18.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Mono(title, Vx.Ivory, 18, 0f, Modifier.weight(1f))
-                VxButton("Close", onClick = close)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Mono("Notes", Vx.Ivory, 24, 0f, Modifier.weight(1f))
+                Mono("My Space", accent, 12, 0f, Modifier.clip(CircleShape).background(card).clickable {
+                    open(ctx, Intent(ctx, com.shiva.vyomplus.space.SpaceActivity::class.java)); close()
+                }.padding(horizontal = 14.dp, vertical = 9.dp))
+                Spacer(Modifier.width(8.dp))
+                Box(Modifier.size(36.dp).clip(CircleShape).background(card).clickable { close() }, contentAlignment = Alignment.Center) { VIcon("close", Vx.Ivory, 16.dp) }
             }
-            if (writing || editing != null) {
-                BasicTextField(
-                    draft, { draft = it }, cursorBrush = SolidColor(LocalAccent.current), textStyle = TextStyle(color = Vx.Ivory, fontSize = 15.sp),
-                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Vx.Panel).padding(14.dp)
-                        .heightIn(min = if (mode == "create") 140.dp else 44.dp, max = 200.dp).focusRequester(focus),
-                    decorationBox = { field -> if (draft.isEmpty()) Mono("Write a note", Vx.Dim, 13); field() },
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    VxButton("Save note", Modifier.weight(1f), accent = true) { add(draft); draft = "" }
-                    VxButton("Save copied text", Modifier.weight(1f)) {
-                        val copied = clipboard.primaryClip?.getItemAt(0)?.coerceToText(ctx)?.toString().orEmpty()
-                        if (copied.isBlank()) toast(ctx, "Nothing is copied") else { editing = null; add(copied) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("All", "Notes", "Copied", "Voice").forEach { name ->
+                    Box(Modifier.weight(1f).clip(CircleShape).background(if (tab == name) accent else card).clickable { tab = name }.padding(vertical = 9.dp), contentAlignment = Alignment.Center) {
+                        Mono(name, if (tab == name) onColor(accent) else Vx.Dim, 12)
                     }
                 }
             }
-            if (mode == "voice") VxButton(if (recording == null) "●  Record" else "■  Stop and save", Modifier.fillMaxWidth(), accent = true) {
+            if (jots.size > 4) BasicTextField(
+                search, { search = it }, singleLine = true, cursorBrush = SolidColor(accent), textStyle = TextStyle(color = Vx.Ivory, fontSize = 14.sp),
+                modifier = Modifier.fillMaxWidth().clip(CircleShape).background(card).padding(horizontal = 16.dp, vertical = 11.dp),
+                decorationBox = { field -> Row(verticalAlignment = Alignment.CenterVertically) { VIcon("search", Vx.Dim, 14.dp); Spacer(Modifier.width(10.dp)); Box { if (search.isEmpty()) Mono("Search", Vx.Dim, 13); field() } } },
+            )
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (shown.isEmpty()) Column(Modifier.fillMaxWidth().padding(vertical = 40.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    VIcon("edit", Vx.Dim, 34.dp)
+                    Mono(if (search.isNotBlank()) "Nothing matches" else when (tab) { "Copied" -> "Nothing copied yet"; "Voice" -> "No voice notes yet"; else -> "No notes yet" }, Vx.Dim, 13)
+                }
+                shown.forEach { jot ->
+                    val voice = jot.audio.isNotEmpty()
+                    Column(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(card)
+                            .clickable { if (voice) play(jot) else copy(jot) }.padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 4.dp),
+                    ) {
+                        if (voice) Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(40.dp).clip(CircleShape).background(accent), contentAlignment = Alignment.Center) { VIcon(if (playing == jot.audio) "pause" else "playSolid", onColor(accent), 16.dp) }
+                            Spacer(Modifier.width(12.dp))
+                            Mono(if (playing == jot.audio) "Playing…" else "Voice note", Vx.Ivory, 14)
+                        } else Mono(jot.text, Vx.Ivory, 14, 0f, maxLines = 6)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            val date = if (jot.time < 1_000_000) "" else java.text.SimpleDateFormat("d MMM, HH:mm", java.util.Locale.getDefault()).format(java.util.Date(jot.time))
+                            Mono(if (jot.clip) "Copied  ·  $date" else date, Vx.Dim, 10, 0f, Modifier.weight(1f))
+                            if (!voice) Mono("Copy", accent, 12, 0f, Modifier.clickable { copy(jot) }.padding(10.dp))
+                            if (!voice) Mono("Edit", Vx.Ivory, 12, 0f, Modifier.clickable { editing = jot.time; draft = jot.text; try { focus.requestFocus() } catch (e: Exception) {} }.padding(10.dp))
+                            Mono("Delete", Vx.Dim, 12, 0f, Modifier.clickable {
+                                stopPlaying(); forget(); removed = jot
+                                save(jots.filter { it !== jot })
+                            }.padding(10.dp))
+                        }
+                    }
+                }
+            }
+            removed?.let { gone ->
+                Row(Modifier.fillMaxWidth().clip(CircleShape).background(card).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Mono("Deleted", Vx.Dim, 12, 0f, Modifier.weight(1f))
+                    Mono("Undo", accent, 13, 0f, Modifier.clickable { removed = null; save((jots + gone).sortedByDescending { it.time }) }.padding(12.dp))
+                }
+            }
+            if (tab == "Copied") Mono("Copied text is added by itself and removed after 29 hours.", Vx.Dim, 10, 0f)
+            if (tab == "Voice") VxButton(if (recording == null) "●  Record a voice note" else "■  Stop and save", Modifier.fillMaxWidth(), accent = true) {
                 stopPlaying()
                 if (recording != null) finishRecording()
                 else if (ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) begin()
                 else ask.launch(Manifest.permission.RECORD_AUDIO)
             }
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (shown.isEmpty()) Mono("Nothing saved yet.", Vx.Dim, 12)
-                shown.forEach { jot ->
-                    Column(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Vx.Panel).clickable {
-                            if (jot.audio.isEmpty()) { clipboard.setPrimaryClip(ClipData.newPlainText("Vyom+", jot.text)); toast(ctx, "Copied") }
-                            else if (playing == jot.audio) stopPlaying()
-                            else {
-                                stopPlaying()
-                                try {
-                                    player = MediaPlayer().apply { setDataSource(File(voiceDir(ctx), jot.audio).absolutePath); prepare(); setOnCompletionListener { stopPlaying() }; start() }
-                                    playing = jot.audio
-                                } catch (e: Exception) { toast(ctx, "Cannot play this note") }
-                            }
-                        }.padding(14.dp),
-                    ) {
-                        Mono(if (jot.audio.isEmpty()) jot.text else (if (playing == jot.audio) "■  Playing, tap to stop" else "▶  Voice note"), Vx.Ivory, 13, 0f, maxLines = 5)
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            val date = if (jot.time < 1_000_000) "" else java.text.SimpleDateFormat("d MMM, HH:mm", java.util.Locale.getDefault()).format(java.util.Date(jot.time))
-                            Mono(date, Vx.Dim, 10, 0f, Modifier.weight(1f))
-                            if (jot.audio.isEmpty()) Mono("Edit", Vx.Ivory, 11, 0f, Modifier.clickable { editing = jot.time; draft = jot.text }.padding(12.dp))
-                            Mono("Delete", Vx.Dim, 11, 0f, Modifier.clickable {
-                                if (jot.audio.isNotEmpty()) { stopPlaying(); File(voiceDir(ctx), jot.audio).delete() }
-                                save(jots.filter { it !== jot })
-                            }.padding(12.dp))
-                        }
-                    }
-                }
-            }
-            if (mode == "saved") Mono("Copied text is added by itself and removed after 29 hours.", Vx.Dim, 10, 0f)
-            VxButton("Private notes in My Space", Modifier.fillMaxWidth()) {
-                open(ctx, Intent(ctx, com.shiva.vyomplus.space.SpaceActivity::class.java)); close()
+            // One box to write in, always at the bottom where the thumb is.
+            if (tab != "Voice" || editing != null) Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BasicTextField(
+                    draft, { draft = it }, cursorBrush = SolidColor(accent), textStyle = TextStyle(color = Vx.Ivory, fontSize = 15.sp),
+                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(24.dp)).background(card).padding(horizontal = 16.dp, vertical = 13.dp)
+                        .heightIn(min = if (mode == "create") 96.dp else 22.dp, max = 160.dp).focusRequester(focus),
+                    decorationBox = { field -> if (draft.isEmpty()) Mono("Write a note", Vx.Dim, 14); field() },
+                )
+                if (draft.isBlank()) Mono("Paste", accent, 13, 0f, Modifier.clip(CircleShape).background(card).clickable {
+                    val copied = clipboard.primaryClip?.getItemAt(0)?.coerceToText(ctx)?.toString().orEmpty()
+                    if (copied.isBlank()) toast(ctx, "Nothing is copied") else draft = copied
+                }.padding(horizontal = 16.dp, vertical = 15.dp))
+                else Mono(if (editing != null) "Update" else "Save", onColor(accent), 13, 0f, Modifier.clip(CircleShape).background(accent).clickable { add(draft); draft = "" }.padding(horizontal = 18.dp, vertical = 15.dp))
             }
         }
     }

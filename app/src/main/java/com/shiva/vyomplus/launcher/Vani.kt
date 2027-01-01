@@ -96,6 +96,16 @@ class VaniActivity : androidx.activity.ComponentActivity() {
 
     private fun quiet() { voice?.stop(); listening = false; level = 0f }
 
+    private fun live() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) { ask.launch(Manifest.permission.RECORD_AUDIO); return }
+        val service = VyomPlusA11y.instance
+        if (service == null) { status = "Turn on Vyom+ Navigation in Accessibility, then try again"; return }
+        quiet()
+        finish()
+        overridePendingTransition(0, 0)
+        Handler(Looper.getMainLooper()).postDelayed({ VaniCursor.start(service) }, 550)
+    }
+
     /** [heard] holds what was probably said, best guess first. */
     private fun go(heard: List<String>) {
         if (heard.firstOrNull().isNullOrBlank()) return
@@ -181,6 +191,10 @@ class VaniActivity : androidx.activity.ComponentActivity() {
                         }
                     }
                 }
+                Box(
+                    Modifier.fillMaxWidth().clip(CircleShape).background(Brush.horizontalGradient(listOf(accent, accent.copy(alpha = .7f)))).clickable { live() }.padding(vertical = 14.dp),
+                    contentAlignment = Alignment.Center,
+                ) { Text("Start live cursor", color = onColor(accent), fontSize = 14.sp) }
                 Text("Also: open WhatsApp · type hello and enter · tap Send · brightness 70 · timer 5 minutes", color = Color(0xFF80808A), fontSize = 11.sp, textAlign = TextAlign.Center)
             }
         }
@@ -190,7 +204,12 @@ class VaniActivity : androidx.activity.ComponentActivity() {
 object Vani {
     private val main = Handler(Looper.getMainLooper())
 
+    /** Set while the live cursor is on screen: it travels to a spot before anything is done there. */
+    var hand: ((android.graphics.Rect, String, () -> Unit) -> Unit)? = null
+    var tell: ((String) -> Unit)? = null
+
     fun show(ctx: Context) {
+        if (VaniCursor.active) return VaniCursor.stop()
         if (ctx.getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked) return
         open(ctx, Intent(ctx, VaniActivity::class.java))
     }
@@ -205,7 +224,9 @@ object Vani {
         val said = heard.first().trim()
         // Words to be typed are kept exactly, including any "and" among them.
         val typing = Regex("^(?:type|likho|likh|write)\\s+(.+)$", RegexOption.IGNORE_CASE).find(said)
-        val steps = if (typing != null) {
+        // "send see you at five" writes it into the open chat and sends it.
+        val sending = Regex("^(?:send|bhejo)\\s+(?!(?:it|this|karo|kar|kar do|do|message|now)$)(.+)$", RegexOption.IGNORE_CASE).find(said)
+        val steps = if (sending != null) listOf("type ${sending.groupValues[1]}", "enter") else if (typing != null) {
             var body = typing.groupValues[1]
             val enter = Regex("\\s+(?:and|aur|then|phir)\\s+(?:press |hit )?(enter|send)\\b.*$", RegexOption.IGNORE_CASE)
             val press = enter.containsMatchIn(body)
@@ -216,8 +237,8 @@ object Vani {
             val step = steps.getOrNull(i) ?: return
             var wait = one(service, step)
             if (wait == null && steps.size == 1) for (other in heard.drop(1)) { wait = one(service, other); if (wait != null) break }
-            if (wait == null) { toast(service, "I did not understand \"$step\""); return }
-            if (i + 1 < steps.size) main.postDelayed({ next(i + 1) }, wait)
+            if (wait == null) { val no = "I did not understand \"$step\""; tell?.invoke(no) ?: toast(service, no); return }
+            if (i + 1 < steps.size) main.postDelayed({ next(i + 1) }, wait + if (hand != null) 600 else 0)
         }
         next(0)
     }
@@ -242,13 +263,15 @@ object Vani {
             am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code)); am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code)); return 400
         }
 
+        if (q in listOf("cursor", "live cursor", "cursor on", "live mode", "cursor chalu", "start cursor")) { VaniCursor.start(s); return 500 }
+
         // words first: what is on the screen
         Regex("^(?:tap|click|press|dabao)\\s+(?:on\\s+)?(.+)$|^(.+?)\\s+(?:pe |par )?(?:dabao|click|tap)$").find(q)?.let { m ->
             val label = m.groupValues[1].ifBlank { m.groupValues[2] }
             if (label != "enter") return if (press(s, label)) 700 else say("\"$label\" is not on the screen")
         }
         if (has("enter", "send", "bhejo", "bhej")) { enter(s); return 500 }
-        if (has("paste")) { input(s)?.performAction(AccessibilityNodeInfo.ACTION_PASTE) ?: say("Tap a text box first"); return 400 }
+        if (has("paste")) { input(s)?.let { n -> at(n, "Paste") { n.performAction(AccessibilityNodeInfo.ACTION_PASTE) } } ?: say("Tap a text box first"); return 400 }
         if (has("copy")) { input(s)?.performAction(AccessibilityNodeInfo.ACTION_COPY) ?: say("Select the text first"); return 400 }
         if (has("select all")) {
             input(s)?.let { n -> n.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, Bundle().apply { putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, 0); putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, n.text?.length ?: 0) }) }
@@ -418,17 +441,28 @@ object Vani {
 
     private fun type(s: AccessibilityService, text: String) {
         val node = input(s) ?: return toast(s, "Tap a text box first")
-        node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
-        val hint = Build.VERSION.SDK_INT >= 26 && node.isShowingHintText
-        val before = if (hint) "" else node.text?.toString().orEmpty()
-        setText(node, if (before.isEmpty()) text else "$before $text")
+        at(node, "Typing") {
+            node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+            val hint = Build.VERSION.SDK_INT >= 26 && node.isShowingHintText
+            val before = if (hint) "" else node.text?.toString().orEmpty()
+            setText(node, if (before.isEmpty()) text else "$before $text")
+        }
+    }
+
+    private fun at(node: AccessibilityNodeInfo, label: String, act: () -> Unit) {
+        val show = hand ?: return act()
+        show(android.graphics.Rect().also { node.getBoundsInScreen(it) }, label, act)
     }
 
     private fun press(s: AccessibilityService, label: String): Boolean {
         var node = find(s) { "${it.text ?: ""}".equals(label, true) || "${it.contentDescription ?: ""}".equals(label, true) }
             ?: find(s) { "${it.text ?: ""} ${it.contentDescription ?: ""}".contains(label, true) } ?: return false
+        val seen = node
         repeat(5) { if (!node.isClickable) node = node.parent ?: node }
-        return node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        if (hand == null) return node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        val target = node
+        at(seen, label) { target.performAction(AccessibilityNodeInfo.ACTION_CLICK) }
+        return true
     }
 
     private fun enter(s: AccessibilityService) {

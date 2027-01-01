@@ -1,0 +1,381 @@
+package com.shiva.vyomplus.launcher
+
+/*
+ * The Vyom Vani live cursor: a pointer that stays over any app, listens, travels to what was asked for and
+ * touches it there. It runs only while it is on screen and stops when the screen goes off.
+ */
+
+import android.Manifest
+import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.pm.PackageManager
+import android.graphics.*
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
+import android.os.SystemClock
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.WindowManager
+import android.view.accessibility.AccessibilityNodeInfo
+import androidx.compose.ui.graphics.toArgb
+import com.shiva.vyomplus.VoiceController
+
+object VaniCursor {
+    private val main = Handler(Looper.getMainLooper())
+    private var service: AccessibilityService? = null
+    private var sky: Sky? = null
+    private var dock: Dock? = null
+    private var dockSpot: WindowManager.LayoutParams? = null
+    private var voice: VoiceController? = null
+    private var tts: TextToSpeech? = null
+    private var numbers: List<Rect> = emptyList()
+
+    val active get() = sky != null
+
+    private val idle = Runnable { stop() }
+
+    fun start(s: AccessibilityService) {
+        if (active) return
+        if (s.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) { toast(s, "Allow the microphone for Vani first"); return }
+        val windows = s.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        val d = s.resources.displayMetrics.density
+        val pointer = Sky(s)
+        val bar = Dock(s)
+        val full = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT,
+        )
+        val spot = WindowManager.LayoutParams(
+            (s.resources.displayMetrics.widthPixels * .92f).toInt(), (72 * d).toInt(), WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT,
+        ).apply { gravity = Gravity.TOP or Gravity.START; x = (s.resources.displayMetrics.widthPixels * .04f).toInt(); y = (s.resources.displayMetrics.heightPixels * .84f).toInt() }
+        if (android.os.Build.VERSION.SDK_INT >= 28) { full.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES }
+        try { windows.addView(pointer, full); windows.addView(bar, spot) } catch (e: RuntimeException) {
+            try { windows.removeView(pointer) } catch (x: RuntimeException) {}
+            return toast(s, "The cursor could not be shown")
+        }
+        service = s; sky = pointer; dock = bar; dockSpot = spot
+        Vani.hand = ::reach
+        Vani.tell = { say(it) }
+        voice = VoiceController(
+            s,
+            onPartial = { bar.line = it; bar.invalidate() },
+            onFinal = { heard(it) },
+            onLevel = { pointer.level = it; bar.level = it; bar.invalidate() },
+            onState = { on, problem -> pointer.listening = on; bar.listening = on; bar.line = problem ?: if (on) "Listening…" else "Tap the mic to speak"; bar.invalidate() },
+        ).also { it.start("en-IN") }
+        orbBuzz(s, 2)
+        touch()
+    }
+
+    fun stop() {
+        val s = service ?: return
+        main.removeCallbacks(idle)
+        voice?.stop(); voice = null
+        tts?.shutdown(); tts = null
+        val windows = s.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        listOfNotNull<View>(sky, dock).forEach { try { windows.removeView(it) } catch (e: RuntimeException) {} }
+        sky = null; dock = null; dockSpot = null; service = null; numbers = emptyList()
+        Vani.hand = null; Vani.tell = null
+    }
+
+    /** Left alone for five minutes, it puts itself away so the microphone is not held. */
+    private fun touch() { main.removeCallbacks(idle); main.postDelayed(idle, 5 * 60_000L) }
+
+    private fun say(text: String) { dock?.let { it.line = text; it.invalidate() } }
+
+    /** Travels to [box], then does [then] there. */
+    private fun reach(box: Rect, label: String, then: () -> Unit) {
+        val pointer = sky ?: return then()
+        clearOf(box.exactCenterX(), box.exactCenterY())
+        pointer.glide(box.exactCenterX(), box.exactCenterY(), label)
+        main.postDelayed({ if (sky === pointer) { pointer.ripple(); then() } }, 520)
+    }
+
+    /** The dock steps aside when the thing to be touched is under it. */
+    private fun clearOf(x: Float, y: Float) {
+        val s = service ?: return
+        val spot = dockSpot ?: return
+        val bar = dock ?: return
+        if (x < spot.x || x > spot.x + spot.width || y < spot.y || y > spot.y + spot.height) return
+        val h = s.resources.displayMetrics.heightPixels
+        spot.y = if (y > h / 2) (h * .08f).toInt() else (h * .84f).toInt()
+        try { (s.getSystemService(Context.WINDOW_SERVICE) as WindowManager).updateViewLayout(bar, spot) } catch (e: RuntimeException) {}
+    }
+
+    // ---- what was said
+
+    private fun heard(all: List<String>) {
+        val s = service ?: return
+        touch()
+        val said = all.first().trim()
+        say(said)
+        if (said.lowercase().startsWith("type ")) { numbers(emptyList()); Vani.run(s, all); return }
+        val q = said.lowercase().trimEnd('.', '?', '!').replace(Regex("\\b(please|plz|bhai|vyom|vani|zara|karo|kar|do)\\b"), " ").replace(Regex("\\s+"), " ").trim()
+        val pointer = sky ?: return
+        val number = Regex("^(?:tap |click |number |open )?(\\d{1,3})(?: pe| par)?(?: tap| click| dabao)?$").find(q)?.groupValues?.get(1)?.toIntOrNull()
+        val move = Regex("^(?:(?:move|cursor|go) )?(up|down|left|right|upar|niche|neeche|baaye|daaye|center|centre|beech)(?: (?:side|me|mein|thoda|more|jao))*$").find(q)
+        val moveAsked = move != null && (q.startsWith("move") || q.startsWith("cursor") || q.startsWith("go ") || !q.contains(' ') || q.endsWith("jao") || q.endsWith("thoda"))
+        when {
+            q in listOf("stop", "close", "exit", "stop listening", "close cursor", "cursor off", "cursor band", "band", "bas", "ruk jao") -> stop()
+            number != null && number in 1..numbers.size -> { val box = numbers[number - 1]; numbers(emptyList()); reach(box, "Tap $number") { gesture(box.exactCenterX(), box.exactCenterY(), 60) } }
+            moveAsked -> {
+                val w = s.resources.displayMetrics.widthPixels.toFloat()
+                val h = s.resources.displayMetrics.heightPixels.toFloat()
+                var x = pointer.toX
+                var y = pointer.toY
+                when (move!!.groupValues[1]) {
+                    "up", "upar" -> y -= h * .12f
+                    "down", "niche", "neeche" -> y += h * .12f
+                    "left", "baaye" -> x -= w * .18f
+                    "right", "daaye" -> x += w * .18f
+                    else -> { x = w / 2; y = h / 2 }
+                }
+                clearOf(x, y)
+                pointer.glide(x.coerceIn(8f, w - 8f), y.coerceIn(8f, h - 8f), "")
+            }
+            q in listOf("tap", "click", "tap here", "click here", "here", "yahan", "yahi", "yahan tap", "yaha dabao", "touch") -> here(pointer, "Tap", 60)
+            q in listOf("double tap", "double click", "do baar tap") -> { here(pointer, "Double tap", 50); main.postDelayed({ gesture(pointer.toX, pointer.toY, 50) }, 220) }
+            q in listOf("long press", "hold", "hold here", "daba ke rakho", "press and hold") -> here(pointer, "Hold", 750)
+            q in listOf("show numbers", "numbers", "number dikhao", "show number") -> { numbers(clickable(s)); say(if (numbers.isEmpty()) "Nothing to tap here" else "Say a number to tap it") }
+            q in listOf("hide numbers", "numbers off", "hatao") -> numbers(emptyList())
+            q in listOf("read screen", "read the screen", "what is on screen", "what is on the screen", "screen padho", "screen read", "screen dekho", "look at the screen") -> read(s)
+            else -> { numbers(emptyList()); Vani.run(s, all) }
+        }
+    }
+
+    private fun here(pointer: Sky, label: String, ms: Long) {
+        clearOf(pointer.toX, pointer.toY)
+        pointer.glide(pointer.toX, pointer.toY, label)
+        pointer.ripple()
+        // A short wait lets the dock get out of the way first.
+        main.postDelayed({ gesture(pointer.toX, pointer.toY, ms) }, 120)
+    }
+
+    private fun gesture(x: Float, y: Float, ms: Long) {
+        val path = Path().apply { moveTo(x.coerceAtLeast(1f), y.coerceAtLeast(1f)) }
+        try { service?.dispatchGesture(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, ms)).build(), null, null) }
+        catch (e: RuntimeException) {}
+    }
+
+    private fun nodes(s: AccessibilityService): List<AccessibilityNodeInfo> {
+        val root = try { s.rootInActiveWindow } catch (e: RuntimeException) { null } ?: return emptyList()
+        val queue = ArrayDeque<AccessibilityNodeInfo>().apply { add(root) }
+        val seen = ArrayList<AccessibilityNodeInfo>()
+        while (queue.isNotEmpty() && seen.size < 900) {
+            val node = queue.removeFirst()
+            if (node.isVisibleToUser) seen.add(node)
+            for (i in 0 until node.childCount) node.getChild(i)?.let { queue.add(it) }
+        }
+        return seen
+    }
+
+    private fun clickable(s: AccessibilityService): List<Rect> {
+        val out = ArrayList<Rect>()
+        for (node in nodes(s)) {
+            if (!node.isClickable && !node.isEditable) continue
+            val box = Rect().also { node.getBoundsInScreen(it) }
+            if (box.width() < 8 || box.height() < 8) continue
+            if (out.none { kotlin.math.abs(it.centerX() - box.centerX()) < 30 && kotlin.math.abs(it.centerY() - box.centerY()) < 30 }) out.add(box)
+            if (out.size >= 60) break
+        }
+        return out.sortedWith(compareBy({ it.centerY() / 60 }, { it.centerX() }))
+    }
+
+    private fun numbers(list: List<Rect>) { numbers = list; sky?.let { it.badges = list; it.invalidate() } }
+
+    /** Reads the words on screen aloud. The microphone rests meanwhile so it does not hear itself. */
+    private fun read(s: AccessibilityService) {
+        val words = nodes(s).filter { !it.isPassword }.mapNotNull { (it.text ?: it.contentDescription)?.toString()?.trim()?.takeIf { t -> t.isNotEmpty() } }
+            .distinct().joinToString(". ").take(900)
+        if (words.isEmpty()) return say("There are no words on this screen")
+        voice?.stop()
+        say("Reading the screen…")
+        fun resume() { main.post { if (active) voice?.start("en-IN") } }
+        fun speak(engine: TextToSpeech) {
+            engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                override fun onStart(id: String?) {}
+                override fun onDone(id: String?) = resume()
+                @Deprecated("Deprecated in Java") override fun onError(id: String?) = resume()
+            })
+            engine.speak(words, TextToSpeech.QUEUE_FLUSH, null, "screen")
+        }
+        val old = tts
+        if (old != null) return speak(old)
+        tts = TextToSpeech(s) { status -> val engine = tts; if (status == TextToSpeech.SUCCESS && engine != null) speak(engine) else { say("This phone has no voice to read with"); resume() } }
+    }
+
+    // ---- what is seen
+
+    private class Sky(context: Context) : View(context) {
+        private val d = resources.displayMetrics.density
+        private val accent = LP.accentColor.toArgb()
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val trail = ArrayDeque<PointF>()
+        private var x0 = resources.displayMetrics.widthPixels / 2f
+        private var y0 = resources.displayMetrics.heightPixels / 2f
+        var toX = x0
+        var toY = y0
+        private var label = ""
+        private var labelUntil = 0L
+        private var tapped = 0L
+        private var last = 0L
+        private var checked = 0L
+        var level = 0f
+        var listening = false
+        var badges: List<Rect> = emptyList()
+        private val origin = IntArray(2)
+
+        fun glide(x: Float, y: Float, what: String) {
+            toX = x; toY = y; label = what; labelUntil = SystemClock.uptimeMillis() + 1800; invalidate()
+        }
+        fun ripple() { tapped = SystemClock.uptimeMillis(); invalidate() }
+
+        private fun shade(color: Int, alpha: Int) = (color and 0xFFFFFF) or (alpha.coerceIn(0, 255) shl 24)
+
+        override fun onDraw(c: Canvas) {
+            val now = SystemClock.uptimeMillis()
+            if (now - checked > 1500) {
+                checked = now
+                val locked = context.getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked
+                if (locked || !context.getSystemService(PowerManager::class.java).isInteractive) { post { stop() }; return }
+            }
+            getLocationOnScreen(origin)
+            c.translate(-origin[0].toFloat(), -origin[1].toFloat())
+            val step = 1f - Math.pow(.86, ((now - last).coerceIn(1, 50)) / 16.0).toFloat()
+            last = now
+            x0 += (toX - x0) * step
+            y0 += (toY - y0) * step
+            val moving = kotlin.math.hypot(toX - x0, toY - y0) > 2 * d
+            if (moving) trail.addLast(PointF(x0, y0))
+            if (!moving || trail.size > 16) trail.removeFirstOrNull()
+
+            badges.forEachIndexed { i, box ->
+                val bx = (box.left + 12 * d).coerceAtMost(box.exactCenterX())
+                val by = (box.top + 10 * d).coerceAtMost(box.exactCenterY())
+                paint.style = Paint.Style.FILL; paint.color = 0xE6101014.toInt(); c.drawCircle(bx, by, 11 * d, paint)
+                paint.style = Paint.Style.STROKE; paint.strokeWidth = 1.5f * d; paint.color = accent; c.drawCircle(bx, by, 11 * d, paint)
+                paint.style = Paint.Style.FILL; paint.color = Color.WHITE; paint.textSize = 11 * d; paint.textAlign = Paint.Align.CENTER
+                c.drawText("${i + 1}", bx, by + 4 * d, paint)
+            }
+
+            paint.style = Paint.Style.FILL
+            trail.forEachIndexed { i, p -> paint.color = shade(accent, 110 * (i + 1) / trail.size); c.drawCircle(p.x, p.y, d * (2 + 7f * (i + 1) / trail.size), paint) }
+
+            // It floats a little while it waits, and its light swells with the voice.
+            val bob = if (moving) 0f else kotlin.math.sin(now / 420.0).toFloat() * 3 * d
+            val x = x0
+            val y = y0 + bob
+            val glow = (26 + level * 22) * d
+            paint.shader = RadialGradient(x, y, glow, intArrayOf(shade(accent, 150), shade(accent, 0)), null, Shader.TileMode.CLAMP)
+            c.drawCircle(x, y, glow, paint)
+            paint.shader = null
+            if (listening) {
+                paint.style = Paint.Style.FILL
+                for (i in 0..2) {
+                    val a = now / 480.0 + i * 2.094
+                    paint.color = if (i == 0) Color.WHITE else accent
+                    c.drawCircle(x + (kotlin.math.cos(a) * (19 + level * 10) * d).toFloat(), y + (kotlin.math.sin(a) * (19 + level * 10) * d).toFloat(), 2.4f * d, paint)
+                }
+            }
+            val since = now - tapped
+            if (since < 450) {
+                val t = since / 450f
+                paint.style = Paint.Style.STROKE; paint.strokeWidth = 3 * d * (1 - t); paint.color = shade(Color.WHITE, (255 * (1 - t)).toInt())
+                c.drawCircle(x, y, (8 + 40 * t) * d, paint)
+                paint.color = shade(accent, (255 * (1 - t)).toInt()); c.drawCircle(x, y, (4 + 26 * t) * d, paint)
+            }
+            // The arrow's tip is the exact point that gets touched; it dips when it taps.
+            val k = d * (if (since < 180) .82f else 1f)
+            val arrow = Path().apply { moveTo(x, y); lineTo(x + 5 * k, y + 27 * k); lineTo(x + 12 * k, y + 19 * k); lineTo(x + 24 * k, y + 20 * k); close() }
+            paint.style = Paint.Style.FILL
+            paint.shader = LinearGradient(x, y, x + 20 * k, y + 26 * k, Color.WHITE, accent, Shader.TileMode.CLAMP)
+            paint.pathEffect = CornerPathEffect(3 * d)
+            c.drawPath(arrow, paint)
+            paint.shader = null
+            paint.style = Paint.Style.STROKE; paint.strokeWidth = 1.5f * d; paint.color = 0xCC000000.toInt()
+            c.drawPath(arrow, paint)
+            paint.pathEffect = null
+
+            if (label.isNotEmpty() && now < labelUntil) {
+                paint.style = Paint.Style.FILL; paint.textSize = 12 * d; paint.textAlign = Paint.Align.LEFT
+                val text = label.take(28)
+                val w = paint.measureText(text) + 18 * d
+                val left = (x + 22 * d).coerceAtMost(origin[0] + width - w - 4 * d)
+                paint.color = 0xF0121218.toInt(); c.drawRoundRect(left, y + 26 * d, left + w, y + 50 * d, 12 * d, 12 * d, paint)
+                paint.color = Color.WHITE; c.drawText(text, left + 9 * d, y + 42 * d, paint)
+            }
+            postInvalidateOnAnimation()
+        }
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private class Dock(context: Context) : View(context) {
+        private val d = resources.displayMetrics.density
+        private val accent = LP.accentColor.toArgb()
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        var line = "Listening…"
+        var level = 0f
+        var listening = false
+        private var downX = 0f
+        private var downY = 0f
+        private var startX = 0
+        private var startY = 0
+        private var dragged = false
+
+        override fun onDraw(c: Canvas) {
+            val w = width.toFloat()
+            val h = height.toFloat()
+            paint.style = Paint.Style.FILL; paint.color = 0xF2141419.toInt(); c.drawRoundRect(0f, 0f, w, h, h / 2, h / 2, paint)
+            paint.style = Paint.Style.STROKE; paint.strokeWidth = d; paint.color = accent; c.drawRoundRect(d, d, w - d, h - d, h / 2, h / 2, paint)
+            paint.style = Paint.Style.FILL
+            val cx = h / 2
+            paint.color = (accent and 0xFFFFFF) or 0x55000000; c.drawCircle(cx, h / 2, (22 + level * 10) * d, paint)
+            paint.color = if (listening) accent else 0xFF55555F.toInt(); c.drawCircle(cx, h / 2, 20 * d, paint)
+            paint.color = Color.WHITE
+            c.drawRoundRect(cx - 4 * d, h / 2 - 11 * d, cx + 4 * d, h / 2 + 3 * d, 4 * d, 4 * d, paint)
+            paint.style = Paint.Style.STROKE; paint.strokeWidth = 2 * d; paint.strokeCap = Paint.Cap.ROUND
+            c.drawArc(cx - 8 * d, h / 2 - 9 * d, cx + 8 * d, h / 2 + 7 * d, 0f, 180f, false, paint)
+            c.drawLine(cx, h / 2 + 7 * d, cx, h / 2 + 11 * d, paint)
+            val xx = w - h / 2
+            c.drawLine(xx - 6 * d, h / 2 - 6 * d, xx + 6 * d, h / 2 + 6 * d, paint)
+            c.drawLine(xx - 6 * d, h / 2 + 6 * d, xx + 6 * d, h / 2 - 6 * d, paint)
+            paint.style = Paint.Style.FILL; paint.textAlign = Paint.Align.LEFT
+            val room = w - h * 2
+            paint.textSize = 14 * d; paint.color = Color.WHITE
+            val text = android.text.TextUtils.ellipsize(line, android.text.TextPaint(paint), room, android.text.TextUtils.TruncateAt.START).toString()
+            c.drawText(text, h, h / 2 - 3 * d, paint)
+            paint.textSize = 10 * d; paint.color = 0xFF9A9AA6.toInt()
+            c.drawText(android.text.TextUtils.ellipsize("show numbers · tap · type hi · send · stop", android.text.TextPaint(paint), room, android.text.TextUtils.TruncateAt.END).toString(), h, h / 2 + 15 * d, paint)
+        }
+
+        override fun onTouchEvent(e: MotionEvent): Boolean {
+            val spot = dockSpot ?: return false
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { downX = e.rawX; downY = e.rawY; startX = spot.x; startY = spot.y; dragged = false }
+                MotionEvent.ACTION_MOVE -> {
+                    if (kotlin.math.hypot(e.rawX - downX, e.rawY - downY) > 10 * d) dragged = true
+                    if (dragged) {
+                        spot.x = startX + (e.rawX - downX).toInt(); spot.y = startY + (e.rawY - downY).toInt()
+                        try { (context.getSystemService(Context.WINDOW_SERVICE) as WindowManager).updateViewLayout(this, spot) } catch (x: RuntimeException) {}
+                    }
+                }
+                MotionEvent.ACTION_UP -> if (!dragged) {
+                    if (e.x > width - height) stop()
+                    else if (listening) { voice?.stop(); listening = false; level = 0f; line = "Tap the mic to speak"; sky?.listening = false; invalidate() }
+                    else { touch(); voice?.start("en-IN") }
+                }
+            }
+            return true
+        }
+    }
+}

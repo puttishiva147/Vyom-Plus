@@ -272,6 +272,7 @@ class VyomPlusA11y : AccessibilityService() {
         override fun onReceive(context: Context, intent: Intent) = guarded("screen") {
             when (intent.action) {
                 Intent.ACTION_SCREEN_OFF -> {
+                    VaniCursor.stop()
                     stopWatching()
                     orb?.hide()
                     tide?.hide()
@@ -358,6 +359,7 @@ class VyomPlusA11y : AccessibilityService() {
     override fun onInterrupt() {}
 
     override fun onUnbind(intent: Intent?): Boolean {
+        VaniCursor.stop()
         release()
         instance = null
         enabled.value = false

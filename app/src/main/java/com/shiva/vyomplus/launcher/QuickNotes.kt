@@ -64,6 +64,9 @@ private const val CLIP_LIFE = 29L * 60 * 60 * 1000
 
 /** Keeps what was just copied. Android lets an app read the clipboard only while one of its windows has focus. */
 object Clips {
+    /** The latest copied texts, newest first. */
+    fun recent(ctx: Context): List<String> = load(ctx).filter { it.audio.isEmpty() && it.clip }.take(20).map { it.text }
+
     fun grab(ctx: Context) {
         if (!LP.autoClips || ctx.getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked) return
         try {

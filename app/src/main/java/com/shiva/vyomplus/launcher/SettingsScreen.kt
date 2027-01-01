@@ -189,6 +189,7 @@ fun SettingsScreen(
                                 Link(entry.title, if (q.isEmpty()) entry.summary else "$section › ${entry.title}\n$inside", entry.row) { sought = ""; page = entry }
                             }
                         }
+                        Link("Vyom+ Keyboard", "Turn it on and set it up in Quick settings", "edit" to Color(0xFF6E9BFF)) { page = Page.PANEL }
                         Link("Notes and clipboard", "Quick notes and saved copied text", "work" to Color(0xFFD2A661)) { open(ctx, Intent(ctx, NotesActivity::class.java)) }
                         Link("My Space", "Your signature, private notes, photos and files", "security" to Color(0xFFD27661)) { open(ctx, Intent(ctx, com.shiva.vyomplus.space.SpaceActivity::class.java)) }
                         Link("TV Connect", "Remote, keyboard and voice for your TV", "tv" to Color(0xFF22C1D6)) { open(ctx, Intent(ctx, ConnectActivity::class.java)) }
@@ -795,6 +796,24 @@ private fun PanelPage() {
         LaunchedEffect(LP.pullPanel, LP.pullBelow) { VyomPlusA11y.instance?.redrawPull() }
         if (LP.pullPanel && LP.pullBelow) Note("Start your swipe just under the status bar so the phone's own panel stays shut. That thin band does not pass taps to the app underneath; switch this off if it gets in the way.")
         Note("Left of the camera: notifications. Right of it: the control centre. Needs Vyom+ Navigation.")
+    }
+    Card("Vyom+ Keyboard") {
+        val here = LocalContext.current
+        VxButton("1. Turn the keyboard on", Modifier.fillMaxWidth()) { open(here, Intent(android.provider.Settings.ACTION_INPUT_METHOD_SETTINGS)) }
+        VxButton("2. Choose Vyom+ Keyboard", Modifier.fillMaxWidth(), accent = true) { here.getSystemService(android.view.inputmethod.InputMethodManager::class.java).showInputMethodPicker() }
+        Range("Key height", "keyHeight", LP.keyHeight, 70..150, "%")
+        Range("Key roundness", "keyRound", LP.keyRound, 0..26)
+        Range("Hold time for more letters", "keyHold", LP.keyHold, 150..600, " ms")
+        Choice("One hand", listOf("Full", "Left", "Right"), LP.keySide) { LP.putInt("keySide", it) }
+        Toggle("Number row", "keyNumbers", LP.keyNumbers)
+        Toggle("Key borders", "keyBorders", LP.keyBorders)
+        Toggle("Letter preview", "keyPreview", LP.keyPreview)
+        Toggle("Vibrate", "keyVibrate", LP.keyVibrate)
+        Toggle("Sound", "keySound", LP.keySound)
+        Toggle("Word suggestions", "keySuggest", LP.keySuggest)
+        Toggle("Capital at the start", "keyCaps", LP.keyCaps)
+        Toggle("Two spaces make a full stop", "keyPeriod", LP.keyPeriod)
+        Note("Slide on the space bar to move the cursor, and left from delete to remove words. Hold a letter for more. Colours follow the Vyom+ theme.")
     }
     Card("Vyom Vani") {
         Toggle("Open with both volume buttons", "vaniKeys", LP.vaniKeys)

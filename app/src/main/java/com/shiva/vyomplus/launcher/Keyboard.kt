@@ -1,0 +1,600 @@
+package com.shiva.vyomplus.launcher
+
+/*
+ * Vyom+ Keyboard. Drawn on one canvas so that it answers instantly. What is typed goes only to the app being
+ * typed in; the words kept for suggestions stay on this phone and never include password fields.
+ */
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
+import android.inputmethodservice.InputMethodService
+import android.media.AudioManager
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.text.InputType
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.View
+import android.view.inputmethod.EditorInfo
+import androidx.compose.ui.graphics.toArgb
+import com.shiva.vyomplus.VoiceController
+import com.shiva.vyomplus.ui.Vx
+
+private enum class Panel { LETTERS, SYMBOLS, MORE, HINDI, HINDI2, EMOJI, CLIPS, EDIT }
+
+private class Key(val code: String, val label: String = code, val weight: Float = 1f, val alternates: List<String> = emptyList()) { val box = RectF() }
+
+private val ALTERNATES = mapOf(
+    "a" to "á à ä â ã @", "e" to "é è ë ê", "i" to "í ì ï î", "o" to "ó ò ö ô õ", "u" to "ú ù ü û", "n" to "ñ", "c" to "ç", "s" to "ś ß $",
+    "." to ", ? ! : ; ' \" - … @", "0" to "° ⁰", "-" to "– — _ ~", "$" to "₹ € £ ¥ ¢", "?" to "¿", "!" to "¡",
+).mapValues { it.value.split(' ') }
+
+private val EMOJI = listOf(
+    "😀 😃 😄 😁 😆 😅 🤣 😂 🙂 🙃 😉 😊 😇 🥰 😍 🤩 😘 😗 😚 😋 😛 😜 🤪 😝 🤑 🤗 🤭 🤫 🤔 🤐 🤨 😐 😑 😶 😏 😒 🙄 😬 🤥 😌 😔 😪 🤤 😴 😷 🤒 🤕 🤢 🤮 🥵 🥶 🥴 😵 🤯 🤠 🥳 😎 🤓 🧐 😕 😟 🙁 😮 😯 😲 😳 🥺 😦 😧 😨 😰 😥 😢 😭 😱 😖 😣 😞 😓 😩 😫 🥱 😤 😡 😠 🤬 😈 👿 💀 💩 🤡 👻 👽 🤖",
+    "👍 👎 👌 🤌 🤏 ✌️ 🤞 🤟 🤘 🤙 👈 👉 👆 👇 ☝️ ✋ 🤚 🖐️ 🖖 👋 🤝 🙏 ✍️ 💪 👏 🙌 👐 🤲 🤜 🤛 ✊ 👊 🫶 🫡 🫂 👶 🧒 👦 👧 🧑 👨 👩 🧓 👴 👵 👮 👷 💂 🕵️ 👳 🤵 👰 🤰 🙇 💁 🙅 🙆 🙋 🤦 🤷 💆 💇 🚶 🏃 💃 🕺 🧘",
+    "❤️ 🧡 💛 💚 💙 💜 🖤 🤍 🤎 💔 ❣️ 💕 💞 💓 💗 💖 💘 💝 🔥 ✨ 🌟 ⭐ 💫 💥 💯 💢 💦 💨 🎉 🎊 🎈 🎁 🎂 🍰 🏆 🥇 ⚽ 🏏 🏀 🎮 🎯 🎵 🎶 🎤 🎧 📱 💻 ⌚ 📷 📞 ✅ ❌ ❓ ❗ ⚠️ 🚫 ➡️ ⬅️ ⬆️ ⬇️",
+    "🐶 🐱 🐭 🐹 🐰 🦊 🐻 🐼 🐨 🐯 🦁 🐮 🐷 🐸 🐵 🙈 🙉 🙊 🐔 🐧 🐦 🦆 🦅 🦉 🐺 🐗 🐴 🦄 🐝 🦋 🐌 🐞 🐢 🐍 🐙 🦀 🐠 🐬 🐳 🐘 🦒 🐄 🐐 🐕 🐈 🌵 🌲 🌳 🌴 🌱 🍀 🌸 🌹 🌺 🌻 🌼 🌞 🌝 🌚 🌙 🌈 ☀️ ⛅ ☁️ 🌧️ ⛈️ ❄️ 💧 🌊",
+    "🍎 🍐 🍊 🍋 🍌 🍉 🍇 🍓 🍒 🍑 🥭 🍍 🥥 🥝 🍅 🥑 🍆 🥔 🥕 🌽 🌶️ 🥒 🥦 🧄 🧅 🥜 🍞 🥐 🧀 🍳 🥞 🍔 🍟 🍕 🌭 🥪 🌮 🌯 🥗 🍝 🍜 🍲 🍛 🍣 🍱 🥟 🍤 🍚 🍙 🍨 🍦 🍩 🍪 🍫 🍬 🍭 ☕ 🍵 🥤 🧃 🥛 🚗 🏍️ 🛵 🚲 🚌 🚆 ✈️ 🚀 🏠 🏫 🏥 🛕 🕌 ⛪",
+).map { it.split(' ') }
+
+private val COMMON = ("the you and that for are with this have not but was can what your all will just how about they from know like good time when one would there been now " +
+    "see get got out then here want come going need make today tomorrow thank thanks please sorry okay yes hello morning night love " +
+    "hai haan nahi kya kar karo raha rahe rahi tha thi aap tum main hum mera tera apna kaise kahan kyun abhi phir bhi aur lekin accha theek bhai yaar " +
+    "ghar kaam kal aaj baat bolo batao dekho chalo milte matlab wala wali kuch bahut thoda").split(' ')
+
+class VyomKeyboard : InputMethodService() {
+    private var keys: Board? = null
+    private var voice: VoiceController? = null
+    private val copied = ClipboardManager.OnPrimaryClipChangedListener { Clips.grab(this) }
+
+    override fun onCreate() {
+        super.onCreate()
+        // The keyboard in use may read the clipboard at any time, so nothing copied is missed.
+        getSystemService(ClipboardManager::class.java).addPrimaryClipChangedListener(copied)
+    }
+
+    override fun onDestroy() {
+        getSystemService(ClipboardManager::class.java).removePrimaryClipChangedListener(copied)
+        voice?.stop()
+        super.onDestroy()
+    }
+
+    override fun onCreateInputView(): View = Board(this).also { keys = it }
+
+    override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
+        super.onStartInputView(info, restarting)
+        keys?.start(info)
+    }
+
+    override fun onFinishInputView(finishingInput: Boolean) { voice?.stop(); keys?.stop(); super.onFinishInputView(finishingInput) }
+
+    override fun onEvaluateFullscreenMode() = false
+
+    override fun onUpdateSelection(oldStart: Int, oldEnd: Int, newStart: Int, newEnd: Int, candidatesStart: Int, candidatesEnd: Int) {
+        super.onUpdateSelection(oldStart, oldEnd, newStart, newEnd, candidatesStart, candidatesEnd)
+        keys?.moved()
+    }
+
+    fun speak() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            open(this, Intent(this, NamesActivity::class.java).putExtra("mic", true))
+            return
+        }
+        val v = voice ?: VoiceController(
+            this,
+            onPartial = { keys?.hearing(it) },
+            onFinal = { heard -> currentInputConnection?.commitText(heard.first() + " ", 1); keys?.hearing("") },
+            onLevel = {},
+            onState = { on, problem -> keys?.listening(on, problem) },
+        ).also { voice = it }
+        if (keys?.mic == true) v.stop().also { keys?.listening(false, null) } else v.start("en-IN")
+    }
+}
+
+@SuppressLint("ViewConstructor", "ClickableViewAccessibility")
+private class Board(private val ime: VyomKeyboard) : View(ime) {
+    private val density = resources.displayMetrics.density
+    private fun dp(v: Float) = v * density
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val main = Handler(Looper.getMainLooper())
+    private val words = ime.getSharedPreferences("vyomplus_words", Context.MODE_PRIVATE)
+
+    private var panel = Panel.LETTERS
+    private var shift = 0 // 0 off, 1 once, 2 locked
+    private var shiftAt = 0L
+    private var spaceAt = 0L
+    private var secret = false
+    private var action = EditorInfo.IME_ACTION_NONE
+    private var suggestions = emptyList<String>()
+    private var heard = ""
+    var mic = false
+        private set
+
+    private var rows: List<List<Key>> = emptyList()
+    private val toolbar = ArrayList<Key>()
+    private var down: Key? = null
+    private var downX = 0f
+    private var downY = 0f
+    private var lastX = 0f
+    private var slid = false
+    private var choices: List<String> = emptyList()
+    private var chosen = -1
+    private var pressedAt = 0L
+    private var released: Key? = null
+    private var releasedAt = 0L
+    private var emojiTab = 0
+    private var scroll = 0f
+    private var scrollable = 0f
+
+    // ---- size and look
+
+    private val bar get() = dp(46f)
+    private val rowHigh get() = dp(52f) * LP.keyHeight / 100f
+    private val numbers get() = LP.keyNumbers && (panel == Panel.LETTERS)
+    private val tall get() = bar + rowHigh * (if (numbers) 5 else 4) + dp(8f)
+    private val gutter: Float get() = if (LP.keySide == 0) 0f else width * .16f
+
+    override fun onMeasure(widthSpec: Int, heightSpec: Int) = setMeasuredDimension(MeasureSpec.getSize(widthSpec), tall.toInt())
+
+    fun start(info: EditorInfo) {
+        fun custom(argb: Int) = if (argb == 0) androidx.compose.ui.graphics.Color.Unspecified else androidx.compose.ui.graphics.Color(argb)
+        Vx.mode = LP.themeMode; Vx.customBg = custom(LP.cBg); Vx.customPanel = custom(LP.cPanel); Vx.customText = custom(LP.cText); Vx.accent = LP.accentColor
+        val kind = info.inputType and InputType.TYPE_MASK_CLASS
+        val variation = info.inputType and InputType.TYPE_MASK_VARIATION
+        secret = variation == InputType.TYPE_TEXT_VARIATION_PASSWORD || variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD ||
+            variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD || (kind == InputType.TYPE_CLASS_NUMBER && variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD) ||
+            info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0
+        action = if (info.imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION != 0) EditorInfo.IME_ACTION_NONE else info.imeOptions and EditorInfo.IME_MASK_ACTION
+        panel = if (kind == InputType.TYPE_CLASS_NUMBER || kind == InputType.TYPE_CLASS_PHONE || kind == InputType.TYPE_CLASS_DATETIME) Panel.SYMBOLS else Panel.LETTERS
+        shift = 0
+        capitals()
+        relayout()
+        animateIn()
+    }
+
+    fun stop() { main.removeCallbacksAndMessages(null); down = null; choices = emptyList() }
+
+    private var rise = 1f
+    private fun animateIn() {
+        if (!LP.anim) { rise = 1f; return }
+        android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 260
+            interpolator = android.view.animation.DecelerateInterpolator(2f)
+            addUpdateListener { rise = it.animatedValue as Float; invalidate() }
+            start()
+        }
+    }
+
+    // ---- the keys
+
+    private fun letters(text: String) = text.map { c -> Key(c.toString(), alternates = ALTERNATES[c.toString()].orEmpty()) }
+
+    private fun layout(): List<List<Key>> {
+        val back = Key("back", "⌫", 1.5f)
+        val enter = Key("enter", when (action) {
+            EditorInfo.IME_ACTION_SEARCH -> "🔍"; EditorInfo.IME_ACTION_SEND -> "➤"; EditorInfo.IME_ACTION_GO -> "Go"
+            EditorInfo.IME_ACTION_NEXT -> "Next"; EditorInfo.IME_ACTION_DONE -> "✓"; else -> "⏎"
+        }, 1.7f)
+        fun bottom(switch: Key) = listOf(switch, Key("lang", "🌐", 1.1f), Key(",", alternates = listOf("'", "\"", ";")), Key("space", if (panel == Panel.HINDI || panel == Panel.HINDI2) "हिन्दी" else "Vyom+", 4f), Key(".", alternates = ALTERNATES["."].orEmpty()), enter)
+        val symbols = Key("symbols", "?123", 1.5f)
+        val abc = Key("abc", "ABC", 1.5f)
+        return when (panel) {
+            Panel.LETTERS -> listOfNotNull(
+                if (numbers) "1234567890".map { Key(it.toString()) } else null,
+                "qwertyuiop".mapIndexed { i, c -> Key(c.toString(), alternates = (if (numbers) emptyList() else listOf("${(i + 1) % 10}")) + ALTERNATES[c.toString()].orEmpty()) },
+                letters("asdfghjkl"),
+                listOf(Key("shift", if (shift == 2) "⇪" else "⇧", 1.5f)) + letters("zxcvbnm") + back,
+                bottom(symbols),
+            )
+            Panel.SYMBOLS -> listOf(
+                letters("1234567890"), letters("@#$%&-+()/"),
+                listOf(Key("more", "=\\<", 1.5f)) + letters("*\"':;!?") + back,
+                bottom(abc),
+            )
+            Panel.MORE -> listOf(
+                letters("~`|•√π÷×¶∆"), letters("₹€£^°={}\\¥"),
+                listOf(Key("symbols", "?123", 1.5f)) + letters("_<>[]©®") + back,
+                bottom(abc),
+            )
+            Panel.HINDI -> listOf(
+                "क ख ग घ च छ ज झ ट ठ".split(' ').map { Key(it) }, "ड ढ त थ द ध न प फ ब".split(' ').map { Key(it) },
+                listOf(Key("hindi2", "अआ", 1.5f)) + "भ म य र ल व स ह".split(' ').map { Key(it) } + back,
+                bottom(symbols),
+            )
+            Panel.HINDI2 -> listOf(
+                "अ आ इ ई उ ऊ ए ऐ ओ औ".split(' ').map { Key(it) }, "ा ि ी ु ू े ै ो ौ ्".split(' ').map { Key(it) },
+                listOf(Key("hindi1", "कख", 1.5f)) + "ं ँ ः ण श ष ड़ ढ़".split(' ').map { Key(it) } + back,
+                bottom(symbols),
+            )
+            Panel.EDIT -> listOf(
+                listOf(Key("selectall", "Select all"), Key("copy", "Copy"), Key("cut", "Cut"), Key("paste", "Paste")),
+                listOf(Key("home", "⇤"), Key("up", "▲"), Key("end", "⇥"), Key("undo", "Undo")),
+                listOf(Key("left", "◀"), Key("select", if (selecting) "Selecting" else "Select"), Key("right", "▶"), Key("redo", "Redo")),
+                listOf(Key("abc", "ABC"), Key("down", "▼"), Key("words", "Del word"), Key("back", "⌫")),
+            )
+            Panel.EMOJI, Panel.CLIPS -> emptyList()
+        }
+    }
+
+    private var selecting = false
+
+    private fun relayout() { rows = layout(); scroll = 0f; requestLayout(); invalidate() }
+
+    private fun place() {
+        val left = if (LP.keySide == 2) gutter else 0f
+        val span = width - gutter
+        rows.forEachIndexed { r, row ->
+            val total = row.sumOf { it.weight.toDouble() }.toFloat()
+            val unit = span / maxOf(total, if (panel == Panel.EDIT) total else 10f)
+            var x = left + (span - unit * total) / 2
+            val y = bar + r * rowHigh
+            row.forEach { k -> k.box.set(x, y, x + unit * k.weight, y + rowHigh); x += unit * k.weight }
+        }
+        toolbar.clear()
+        val tools = if (heard.isNotEmpty() || suggestions.isNotEmpty() && panel != Panel.EMOJI && panel != Panel.CLIPS)
+            listOf(Key("tools", "‹", .5f)) + (if (heard.isNotEmpty()) listOf(Key("none", heard, 5f)) else suggestions.map { Key("word:$it", it, 1.6f) })
+        else listOf(Key("emoji", "😊"), Key("clips", "📋"), Key("edit", "✥"), Key("mic", if (mic) "⏺" else "🎤"), Key("vani", "✦"), Key("side", "⇆"), Key("settings", "⚙"), Key("hide", "⌄"))
+        var x = 0f
+        val unit = width / tools.sumOf { it.weight.toDouble() }.toFloat()
+        tools.forEach { k -> k.box.set(x, 0f, x + unit * k.weight, bar); x += unit * k.weight; toolbar.add(k) }
+    }
+
+    // ---- drawing
+
+    private fun text(canvas: Canvas, label: String, box: RectF, size: Float, color: Int) {
+        paint.style = Paint.Style.FILL
+        paint.color = color
+        paint.textAlign = Paint.Align.CENTER
+        paint.textSize = dp(size)
+        var t = label
+        if (paint.measureText(t) > box.width() - dp(6f)) t = t.take(paint.breakText(t, true, box.width() - dp(14f), null).coerceAtLeast(1)) + "…"
+        canvas.drawText(t, box.centerX(), box.centerY() - (paint.ascent() + paint.descent()) / 2, paint)
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        place()
+        val ink = Vx.Ivory.toArgb()
+        val accent = Vx.accent.toArgb()
+        canvas.drawColor(Vx.Graphite.toArgb())
+        canvas.save()
+        canvas.translate(0f, (1f - rise) * height * .25f)
+        toolbar.forEach { k ->
+            if (k === down) { paint.style = Paint.Style.FILL; paint.color = Vx.Ghost.toArgb(); canvas.drawRoundRect(k.box, dp(20f), dp(20f), paint) }
+            text(canvas, k.label, k.box, if (k.code.startsWith("word:") || k.code == "none") 16f else 19f, if (k.code == "mic" && mic) accent else ink)
+        }
+        val now = SystemClock.uptimeMillis()
+        var moving = false
+        rows.forEach { row ->
+            row.forEach { k ->
+                val box = RectF(k.box).apply { inset(dp(3f), dp(4f)) }
+                // A key sinks under the finger and springs back.
+                val pressed = k === down
+                var give = 0f
+                if (LP.anim && k === released && now - releasedAt < 140) { give = 1f - (now - releasedAt) / 140f; moving = true }
+                if (pressed) give = 1f
+                box.inset(box.width() * .05f * give, box.height() * .05f * give)
+                val special = k.code.length > 1 && k.code != "space"
+                paint.style = Paint.Style.FILL
+                paint.color = when {
+                    k.code == "enter" || (k.code == "shift" && shift > 0) || (k.code == "select" && selecting) -> accent
+                    pressed -> Vx.Edge.toArgb()
+                    special -> Vx.Ghost.toArgb()
+                    else -> Vx.Panel.toArgb()
+                }
+                if (LP.keyBorders || special || k.code == "space" || pressed) canvas.drawRoundRect(box, dp(LP.keyRound.toFloat()), dp(LP.keyRound.toFloat()), paint)
+                val label = if (k.code.length == 1 && shift > 0 && panel == Panel.LETTERS) k.label.uppercase() else k.label
+                val colour = if (k.code == "enter" || (k.code == "shift" && shift > 0) || (k.code == "select" && selecting)) onColor(Vx.accent).toArgb() else ink
+                text(canvas, label, box, if (k.code == "space" || k.label.length > 2) 13f else 22f, colour)
+                if (k.alternates.isNotEmpty() && k.code.length == 1 && panel == Panel.LETTERS && k.alternates[0][0].isDigit())
+                    text(canvas, k.alternates[0], RectF(box.right - dp(14f), box.top, box.right, box.top + dp(16f)), 9f, Vx.Dim.toArgb())
+            }
+        }
+        if (panel == Panel.EMOJI || panel == Panel.CLIPS) sheet(canvas, ink, accent)
+        popup(canvas, ink, accent)
+        canvas.restore()
+        if (moving) postInvalidateOnAnimation()
+    }
+
+    private val cells = ArrayList<Pair<RectF, String>>()
+
+    private fun clips(): List<String> = Clips.recent(ime)
+
+    private fun sheet(canvas: Canvas, ink: Int, accent: Int) {
+        cells.clear()
+        val bottom = height - rowHigh - dp(8f)
+        canvas.save()
+        canvas.clipRect(0f, bar, width.toFloat(), bottom)
+        if (panel == Panel.EMOJI) {
+            val recent = words.getString("emoji", "").orEmpty().split(' ').filter { it.isNotEmpty() }
+            val list = if (emojiTab == 0) recent.ifEmpty { EMOJI[0].take(24) } else EMOJI[emojiTab - 1]
+            val cell = width / 8f
+            list.forEachIndexed { i, e ->
+                val box = RectF((i % 8) * cell, bar + (i / 8) * cell - scroll, (i % 8 + 1) * cell, bar + (i / 8 + 1) * cell - scroll)
+                if (box.bottom > bar && box.top < bottom) { text(canvas, e, box, 25f, ink); cells.add(box to e) }
+            }
+            scrollable = maxOf(0f, ((list.size + 7) / 8) * cell - (bottom - bar))
+        } else {
+            val list = clips()
+            val high = dp(52f)
+            if (list.isEmpty()) text(canvas, "Copied text shows here", RectF(0f, bar, width.toFloat(), bar + high * 2), 14f, Vx.Dim.toArgb())
+            list.forEachIndexed { i, value ->
+                val box = RectF(dp(8f), bar + i * high - scroll, width - dp(8f), bar + (i + 1) * high - scroll - dp(6f))
+                paint.style = Paint.Style.FILL; paint.color = Vx.Panel.toArgb()
+                canvas.drawRoundRect(box, dp(14f), dp(14f), paint)
+                text(canvas, value.replace('\n', ' '), box, 14f, ink)
+                if (box.bottom > bar && box.top < bottom) cells.add(box to value)
+            }
+            scrollable = maxOf(0f, list.size * high - (bottom - bar))
+        }
+        canvas.restore()
+        // The row under a sheet: back to letters, the emoji sets, and delete.
+        val labels = if (panel == Panel.EMOJI) listOf("ABC", "🕘", "😀", "👍", "❤️", "🐶", "🍎", "⌫") else listOf("ABC", "⌫")
+        val unit = width.toFloat() / labels.size
+        labels.forEachIndexed { i, label ->
+            val box = RectF(i * unit, bottom, (i + 1) * unit, height - dp(8f))
+            if (panel == Panel.EMOJI && i == emojiTab + 1) { paint.style = Paint.Style.FILL; paint.color = accent; canvas.drawRoundRect(box, dp(14f), dp(14f), paint) }
+            text(canvas, label, box, if (label.length > 2) 14f else 18f, ink)
+            cells.add(box to "nav:$label")
+        }
+    }
+
+    /** The letter shown above the finger, or the row of other characters after a hold. */
+    private fun popup(canvas: Canvas, ink: Int, accent: Int) {
+        val k = down ?: return
+        if (k.code.length != 1 || secret) return
+        val high = rowHigh
+        if (choices.isEmpty()) {
+            if (!LP.keyPreview) return
+            val box = RectF(k.box.centerX() - dp(26f), k.box.top - high * .9f, k.box.centerX() + dp(26f), k.box.top)
+            paint.style = Paint.Style.FILL; paint.color = Vx.Edge.toArgb()
+            canvas.drawRoundRect(box, dp(14f), dp(14f), paint)
+            text(canvas, if (shift > 0 && panel == Panel.LETTERS) k.label.uppercase() else k.label, box, 28f, ink)
+            return
+        }
+        val each = dp(40f)
+        val left = (k.box.centerX() - each / 2).coerceIn(0f, maxOf(0f, width - each * choices.size))
+        choices.forEachIndexed { i, c ->
+            val box = RectF(left + i * each, k.box.top - high, left + (i + 1) * each, k.box.top)
+            paint.style = Paint.Style.FILL; paint.color = if (i == chosen) accent else Vx.Edge.toArgb()
+            canvas.drawRoundRect(box, dp(10f), dp(10f), paint)
+            text(canvas, c, box, 22f, if (i == chosen) onColor(Vx.accent).toArgb() else ink)
+        }
+    }
+
+    // ---- touch
+
+    private val hold = Runnable {
+        val k = down ?: return@Runnable
+        if (k.alternates.isNotEmpty()) { choices = k.alternates; chosen = 0; feel(); invalidate() }
+    }
+    private val repeat: Runnable = object : Runnable {
+        override fun run() {
+            val k = down ?: return
+            slid = true
+            press(k)
+            main.postDelayed(this, if (SystemClock.uptimeMillis() - pressedAt > 1500) 25 else 55)
+        }
+    }
+
+    private fun at(x: Float, y: Float): Key? = (if (y < bar) toolbar.firstOrNull { it.box.contains(x, y) } else null)
+        ?: rows.asSequence().flatten().firstOrNull { it.box.contains(x, y) }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        // A second finger commits the first key at once, so fast two-thumb typing loses nothing.
+        val index = event.actionIndex
+        val x = event.getX(index)
+        val y = event.getY(index)
+        val sheetOpen = (panel == Panel.EMOJI || panel == Panel.CLIPS) && y >= bar
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
+                down?.let { if (!slid && it.code.length == 1) press(it) }
+                main.removeCallbacks(hold); main.removeCallbacks(repeat)
+                downX = x; downY = y; lastX = x; slid = false; choices = emptyList()
+                pressedAt = SystemClock.uptimeMillis()
+                down = if (sheetOpen) null else at(x, y)
+                down?.let { k ->
+                    feel()
+                    if (k.code == "back") main.postDelayed(repeat, 350)
+                    else if (k.code in setOf("left", "right", "up", "down")) main.postDelayed(repeat, 300)
+                    else main.postDelayed(hold, LP.keyHold.toLong())
+                }
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val mx = event.getX(0)
+                val my = event.getY(0)
+                val k = down
+                if (choices.isNotEmpty() && k != null) {
+                    val each = dp(40f)
+                    val left = (k.box.centerX() - each / 2).coerceIn(0f, maxOf(0f, width - each * choices.size))
+                    chosen = ((mx - left) / each).toInt().coerceIn(0, choices.size - 1)
+                } else if (k?.code == "space" && kotlin.math.abs(mx - lastX) > dp(if (slid) 11f else 22f)) {
+                    // Sliding along the space bar moves the cursor.
+                    slid = true
+                    main.removeCallbacks(hold)
+                    send(if (mx > lastX) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT)
+                    lastX = mx
+                    feel()
+                } else if (k?.code == "back" && downX - mx > dp(36f)) {
+                    // Sliding left from delete takes away a word at a time.
+                    main.removeCallbacks(repeat)
+                    slid = true
+                    if (lastX - mx > dp(36f)) { deleteWord(); lastX = mx; feel() }
+                } else if ((panel == Panel.EMOJI || panel == Panel.CLIPS) && k == null && downY >= bar) {
+                    if (kotlin.math.abs(my - downY) > dp(8f)) slid = true
+                    if (slid) { scroll = (scroll + (downY - my)).coerceIn(0f, scrollable); downY = my }
+                }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
+                main.removeCallbacks(hold); main.removeCallbacks(repeat)
+                val k = down
+                if (choices.isNotEmpty() && k != null) type(choices.getOrElse(chosen) { choices[0] })
+                else if (k != null && !slid) {
+                    // A swipe down on the top row of tools hides the keyboard.
+                    press(k)
+                } else if (k == null && !slid && sheetOpen) cells.lastOrNull { it.first.contains(x, y) }?.let { pick(it.second) }
+                released = k; releasedAt = SystemClock.uptimeMillis()
+                down = null; choices = emptyList()
+            }
+            MotionEvent.ACTION_CANCEL -> { main.removeCallbacksAndMessages(null); down = null; choices = emptyList() }
+        }
+        invalidate()
+        return true
+    }
+
+    private fun feel() {
+        if (LP.keyVibrate) orbBuzz(ime, 1)
+        if (LP.keySound) ime.getSystemService(AudioManager::class.java).playSoundEffect(AudioManager.FX_KEYPRESS_STANDARD)
+    }
+
+    // ---- what the keys do
+
+    private fun send(code: Int, meta: Int = 0) {
+        val c = ime.currentInputConnection ?: return
+        val now = SystemClock.uptimeMillis()
+        val held = meta or (if (selecting) KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON else 0)
+        c.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, 0, held))
+        c.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, code, 0, held))
+    }
+
+    private fun type(value: String) {
+        val c = ime.currentInputConnection ?: return
+        val out = if (shift > 0 && panel == Panel.LETTERS) value.uppercase() else value
+        if (out.length == 1 && out[0] in " .,!?\n") learn()
+        c.commitText(out, 1)
+        if (shift == 1) { shift = 0; rows = layout() }
+    }
+
+    private fun press(k: Key) {
+        val c = ime.currentInputConnection
+        when (k.code) {
+            "shift" -> {
+                val now = SystemClock.uptimeMillis()
+                shift = when { shift == 2 -> 0; shift == 1 && now - shiftAt < 350 -> 2; shift == 1 -> 0; else -> 1 }
+                shiftAt = now
+                rows = layout()
+            }
+            "back" -> { if (!c?.getSelectedText(0).isNullOrEmpty()) c?.commitText("", 1) else send(KeyEvent.KEYCODE_DEL) }
+            "enter" -> {
+                learn()
+                if (action == EditorInfo.IME_ACTION_NONE || action == EditorInfo.IME_ACTION_UNSPECIFIED) send(KeyEvent.KEYCODE_ENTER)
+                else c?.performEditorAction(action)
+            }
+            "space" -> {
+                val now = SystemClock.uptimeMillis()
+                val before = c?.getTextBeforeCursor(2, 0)?.toString().orEmpty()
+                if (LP.keyPeriod && now - spaceAt < 500 && before.length == 2 && before[1] == ' ' && before[0].isLetterOrDigit()) {
+                    c?.deleteSurroundingText(1, 0); c?.commitText(". ", 1)
+                } else type(" ")
+                spaceAt = now
+            }
+            "symbols" -> { panel = Panel.SYMBOLS; relayout() }
+            "more" -> { panel = Panel.MORE; relayout() }
+            "abc", "tools" -> { if (k.code == "tools") { suggestions = emptyList(); heard = "" } else { panel = Panel.LETTERS; selecting = false; relayout() } }
+            "lang" -> { panel = if (panel == Panel.HINDI || panel == Panel.HINDI2) Panel.LETTERS else Panel.HINDI; relayout() }
+            "hindi1" -> { panel = Panel.HINDI; relayout() }
+            "hindi2" -> { panel = Panel.HINDI2; relayout() }
+            "emoji" -> { panel = Panel.EMOJI; suggestions = emptyList(); relayout() }
+            "clips" -> { Clips.grab(ime); panel = Panel.CLIPS; suggestions = emptyList(); relayout() }
+            "edit" -> { panel = if (panel == Panel.EDIT) Panel.LETTERS else Panel.EDIT; relayout() }
+            "mic" -> ime.speak()
+            "vani" -> { val service = VyomPlusA11y.instance; if (service == null) toast(ime, "Vyom Vani needs Vyom+ Navigation") else { ime.requestHideSelf(0); Vani.show(service) } }
+            "side" -> { LP.putInt("keySide", (LP.keySide + 1) % 3) }
+            "settings" -> open(ime, Intent(ime, HomeActivity::class.java).putExtra("vani_open", "settings"))
+            "hide" -> ime.requestHideSelf(0)
+            "selectall" -> c?.performContextMenuAction(android.R.id.selectAll)
+            "copy" -> c?.performContextMenuAction(android.R.id.copy)
+            "cut" -> c?.performContextMenuAction(android.R.id.cut)
+            "paste" -> c?.performContextMenuAction(android.R.id.paste)
+            "undo" -> c?.performContextMenuAction(android.R.id.undo)
+            "redo" -> c?.performContextMenuAction(android.R.id.redo)
+            "select" -> { selecting = !selecting; rows = layout() }
+            "left" -> send(KeyEvent.KEYCODE_DPAD_LEFT)
+            "right" -> send(KeyEvent.KEYCODE_DPAD_RIGHT)
+            "up" -> send(KeyEvent.KEYCODE_DPAD_UP)
+            "down" -> send(KeyEvent.KEYCODE_DPAD_DOWN)
+            "home" -> send(KeyEvent.KEYCODE_MOVE_HOME)
+            "end" -> send(KeyEvent.KEYCODE_MOVE_END)
+            "words" -> deleteWord()
+            "none" -> {}
+            else -> if (k.code.startsWith("word:")) {
+                val word = k.code.removePrefix("word:")
+                val typed = current()
+                c?.deleteSurroundingText(typed.length, 0)
+                c?.commitText("$word ", 1)
+                suggestions = emptyList()
+            } else type(k.code)
+        }
+        invalidate()
+    }
+
+    private fun pick(value: String) {
+        val c = ime.currentInputConnection
+        when {
+            value == "nav:ABC" -> { panel = Panel.LETTERS; relayout() }
+            value == "nav:⌫" -> send(KeyEvent.KEYCODE_DEL)
+            value.startsWith("nav:") -> { emojiTab = listOf("🕘", "😀", "👍", "❤️", "🐶", "🍎").indexOf(value.removePrefix("nav:")).coerceAtLeast(0); scroll = 0f }
+            panel == Panel.EMOJI -> {
+                c?.commitText(value, 1)
+                val recent = listOf(value) + words.getString("emoji", "").orEmpty().split(' ').filter { it.isNotEmpty() && it != value }
+                words.edit().putString("emoji", recent.take(32).joinToString(" ")).apply()
+            }
+            else -> c?.commitText(value, 1)
+        }
+        feel()
+    }
+
+    private fun deleteWord() {
+        val c = ime.currentInputConnection ?: return
+        val before = c.getTextBeforeCursor(60, 0)?.toString().orEmpty()
+        val cut = Regex("\\S+\\s*$|\\s+$").find(before)?.value?.length ?: 1
+        c.deleteSurroundingText(cut, 0)
+    }
+
+    // ---- suggestions
+
+    private fun current(): String = ime.currentInputConnection?.getTextBeforeCursor(30, 0)?.toString().orEmpty().takeLastWhile { it.isLetter() || it == '\'' }
+
+    private fun learn() {
+        if (secret) return
+        val word = current().lowercase()
+        if (word.length !in 3..20) return
+        words.edit().putInt("w_$word", words.getInt("w_$word", 0) + 1).apply()
+    }
+
+    fun moved() {
+        if (secret || panel != Panel.LETTERS) { suggestions = emptyList() } else {
+            val typed = current()
+            val low = typed.lowercase()
+            suggestions = if (!LP.keySuggest || low.isEmpty()) emptyList() else {
+                val mine = words.all.entries.filter { it.key.startsWith("w_$low") }.sortedByDescending { it.value as? Int ?: 0 }.map { it.key.removePrefix("w_") }
+                (mine + COMMON.filter { it.startsWith(low) }).distinct().filter { it != low }.take(3)
+                    .map { if (typed.first().isUpperCase()) it.replaceFirstChar { c -> c.uppercase() } else it }
+            }
+        }
+        capitals()
+        invalidate()
+    }
+
+    private fun capitals() {
+        if (shift == 2 || !LP.keyCaps || panel != Panel.LETTERS) return
+        val info = ime.currentInputEditorInfo ?: return
+        val want = if (!secret && (ime.currentInputConnection?.getCursorCapsMode(info.inputType) ?: 0) != 0) 1 else 0
+        if (want != shift) { shift = want; rows = layout() }
+    }
+
+    fun hearing(text: String) { heard = text; invalidate() }
+    fun listening(on: Boolean, problem: String?) {
+        mic = on
+        heard = if (on) "Listening…" else ""
+        if (problem != null) toast(ime, problem)
+        invalidate()
+    }
+}

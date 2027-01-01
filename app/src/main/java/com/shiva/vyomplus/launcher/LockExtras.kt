@@ -2,6 +2,7 @@ package com.shiva.vyomplus.launcher
 
 /* The live parts of the lock screen: status icons, music, notifications, charging and the unlock button. */
 
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
@@ -155,7 +156,7 @@ private fun WifiLevel(level: Int, ink: Color) = Canvas(Modifier.size(16.dp, 12.d
 
 @Composable
 private fun Battery(level: Int, charging: Boolean, ink: Color) {
-    val fill = if (charging) Color(0xFF5EE27A) else if (level <= 15) Color(0xFFFF6B5E) else ink
+    val fill = if (charging) Color(0xFF5EE27A) else if (level <= 20) Color(0xFFFF453A) else ink
     Row(verticalAlignment = Alignment.CenterVertically) {
         if (charging) LockIcon("bolt", fill, 12.dp)
         Canvas(Modifier.size(23.dp, 12.dp)) {
@@ -461,6 +462,41 @@ private fun FingerButton(onClick: () -> Unit) {
     }
 }
 
+/** Light over the whole lock screen: green while charging, red when the battery is low. It takes no touches. */
+@Composable
+private fun BoxScope.BatteryGlow(level: Int, plugged: Boolean) {
+    val low = !plugged && level in 1..20
+    if (!plugged && !low) return
+    var time by remember { mutableLongStateOf(0L) }
+    var since by remember(plugged) { mutableLongStateOf(0L) }
+    LaunchedEffect(plugged) { while (true) withFrameMillis { if (since == 0L) since = it; time = it } }
+    val colour = if (low) Color(0xFFFF453A) else Color(0xFF5EF27C)
+    Canvas(Modifier.matchParentSize()) {
+        val w = size.width
+        val h = size.height
+        val beat = (kotlin.math.sin(time / (if (low) 260.0 else 620.0)).toFloat() + 1f) / 2f
+        val strength = if (low) .18f + .42f * beat else .16f + .2f * beat
+        val edge = w * .22f
+        drawRect(Brush.horizontalGradient(listOf(colour.copy(alpha = strength), Color.Transparent), 0f, edge), size = Size(edge, h))
+        drawRect(Brush.horizontalGradient(listOf(Color.Transparent, colour.copy(alpha = strength)), w - edge, w), Offset(w - edge, 0f), Size(edge, h))
+        drawRect(Brush.verticalGradient(listOf(Color.Transparent, colour.copy(alpha = strength + .1f)), h * .78f, h), Offset(0f, h * .78f), Size(w, h * .22f))
+        if (plugged) {
+            // A ring opens from the charging port when the cable goes in, then sparks keep rising.
+            val start = (time - since) / 900f
+            if (start < 1f) drawCircle(colour.copy(alpha = (1f - start) * .7f), h * start, Offset(w / 2, h), style = Stroke(w * .05f * (1f - start) + 2f))
+            for (i in 0 until 26) {
+                val life = ((time + i * 397L) % (2600 + i * 53)) / (2600f + i * 53)
+                val x = w * ((i * 0.6180339f) % 1f) + kotlin.math.sin(time / 500f + i) * w * .02f
+                drawCircle(colour.copy(alpha = (1f - life) * .85f), w * (.004f + .003f * (i % 3)), Offset(x, h - h * .55f * life))
+            }
+        }
+    }
+    if (low) Text(
+        "Low battery $level% · plug in", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+        modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 44.dp).clip(CircleShape).background(Color(0xE6D93025)).padding(horizontal = 18.dp, vertical = 9.dp),
+    )
+}
+
 /** Everything that sits in the lower half, above the shortcuts. */
 @Composable
 fun BoxScope.LockLive(repo: AppRepo, height: androidx.compose.ui.unit.Dp, top: Float, onOpen: (String, PendingIntent?) -> Unit, onUnlock: () -> Unit) {
@@ -491,7 +527,8 @@ fun BoxScope.LockLive(repo: AppRepo, height: androidx.compose.ui.unit.Dp, top: F
     val cards = if (music && tick >= 0) all.filter { it.pkg !in LP.hidden && (it.controller == null || running(it.pkg, it.controller.playbackState?.state)) }.take(2) else emptyList()
     // A player without a media notification is still found through its session.
     val playing = if (music && cards.isEmpty()) rememberTrack()?.takeIf { running(it.controller.packageName, it.controller.playbackState?.state) } else null
-    val (_, plugged) = rememberPower()
+    val (level, plugged) = rememberPower()
+    if (LockStore.option(ctx, "charging", 1) == 1 || !plugged) BatteryGlow(level, plugged)
     val charging = plugged && LockStore.option(ctx, "charging", 1) == 1
     // The list gets what the player and the charging ring leave free, so nothing is pushed off or squeezed.
     val players = if (cards.isNotEmpty()) cards.size else if (playing != null) 1 else 0

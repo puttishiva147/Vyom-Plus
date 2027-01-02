@@ -141,3 +141,19 @@ The supplied reference set covers the following Vyom+ screens and states:
 **Vyom+** · Android home-screen experience and VYOM companion
 
 </div>
+
+---
+
+<table>
+  <tr><td align="center" bgcolor="#111111">
+    <a href="https://shiva-technologies-group.vercel.app/"><img src="STG-logo.svg" alt="Official Shiva Technologies Group logo" width="180" /></a>
+    <br /><strong>Part of the SHIVA TECHNOLOGIES GROUP (STG) portfolio</strong>
+  </td></tr>
+</table>
+
+## Credits
+
+- **Product / platform:** Vyom+
+- **Corporate portfolio:** SHIVA TECHNOLOGIES GROUP (STG)
+- **Founder and project creator:** Putti Shiva Mallaya
+- **Official corporate website:** https://shiva-technologies-group.vercel.app/

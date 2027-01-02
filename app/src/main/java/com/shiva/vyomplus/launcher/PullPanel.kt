@@ -37,6 +37,10 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.shiva.vyomplus.ui.Motion
 import com.shiva.vyomplus.ui.Vx
 import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import com.shiva.vyomplus.ui.VyomPlusTheme
 
 internal class PanelOwner : LifecycleOwner, SavedStateRegistryOwner {
@@ -173,7 +177,7 @@ class PullPanel(private val service: AccessibilityService) {
     fun guardShade() {
         val now = android.os.SystemClock.uptimeMillis()
         // Reading the windows costs time, so it is not done more often than this.
-        if (ShadeSwitch.busy || now - looked < if (now - touchedAt < 3000) 25L else 120L) return
+        if (ShadeSwitch.busy || now - looked < if (panel != null) 150L else if (now - touchedAt < 3000) 25L else 120L) return
         looked = now
         if (!shadeOpen()) { if (now - wantedAt > 1500) wantedAt = 0; return }
         // Asked for by name: left alone until it is closed again.
@@ -215,7 +219,10 @@ class PullPanel(private val service: AccessibilityService) {
                         Box(Modifier.fillMaxSize()) {
                             // The glass stays put; only what is on it slides in.
                             Frost.Background(if (left) Color(0xFF0A0A0C) else if (LP.cQuick != 0) Color(LP.cQuick) else Vx.Graphite)
-                            Sliding { if (left) NotePanel(::close, top) else QuickPanel(onClose = ::close, onSettings = ::settings, top = top) }
+                            // The glass is shown at once; building the controls waits for the frame after.
+                            var ready by remember { mutableStateOf(false) }
+                            LaunchedEffect(Unit) { withFrameNanos { }; withFrameNanos { }; ready = true }
+                            if (ready) Sliding { if (left) NotePanel(::close, top) else QuickPanel(onClose = ::close, onSettings = ::settings, top = top) }
                         }
                     }
                 }
@@ -262,8 +269,8 @@ class PullPanel(private val service: AccessibilityService) {
 
     @Composable
     private fun Sliding(content: @Composable () -> Unit) {
-        val t = remember { Animatable(if (Motion.on) 0f else 1f) }
-        LaunchedEffect(Unit) { t.animateTo(1f, Motion.panel()) }
-        Box(Modifier.fillMaxSize().graphicsLayer { translationY = -(1f - t.value) * size.height * .5f; alpha = (t.value * 1.5f).coerceIn(0f, 1f) }) { content() }
+        val t = remember { Animatable(if (Motion.on) .5f else 1f) }
+        LaunchedEffect(Unit) { t.animateTo(1f, androidx.compose.animation.core.tween(160, easing = androidx.compose.animation.core.LinearOutSlowInEasing)) }
+        Box(Modifier.fillMaxSize().graphicsLayer { translationY = -(1f - t.value) * size.height * .25f; alpha = (t.value * 1.5f).coerceIn(0f, 1f) }) { content() }
     }
 }

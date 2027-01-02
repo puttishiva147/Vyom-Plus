@@ -283,8 +283,8 @@ object VaniCursor {
 
     private class Sky(context: Context) : View(context) {
         private val d = resources.displayMetrics.density
-        private val accent = 0xFF63D4FF.toInt()
-        private val violet = 0xFF8C7CFF.toInt()
+        private val accent = 0xFFFF7A3D.toInt()
+        private val violet = 0xFFFFB38A.toInt()
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val trail = ArrayDeque<PointF>()
         private var x0 = resources.displayMetrics.widthPixels / 2f
@@ -494,7 +494,7 @@ object VaniCursor {
     @SuppressLint("ClickableViewAccessibility")
     private class Dock(context: Context) : View(context) {
         private val d = resources.displayMetrics.density
-        private val accent = 0xFF63D4FF.toInt()
+        private val accent = 0xFFFF7A3D.toInt()
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         var line = "Listening…"
         var hint = "show numbers · tap · type hi · send · stop"
@@ -528,7 +528,7 @@ object VaniCursor {
             paint.shader = LinearGradient(0f, 0f, 0f, h, 0x33FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP)
             c.drawRoundRect(0f, 0f, w, h, h / 2, h / 2, paint); paint.shader = null
             paint.style = Paint.Style.STROKE; paint.strokeWidth = 2 * d
-            paint.shader = LinearGradient(0f, 0f, w, h, 0xFF63D4FF.toInt(), 0xFF8C7CFF.toInt(), Shader.TileMode.CLAMP)
+            paint.shader = LinearGradient(0f, 0f, w, h, 0xFFFF7A3D.toInt(), 0xFFFFB38A.toInt(), Shader.TileMode.CLAMP)
             c.drawRoundRect(d, d, w - d, h - d, h / 2, h / 2, paint); paint.shader = null
             paint.style = Paint.Style.FILL
             val cx = h / 2

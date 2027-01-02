@@ -308,7 +308,7 @@ class OrbitWheel(
             "power" -> { arc(-.8f, -.7f, .8f, .9f, 305f, 290f); line(0f, -.95f, 0f, 0f) }
             "camera" -> { box(-.95f, -.5f, .95f, .75f); line(-.35f, -.5f, -.15f, -.85f); line(-.15f, -.85f, .15f, -.85f); line(.15f, -.85f, .35f, -.5f); circle(0f, .12f, .32f) }
             "vani" -> {
-                listOf(.22f, .55f, .9f, .45f, .28f).forEachIndexed { i, half -> val a = (i - 2) * .42f; line(a, -half, a, half) }
+                line(-.65f, .35f, 0f, -.7f); line(.15f, .7f, .65f, -.1f)
             }
             "cursor" -> { line(-.55f, -.85f, -.4f, .65f); line(-.4f, .65f, .02f, .18f); line(.02f, .18f, .65f, .18f); line(.65f, .18f, -.55f, -.85f) }
             "space" -> { line(0f, -.95f, .8f, -.6f); line(.8f, -.6f, .65f, .35f); line(.65f, .35f, 0f, .95f); line(0f, .95f, -.65f, .35f); line(-.65f, .35f, -.8f, -.6f); line(-.8f, -.6f, 0f, -.95f) }

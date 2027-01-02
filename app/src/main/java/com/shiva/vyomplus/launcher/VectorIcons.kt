@@ -26,7 +26,7 @@ val ICON_KEYS = listOf(
 private val CONTROL_KEYS = setOf(
     "vani", "settings", "wifi", "bluetooth", "data", "airplane", "torch", "rotation", "dnd", "ringer", "location", "saver",
     "theme", "display", "sound", "screenshot", "lock", "recents", "power", "shade", "hotspot", "cast", "nfc", "tv",
-    "edit", "search", "camera", "close", "prev", "next", "playSolid", "pause", "sun", "bell", "alarm",
+    "edit", "search", "camera", "close", "cursor", "keyboard", "mic", "sliders", "send", "prev", "next", "playSolid", "pause", "sun", "bell", "alarm",
 )
 
 /** Folders saved by older versions used text symbols; anything unknown becomes the folder icon. */
@@ -60,12 +60,17 @@ fun VIcon(key: String, tint: Color, size: Dp, modifier: Modifier = Modifier) {
         }, tint)
 
         when (if (key in CONTROL_KEYS) key else vectorIconKey(key)) {
-            "vani" -> {
-                listOf(.11f, .25f, .39f, .2f, .13f).forEachIndexed { i, half ->
-                    val x = (.14f + i * .18f) * w
-                    drawLine(tint, Offset(x, (.5f - half) * h), Offset(x, (.5f + half) * h), w * .095f, StrokeCap.Round)
-                }
+            "vani" -> vaniMark(center, w * 1.25f, tint)
+            "cursor" -> solid(.2f to .1f, .84f to .52f, .54f to .58f, .69f to .84f, .55f to .91f, .41f to .64f, .2f to .84f)
+            "keyboard" -> {
+                rect(.08f, .22f, .92f, .78f)
+                for (x in listOf(.23f, .41f, .59f, .77f)) dot(x, .39f, .045f)
+                for (x in listOf(.23f, .41f, .59f, .77f)) dot(x, .53f, .045f)
+                line(.3f, .66f, .7f, .66f)
             }
+            "mic" -> { rect(.37f, .1f, .63f, .58f); arc(.23f, .22f, .54f, .52f, 0f, 180f); line(.5f, .74f, .5f, .9f); line(.34f, .9f, .66f, .9f) }
+            "sliders" -> { line(.12f, .32f, .88f, .32f); line(.12f, .68f, .88f, .68f); dot(.64f, .32f, .11f); dot(.36f, .68f, .11f) }
+            "send" -> { shape(.1f to .16f, .92f to .5f, .1f to .84f, .24f to .5f); line(.24f, .5f, .56f, .5f) }
             "settings" -> {
                 // An eight-tooth gear with a hub.
                 val gear = Path()

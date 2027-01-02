@@ -23,19 +23,25 @@ import androidx.compose.ui.layout.ContentScale
 object Frost {
     private var picture by mutableStateOf<ImageBitmap?>(null)
 
-    fun drop() { picture = null }
+    private val worker by lazy { java.util.concurrent.Executors.newSingleThreadExecutor() }
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    @Volatile private var turn = 0
+
+    fun drop() { turn++; picture = null }
     val current get() = picture
 
     fun capture(service: AccessibilityService) {
         drop()
+        val mine = turn
         if (Build.VERSION.SDK_INT < 30) return
         try {
-            service.takeScreenshot(Display.DEFAULT_DISPLAY, service.mainExecutor, object : AccessibilityService.TakeScreenshotCallback {
+            service.takeScreenshot(Display.DEFAULT_DISPLAY, worker, object : AccessibilityService.TakeScreenshotCallback {
                 override fun onSuccess(shot: AccessibilityService.ScreenshotResult) {
                     val buffer = shot.hardwareBuffer
                     try {
                         val full = Bitmap.wrapHardwareBuffer(buffer, shot.colorSpace)?.copy(Bitmap.Config.ARGB_8888, false) ?: return
-                        picture = blurred(full).asImageBitmap()
+                        val glass = blurred(full).asImageBitmap()
+                        main.post { if (mine == turn) picture = glass }
                         full.recycle()
                     } catch (e: Exception) { com.shiva.vyomplus.Health.note(service, "glass", e) } finally { buffer.close() }
                 }
@@ -48,16 +54,17 @@ object Frost {
     fun shot(service: AccessibilityService, done: (Bitmap) -> Unit, failed: () -> Unit = {}, fine: Int = 16) {
         if (Build.VERSION.SDK_INT < 30) return failed()
         try {
-            service.takeScreenshot(Display.DEFAULT_DISPLAY, service.mainExecutor, object : AccessibilityService.TakeScreenshotCallback {
+            service.takeScreenshot(Display.DEFAULT_DISPLAY, worker, object : AccessibilityService.TakeScreenshotCallback {
                 override fun onSuccess(shot: AccessibilityService.ScreenshotResult) {
                     val buffer = shot.hardwareBuffer
                     try {
-                        val full = Bitmap.wrapHardwareBuffer(buffer, shot.colorSpace)?.copy(Bitmap.Config.ARGB_8888, false) ?: return failed()
-                        done(blurred(full, fine))
+                        val full = Bitmap.wrapHardwareBuffer(buffer, shot.colorSpace)?.copy(Bitmap.Config.ARGB_8888, false) ?: run { main.post { failed() }; return }
+                        val glass = blurred(full, fine)
+                        main.post { done(glass) }
                         full.recycle()
-                    } catch (e: Exception) { com.shiva.vyomplus.Health.note(service, "glass", e); failed() } finally { buffer.close() }
+                    } catch (e: Exception) { com.shiva.vyomplus.Health.note(service, "glass", e); main.post { failed() } } finally { buffer.close() }
                 }
-                override fun onFailure(error: Int) { failed() }
+                override fun onFailure(error: Int) { main.post { failed() } }
             })
         } catch (e: Exception) { com.shiva.vyomplus.Health.note(service, "glass", e); failed() }
     }

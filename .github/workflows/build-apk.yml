@@ -73,6 +73,15 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
 
+      # The same APK by itself, not zipped, so the phone can install what it downloads.
+      - name: Upload APK without zip
+        run: cp app/build/outputs/apk/debug/app-debug.apk "Vyom-Plus.apk"
+      - uses: actions/upload-artifact@v7
+        with:
+          path: Vyom-Plus.apk
+          archive: false
+          if-no-files-found: error
+
       - name: Publish latest APK to AppKart release
         if: success() && github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2

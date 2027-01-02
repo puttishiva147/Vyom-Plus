@@ -146,7 +146,7 @@ class VyomPlusA11y : AccessibilityService() {
             if (goneSince == 0L) faceSince = 0
             // Some phones take well over a second to unlock after a correct PIN. Where the lock screen is not
             // recognised, the keypad therefore has to stay gone for long.
-            goneSince != 0L && (now - goneSince >= KEYPAD_GONE || faceSince != 0L && now - faceSince >= 150)
+            goneSince != 0L && (now - goneSince >= KEYPAD_GONE || faceSince != 0L && now - faceSince >= 900)
         }
     }
 
@@ -200,12 +200,20 @@ class VyomPlusA11y : AccessibilityService() {
                 if (root != null && (from == "com.android.systemui" || from.contains("keyguard"))) {
                     if (back(keyguard, keypadShowing(root))) {
                         // Asked once more at the last moment: never put a lock over a phone that has just opened.
-                        if (keyguard.isKeyguardLocked && (!keyguard.isDeviceSecure || keyguard.isDeviceLocked)) { stopWatching(); showLock(); return }
+                        if (keyguard.isKeyguardLocked && (!keyguard.isDeviceSecure || keyguard.isDeviceLocked)) { stopWatching(); showLock(); dropIfOpened(); return }
                     }
                 }
                 handler.postDelayed(this, every())
             }
         }.also { handler.postDelayed(it, 40) }
+    }
+
+    /** If the phone turns out to have unlocked after all, the lock that came back is taken away again. */
+    private fun dropIfOpened() {
+        for (after in longArrayOf(250, 700, 1400, 2500, 4000)) handler.postDelayed({
+            val keyguard = getSystemService(KeyguardManager::class.java)
+            if (lock != null && keyguard.isDeviceSecure && !keyguard.isKeyguardLocked) hideLock()
+        }, after)
     }
 
     /** Gemini or whichever assistant the phone uses. */
@@ -290,8 +298,11 @@ class VyomPlusA11y : AccessibilityService() {
                     lock?.hide(); lock = null
                     // Adding a window now lights the screen again on some phones, so it is drawn when the screen next comes on.
                     waiting = true
+                    handler.removeCallbacks(drawDark)
+                    if (LockStore.option(context, "instant", 1) == 1 && !alwaysOn()) handler.postDelayed(drawDark, 1500)
                 }
                 Intent.ACTION_SCREEN_ON -> {
+                    handler.removeCallbacks(drawDark)
                     // In case the screen-off signal was missed.
                     val guard = getSystemService(KeyguardManager::class.java)
                     // A screen that went dark for a moment has not locked the phone, so Vyom+ does not lock it either.
@@ -330,6 +341,10 @@ class VyomPlusA11y : AccessibilityService() {
     private var catcher: android.view.View? = null
     private var restored = 0L
     private var offAt = 0L
+    private val drawDark = Runnable {
+        val dark = !getSystemService(android.os.PowerManager::class.java).isInteractive
+        if (dark && getSystemService(KeyguardManager::class.java).isKeyguardLocked) showLock()
+    }
     private val guardLater = Runnable { pull?.guardShade() }
 
     private fun catchCopy() {
@@ -383,7 +398,7 @@ class VyomPlusA11y : AccessibilityService() {
 
     companion object {
         private val COPY = Regex("^(copy|कॉपी)", RegexOption.IGNORE_CASE)
-        private const val KEYPAD_GONE = 1800L
+        private const val KEYPAD_GONE = 3500L
         private val LOCK_FACE = Regex("keyguard_clock|lockscreen_clock|keyguard_status|keyguard_bottom_area")
         private val URGENT = Regex("dialer|incallui|telecom|deskclock|alarm|\\.clock")
         @Volatile var instance: VyomPlusA11y? = null

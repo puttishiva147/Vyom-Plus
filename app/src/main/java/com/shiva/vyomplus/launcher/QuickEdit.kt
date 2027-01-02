@@ -25,6 +25,7 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.shiva.vyomplus.ui.*
 
@@ -93,6 +94,8 @@ fun QuickEditor(tiles: List<TileSpec>, labels: Map<String, String>, save: (List<
         listOf("Circle", "Rounded", "Square").forEachIndexed { i, name -> VxButton(name, Modifier.weight(1f), accent = LP.tileShape == i) { LP.putInt("tileShape", i) } }
     }
 
+    var search by remember { mutableStateOf("") }
+    Mono("Added tiles", Vx.Ivory, 14)
     Mono("Hold and drag to move. Tap or drag the edge grip to resize. Tap to change the icon.", Vx.Dim, 11)
     Column(
         Modifier.fillMaxWidth().onGloballyPositioned { origin = it.positionInRoot() }
@@ -178,7 +181,14 @@ fun QuickEditor(tiles: List<TileSpec>, labels: Map<String, String>, save: (List<
         }
     }
 
-    val missing = labels.keys.filter { id -> tiles.none { it.id == id } }
+    Mono("More tiles", Vx.Ivory, 14)
+    androidx.compose.foundation.text.BasicTextField(
+        search, { search = it }, singleLine = true, textStyle = androidx.compose.ui.text.TextStyle(color = Vx.Ivory, fontSize = 14.sp),
+        cursorBrush = androidx.compose.ui.graphics.SolidColor(LocalAccent.current),
+        modifier = Modifier.fillMaxWidth().clip(CircleShape).background(Vx.Ghost).padding(horizontal = 16.dp, vertical = 11.dp),
+        decorationBox = { field -> if (search.isEmpty()) Mono("Search tiles", Vx.Dim, 13); field() },
+    )
+    val missing = labels.keys.filter { id -> tiles.none { it.id == id } && labels[id].orEmpty().contains(search.trim(), true) }
     missing.chunked(3).forEach { row ->
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             row.forEach { id -> VxButton("+ ${labels[id]}", Modifier.weight(1f)) { save(tiles + TileSpec(id, false)) } }

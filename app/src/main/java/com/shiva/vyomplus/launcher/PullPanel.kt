@@ -91,7 +91,7 @@ class PullPanel(private val service: AccessibilityService) {
                         MotionEvent.ACTION_DOWN -> { downY = event.rawY; pulled = false; if (panel == null) Frost.capture(service)
                             touchedAt = android.os.SystemClock.uptimeMillis(); touchedLeft = left
                             main.removeCallbacks(watchShade); main.postDelayed(watchShade, 60) }
-                        MotionEvent.ACTION_MOVE -> if (event.rawY - downY > 6 * screen.density) { pulled = true; open(left) }
+                        MotionEvent.ACTION_MOVE -> if (event.rawY - downY > 6 * screen.density) { pulled = true; open(left); dismissSystemShade() }
                         // Some phones open their shade as the finger lifts, or take the touch away to do it.
                         MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
                             if (pulled) sendShadeAway()
@@ -138,7 +138,7 @@ class PullPanel(private val service: AccessibilityService) {
     private val watchShade = object : Runnable {
         override fun run() {
             guardShade()
-            if (android.os.SystemClock.uptimeMillis() - touchedAt < 3000) main.postDelayed(this, 60)
+            if (android.os.SystemClock.uptimeMillis() - touchedAt < 3000) main.postDelayed(this, 30)
         }
     }
 
@@ -157,7 +157,7 @@ class PullPanel(private val service: AccessibilityService) {
 
     /** True while the phone's notification shade or quick settings cover the screen. */
     private fun shadeOpen(): Boolean = try {
-        val tall = service.resources.displayMetrics.heightPixels * .5f
+        val tall = service.resources.displayMetrics.heightPixels * .3f
         service.windows.any { w ->
             val box = android.graphics.Rect()
             w.getBoundsInScreen(box)

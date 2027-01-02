@@ -47,6 +47,7 @@ class VyomPlusA11y : AccessibilityService() {
     private var orb: Orb? = null
     private var tide: Tide? = null
     fun tapNotch() { tide?.openPanel() }
+    val lockShown get() = lock != null
     fun closePulled() { pull?.close() }
 
     // Both volume buttons pressed together open Vyom Vani. Other keys pass untouched.
@@ -279,9 +280,8 @@ class VyomPlusA11y : AccessibilityService() {
                     pull?.hide()
                     // Drawn afresh every time, so a screen left over from before can never show an old design.
                     lock?.hide(); lock = null
-                    // Drawn now it would cover an always-on display, so then it waits for the screen.
-                    waiting = LockStore.option(context, "instant", 1) == 0 && alwaysOn()
-                    if (!waiting) showLock()
+                    // Adding a window now lights the screen again on some phones, so it is drawn when the screen next comes on.
+                    waiting = true
                 }
                 Intent.ACTION_SCREEN_ON -> {
                     // In case the screen-off signal was missed.
@@ -553,8 +553,21 @@ class NotifListener : NotificationListenerService() {
 
         fun dismiss(key: String) {
             NotifCounts.notes.value = NotifCounts.notes.value.filter { it.key != key }
-            try { instance?.cancelNotification(key) } catch (e: RuntimeException) {}
+            val listener = instance ?: return
+            try {
+                gone.add(key)
+                val all = listener.activeNotifications.orEmpty()
+                val mine = all.firstOrNull { it.key == key }
+                listener.cancelNotification(key)
+                // A group leaves a summary behind, and its icon stays in the status bar until that goes too.
+                if (mine != null) {
+                    val group = all.filter { it.groupKey == mine.groupKey && it.key !in gone }
+                    if (group.isNotEmpty() && group.all { it.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0 }) group.forEach { listener.cancelNotification(it.key) }
+                }
+                if (gone.size > 200) gone.clear()
+            } catch (e: RuntimeException) {}
         }
+        private val gone = HashSet<String>()
     }
 
     private fun scheduleRefresh() {

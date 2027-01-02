@@ -222,6 +222,7 @@ object Vani {
     /** Runs every step that was asked for, one after another. */
     fun run(service: AccessibilityService, heard: List<String>) {
         val said = heard.first().trim()
+        if (play(service, said)) return
         // Words to be typed are kept exactly, including any "and" among them.
         val typing = Regex("^(?:type|likho|likh|write)\\s+(.+)$", RegexOption.IGNORE_CASE).find(said)
         // "send see you at five" writes it into the open chat and sends it.
@@ -241,6 +242,64 @@ object Vani {
             if (i + 1 < steps.size) main.postDelayed({ next(i + 1) }, wait + if (hand != null) 600 else 0)
         }
         next(0)
+    }
+
+    private val PLAYERS = listOf(
+        "youtube music" to "com.google.android.apps.youtube.music", "youtube" to "com.google.android.youtube", "you tube" to "com.google.android.youtube",
+        "apple music" to "com.apple.android.music", "applemusic" to "com.apple.android.music", "spotify" to "com.spotify.music",
+        "jiosaavn" to "com.jio.media.jiobeats", "saavn" to "com.jio.media.jiobeats", "gaana" to "com.gaana", "wynk" to "com.bsbportal.music",
+    )
+
+    /** "open youtube play arijit singh", "play X on spotify", "youtube pe X chalao", "play X". */
+    private fun play(s: AccessibilityService, said: String): Boolean {
+        val q = said.lowercase().trim().trimEnd('.', '?', '!')
+        val apps = PLAYERS.joinToString("|") { it.first }
+        val verb = "(?:play|chalao|bajao|sunao|search)"
+        var app: String? = null
+        var what: String? = null
+        Regex("^(?:open\\s+|kholo\\s+)?($apps)\\s+(?:(?:and|aur|then|phir|pe|par|me|mein|kholo)\\s+)*$verb\\s+(.+)$").find(q)?.let { app = it.groupValues[1]; what = it.groupValues[2] }
+        if (what == null) Regex("^$verb\\s+(.+?)\\s+(?:on|in|pe|par)\\s+($apps)$").find(q)?.let { what = it.groupValues[1]; app = it.groupValues[2] }
+        if (what == null) Regex("^($apps)\\s+(?:(?:pe|par|me|mein)\\s+)?(.+?)\\s+$verb(?:\\s+(?:karo|do))?$").find(q)?.let { app = it.groupValues[1]; what = it.groupValues[2] }
+        if (what == null) Regex("^(?:play|bajao|sunao)\\s+(.+)$").find(q)?.let { what = it.groupValues[1].takeIf { w -> w !in listOf("music", "song", "video", "gana", "it", "next", "previous") } }
+        val wanted = what ?: return false
+        val pkg = app?.let { name -> PLAYERS.first { it.first == name }.second }
+        val playlist = "playlist" in wanted
+        val name = wanted.replace(Regex("\\b(my|meri|mera|the|playlist|song|songs|gana|gaane)\\b"), " ").replace(Regex("\\s+"), " ").trim()
+        if (pkg != null && pkg in LP.lockedApps) { toast(s, "That app is locked. Open it from Vyom+."); return true }
+        fun start(intent: Intent): Boolean = try { s.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true } catch (e: Exception) { false }
+        val search = Intent(if (pkg == "com.google.android.youtube") Intent.ACTION_SEARCH else android.provider.MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
+            .putExtra(android.app.SearchManager.QUERY, name.ifBlank { wanted })
+        if (playlist) search.putExtra(android.provider.MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/playlist").putExtra("android.intent.extra.playlist", name)
+        pkg?.let { search.setPackage(it) }
+        if (!start(search)) {
+            val open = pkg?.let { s.packageManager.getLaunchIntentForPackage(it) }
+            if (open == null || !start(open)) toast(s, "That app is not on this phone") else toast(s, "Opened it. This app does not take a play command.")
+            return true
+        }
+        // YouTube only lists what it found, so the first video in the list is tapped.
+        if (pkg == "com.google.android.youtube") main.postDelayed({ press(s, "play video") }, 3500)
+        return true
+    }
+
+    private var waitingFor: List<String>? = null
+
+    /** Said on the lock screen: sound and light work at once, everything else after unlocking. */
+    fun locked(service: AccessibilityService, heard: List<String>, unlock: () -> Unit) {
+        val q = heard.first().lowercase()
+        if (Regex("torch|flashlight|volume|awaaz|pause|roko|next|previous|agla|pichla|^play( music| song)?$|resume").containsMatchIn(q)) return run(service, heard)
+        waitingFor = heard
+        var left = 60
+        val watch = object : Runnable {
+            override fun run() {
+                val words = waitingFor ?: return
+                if (!service.getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked && VyomPlusA11y.instance?.lockShown != true) {
+                    waitingFor = null
+                    run(service, words)
+                } else if (left-- > 0) main.postDelayed(this, 500) else waitingFor = null
+            }
+        }
+        unlock()
+        main.postDelayed(watch, 900)
     }
 
     /** Does one step and answers how long the screen needs before the next. */

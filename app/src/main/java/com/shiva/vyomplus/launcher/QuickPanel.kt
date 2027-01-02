@@ -73,7 +73,11 @@ private val DEFAULT_TILES = listOf(
 )
 
 /** Drawn marks for tiles that have none of their own. */
-private val ICON_OF = mapOf("vani" to "chat", "record" to "screenshot", "dark" to "theme", "night" to "sun", "datasaver" to "data", "share" to "cast", "qr" to "apps")
+private val ICON_OF = mapOf("vani" to "chat", "record" to "screenshot", "dark" to "theme", "night" to "sun", "datasaver" to "data", "share" to "cast", "qr" to "apps",
+    "silent" to "bell", "modes" to "dnd", "alarms" to "alarm", "extradim" to "sun", "cleaner" to "sound", "pulse" to "sun", "onehand" to "shade", "focus" to "dnd",
+    "camaccess" to "camera", "micaccess" to "chat", "caption" to "chat", "security" to "security", "colorfix" to "theme", "invert" to "theme", "font" to "education",
+    "hearing" to "sound", "speak" to "chat", "devices" to "tools", "wallet" to "finance", "storage" to "folder", "calc" to "tools", "song" to "music", "search" to "search",
+    "applock" to "lock", "riding" to "travel", "pay" to "finance", "chatgpt" to "chat", "newrun" to "play", "voicerun" to "chat", "camera" to "camera", "notes" to "edit")
 
 private fun controls(ctx: Context, torch: Torch, canWrite: Boolean, changed: () -> Unit, close: () -> Unit, openSettings: () -> Unit): List<Control> {
     val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -139,7 +143,7 @@ private fun controls(ctx: Context, torch: Torch, canWrite: Boolean, changed: () 
         Control("dark", "Dark mode", safely { ctx.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK == android.content.res.Configuration.UI_MODE_NIGHT_YES }) {
             close(); ShadeSwitch.tap(listOf("dark theme", "dark mode", "गहरे रंग")) { system(Settings.ACTION_DISPLAY_SETTINGS) }
         },
-        Control("night", "Night light", null) { close(); ShadeSwitch.tap(listOf("night light", "eye comfort", "eye care", "नाइट लाइट")) { system(Settings.ACTION_NIGHT_DISPLAY_SETTINGS) } },
+        Control("night", "Eye comfort", null) { close(); ShadeSwitch.tap(listOf("night light", "eye comfort", "eye care", "नाइट लाइट")) { system(Settings.ACTION_NIGHT_DISPLAY_SETTINGS) } },
         Control("datasaver", "Data saver", null) { close(); ShadeSwitch.tap(listOf("data saver", "डेटा सेवर")) { system(Settings.ACTION_DATA_USAGE_SETTINGS) } },
         Control("share", "Quick share", null) { close(); ShadeSwitch.tap(listOf("quick share", "nearby share", "क्विक शेयर")) { system(Settings.ACTION_BLUETOOTH_SETTINGS) } },
         Control("qr", "QR scanner", null) { close(); ShadeSwitch.tap(listOf("qr code", "qr scanner", "scan qr", "क्यूआर")) { system(Settings.ACTION_SETTINGS) } },
@@ -149,7 +153,66 @@ private fun controls(ctx: Context, torch: Torch, canWrite: Boolean, changed: () 
         Control("space", "My Space", null) { open(ctx, Intent(ctx, com.shiva.vyomplus.space.SpaceActivity::class.java)); close() },
         Control("vani", "Vyom Vani", null) { close(); VyomPlusA11y.instance?.let { Vani.show(it) } ?: toast(ctx, "Vyom Vani needs Vyom+ Navigation") },
         Control("tv", "TV Connect", null) { open(ctx, Intent(ctx, ConnectActivity::class.java)); close() },
-    )
+        Control("silent", "Silent", safely { am.ringerMode == AudioManager.RINGER_MODE_SILENT }) {
+            if (!notifications.isNotificationPolicyAccessGranted) system(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
+            else { am.ringerMode = if (am.ringerMode == AudioManager.RINGER_MODE_SILENT) AudioManager.RINGER_MODE_NORMAL else AudioManager.RINGER_MODE_SILENT; changed() }
+        },
+        Control("modes", "Modes", null) { system("android.settings.ZEN_MODE_SETTINGS") },
+        Control("alarms", "Alarm", null) { system(android.provider.AlarmClock.ACTION_SHOW_ALARMS) },
+        Control("cleaner", "Speaker cleaner", null) { cleanSpeaker(ctx) },
+        Control("security", "Security and privacy", null) { system(Settings.ACTION_SECURITY_SETTINGS) },
+        Control("font", "Font size", null) { system("android.settings.TEXT_READING_SETTINGS") },
+        Control("storage", "Storage", null) { system(Settings.ACTION_INTERNAL_STORAGE_SETTINGS) },
+        Control("calc", "Calculator", null) { open(ctx, Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_CALCULATOR)); close() },
+        Control("song", "Song search", null) { system("com.google.android.googlequicksearchbox.MUSIC_SEARCH") },
+        Control("search", "Search", null) { system("android.search.action.GLOBAL_SEARCH") },
+        Control("camera", "Camera", null) { system(android.provider.MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA) },
+        Control("notes", "Notes", null) { open(ctx, Intent(ctx, NotesActivity::class.java)); close() },
+        Control("applock", "App lock", null, openSettings),
+        Control("chatgpt", "ChatGPT", null) {
+            val app = ctx.packageManager.getLaunchIntentForPackage("com.openai.chatgpt")
+            if (app == null) toast(ctx, "ChatGPT is not installed") else { open(ctx, app); close() }
+        },
+    ) + PHONE_TILES.map { t ->
+        // These live only in the phone's own quick settings; one tap presses the switch there, or opens its settings page.
+        Control(t.id, t.label, null) { close(); ShadeSwitch.tap(t.words) { if (t.page == null) toast(ctx, "This phone has no ${t.label} switch") else system(t.page) } }
+    }
+}
+
+private class PhoneTile(val id: String, val label: String, val words: List<String>, val page: String?)
+
+private val PHONE_TILES = listOf(
+    PhoneTile("extradim", "Extra dim", listOf("extra dim"), "android.settings.REDUCE_BRIGHT_COLORS_SETTINGS"),
+    PhoneTile("pulse", "Pulse light", listOf("pulse light"), "android.settings.NOTIFICATION_SETTINGS"),
+    PhoneTile("onehand", "One-handed mode", listOf("one-handed", "one handed"), "android.settings.action.ONE_HANDED_SETTINGS"),
+    PhoneTile("focus", "Focus mode", listOf("focus mode"), Settings.ACTION_SETTINGS),
+    PhoneTile("camaccess", "Camera access", listOf("camera access"), Settings.ACTION_PRIVACY_SETTINGS),
+    PhoneTile("micaccess", "Mic access", listOf("mic access", "microphone access"), Settings.ACTION_PRIVACY_SETTINGS),
+    PhoneTile("caption", "Live caption", listOf("live caption"), Settings.ACTION_CAPTIONING_SETTINGS),
+    PhoneTile("colorfix", "Color correction", listOf("color correction", "colour correction"), Settings.ACTION_ACCESSIBILITY_SETTINGS),
+    PhoneTile("invert", "Color inversion", listOf("color inversion", "colour inversion"), Settings.ACTION_ACCESSIBILITY_SETTINGS),
+    PhoneTile("hearing", "Hearing devices", listOf("hearing devices", "hearing aids"), Settings.ACTION_ACCESSIBILITY_SETTINGS),
+    PhoneTile("speak", "Select to speak", listOf("select to speak"), Settings.ACTION_ACCESSIBILITY_SETTINGS),
+    PhoneTile("devices", "Device controls", listOf("device controls"), Settings.ACTION_SETTINGS),
+    PhoneTile("wallet", "E-wallet", listOf("wallet"), "android.settings.NFC_PAYMENT_SETTINGS"),
+    PhoneTile("riding", "Riding mode", listOf("riding mode", "driving mode"), Settings.ACTION_SETTINGS),
+    PhoneTile("pay", "Scan and pay", listOf("scan & pay", "scan and pay", "scan to pay"), null),
+    PhoneTile("newrun", "New run", listOf("new run"), null),
+    PhoneTile("voicerun", "Voice run", listOf("voice run"), null),
+)
+
+/** A low tone for fifteen seconds, which shakes water and dust out of the speaker. */
+private fun cleanSpeaker(ctx: Context) {
+    try {
+        val rate = 22050
+        val wave = ShortArray(rate) { (kotlin.math.sin(2 * Math.PI * 180 * it / rate) * 30000).toInt().toShort() }
+        val track = android.media.AudioTrack(AudioManager.STREAM_MUSIC, rate, android.media.AudioFormat.CHANNEL_OUT_MONO, android.media.AudioFormat.ENCODING_PCM_16BIT, wave.size * 2, android.media.AudioTrack.MODE_STATIC)
+        track.write(wave, 0, wave.size)
+        track.setLoopPoints(0, wave.size, 14)
+        track.play()
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ track.release() }, 15_500)
+        toast(ctx, "Cleaning the speaker for 15 seconds. Turn the volume up.")
+    } catch (e: Exception) { toast(ctx, "The speaker is busy") }
 }
 
 @OptIn(ExperimentalFoundationApi::class)

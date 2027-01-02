@@ -32,6 +32,8 @@ object VaniCursor {
     private var sky: Sky? = null
     private var dock: Dock? = null
     private var dockSpot: WindowManager.LayoutParams? = null
+    private var grip: View? = null
+    private var gripSpot: WindowManager.LayoutParams? = null
     private var voice: VoiceController? = null
     private var tts: TextToSpeech? = null
     private var numbers: List<Rect> = emptyList()
@@ -82,6 +84,14 @@ object VaniCursor {
             return toast(s, "The cursor could not be shown")
         }
         service = s; sky = pointer; dock = bar; dockSpot = spot
+        val hold = Grip(s)
+        val at = WindowManager.LayoutParams(
+            (60 * d).toInt(), (60 * d).toInt(), WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT,
+        ).apply { gravity = Gravity.TOP or Gravity.START; x = pointer.toX.toInt() - (8 * d).toInt(); y = pointer.toY.toInt() - (8 * d).toInt() }
+        if (android.os.Build.VERSION.SDK_INT >= 28) at.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        try { windows.addView(hold, at); grip = hold; gripSpot = at } catch (e: RuntimeException) {}
         bar.alpha = 0f; bar.translationY = 90 * d; bar.scaleX = .6f; bar.scaleY = .6f
         bar.animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f).setStartDelay(650).setDuration(520)
             .setInterpolator(android.view.animation.OvershootInterpolator(1.3f)).start()
@@ -106,13 +116,25 @@ object VaniCursor {
         voice?.stop(); voice = null
         tts?.shutdown(); tts = null
         val windows = s.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-        listOfNotNull<View>(sky, dock).forEach { try { windows.removeView(it) } catch (e: RuntimeException) {} }
-        sky = null; dock = null; dockSpot = null; service = null; numbers = emptyList()
+        listOfNotNull<View>(sky, dock, grip).forEach { try { windows.removeView(it) } catch (e: RuntimeException) {} }
+        sky = null; dock = null; dockSpot = null; grip = null; gripSpot = null; service = null; numbers = emptyList()
         Vani.hand = null; Vani.tell = null
     }
 
     /** Left alone for five minutes, it puts itself away so the microphone is not held. */
     private fun touch() { main.removeCallbacks(idle); main.postDelayed(idle, 5 * 60_000L) }
+
+    /** Keeps the finger's grip under the arrow, or lets touches through it for a moment. */
+    private fun grip(x: Float? = null, y: Float? = null, through: Boolean? = null) {
+        val s = service ?: return
+        val spot = gripSpot ?: return
+        val view = grip ?: return
+        val d = s.resources.displayMetrics.density
+        if (x != null) spot.x = x.toInt() - (8 * d).toInt()
+        if (y != null) spot.y = y.toInt() - (8 * d).toInt()
+        if (through != null) spot.flags = if (through) spot.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else spot.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+        try { (s.getSystemService(Context.WINDOW_SERVICE) as WindowManager).updateViewLayout(view, spot) } catch (e: RuntimeException) {}
+    }
 
     private fun say(text: String) { dock?.let { it.line = text; it.invalidate() } }
 
@@ -186,8 +208,12 @@ object VaniCursor {
 
     private fun gesture(x: Float, y: Float, ms: Long) {
         val path = Path().apply { moveTo(x.coerceAtLeast(1f), y.coerceAtLeast(1f)) }
-        try { service?.dispatchGesture(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, ms)).build(), null, null) }
-        catch (e: RuntimeException) {}
+        grip(through = true)
+        main.postDelayed({
+            try { service?.dispatchGesture(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, ms)).build(), null, null) }
+            catch (e: RuntimeException) {}
+        }, 70)
+        main.postDelayed({ grip(through = false) }, ms + 260)
     }
 
     private fun nodes(s: AccessibilityService): List<AccessibilityNodeInfo> {
@@ -311,6 +337,7 @@ object VaniCursor {
 
         fun glide(x: Float, y: Float, what: String) {
             toX = x; toY = y; label = what; labelUntil = SystemClock.uptimeMillis() + 1800; invalidate()
+            grip(x, y)
         }
         fun ripple() { tapped = SystemClock.uptimeMillis(); burst(16) }
 
@@ -412,6 +439,31 @@ object VaniCursor {
                 paint.color = Color.WHITE; c.drawText(text, left + 9 * d, y + 42 * d, paint)
             }
             postInvalidateOnAnimation()
+        }
+    }
+
+    /** Invisible, under the arrow: drag it to carry the cursor, tap it to touch what the tip points at. */
+    @SuppressLint("ClickableViewAccessibility")
+    private class Grip(context: Context) : View(context) {
+        private var downX = 0f
+        private var downY = 0f
+        private var startX = 0f
+        private var startY = 0f
+        private var dragged = false
+        override fun onTouchEvent(e: MotionEvent): Boolean {
+            val pointer = sky ?: return false
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { downX = e.rawX; downY = e.rawY; startX = pointer.toX; startY = pointer.toY; dragged = false; touch() }
+                MotionEvent.ACTION_MOVE -> {
+                    if (kotlin.math.hypot(e.rawX - downX, e.rawY - downY) > 8 * resources.displayMetrics.density) dragged = true
+                    if (dragged) pointer.glide(
+                        (startX + e.rawX - downX).coerceIn(4f, resources.displayMetrics.widthPixels - 4f),
+                        (startY + e.rawY - downY).coerceIn(4f, resources.displayMetrics.heightPixels - 4f), "",
+                    )
+                }
+                MotionEvent.ACTION_UP -> if (!dragged) here(pointer, "Tap", 60)
+            }
+            return true
         }
     }
 

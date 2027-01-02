@@ -141,6 +141,10 @@ class LockOverlay(private val service: AccessibilityService, private val onGone:
             }
         }
         var pulled by remember { mutableFloatStateOf(0f) }
+        var hearing by remember { mutableStateOf<String?>(null) }
+        val mic = remember { arrayOfNulls<com.shiva.vyomplus.VoiceController>(1) }
+        val trail = remember { ArrayList<androidx.compose.ui.geometry.Offset>() }
+        DisposableEffect(Unit) { onDispose { mic[0]?.stop(); mic[0] = null } }
         val shown by animateFloatAsState(if (going) 0f else 1f, tween(110), label = "leaving")
         val repo = remember { apps(service) }
         var asking by remember { mutableStateOf<(() -> Unit)?>(null) }
@@ -154,17 +158,37 @@ class LockOverlay(private val service: AccessibilityService, private val onGone:
             LockPinPad(onCancel = { asking = null }, onVerified = then)
             return
         }
+        LaunchedEffect(hearing) { if (hearing != null) { kotlinx.coroutines.delay(8000); mic[0]?.stop(); hearing = null } }
         Box(
             Modifier.fillMaxSize().pointerInput(Unit) {
                 detectVerticalDragGestures(
-                    onDragStart = { pulled = 0f },
+                    onDragStart = { pulled = 0f; trail.clear(); trail.add(it) },
                     // A deliberate pull is needed, so a stray touch does not leave the lock screen.
                     onDragEnd = {
+                        // A "V" drawn on the screen calls Vyom Vani: down, then up again, moving sideways.
+                        val low = trail.indices.maxByOrNull { trail[it].y } ?: 0
+                        val side = 70.dp.toPx()
+                        if (trail.size > 6 && low > trail.size / 6 && low < trail.size * 5 / 6 && trail[low].y - trail.first().y > side && trail[low].y - trail.last().y > side &&
+                            kotlin.math.abs(trail.last().x - trail.first().x) > side) {
+                            pulled = 0f
+                            orbBuzz(service, 2)
+                            if (service.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) hearing = "Unlock and allow the microphone for Vani first"
+                            else {
+                                mic[0]?.stop()
+                                hearing = "Listening…"
+                                mic[0] = com.shiva.vyomplus.VoiceController(
+                                    service, onPartial = { hearing = it },
+                                    onFinal = { heard -> mic[0]?.stop(); hearing = null; Vani.locked(service, heard) { gate { leave(null) } } },
+                                    onLevel = {}, onState = { _, problem -> if (problem != null) hearing = problem },
+                                ).also { it.start("en-IN") }
+                            }
+                            return@detectVerticalDragGestures
+                        }
                         // A completed swipe stays where it was let go; only a short one springs back.
                         if (pulled < -size.height * LockStore.option(service, "swipe", 25) / 100f) gate { leave(null) } else pulled = 0f
                     },
                     onDragCancel = { pulled = 0f },
-                ) { change, amount -> change.consume(); pulled += amount }
+                ) { change, amount -> change.consume(); pulled += amount; trail.add(change.position) }
             }.pointerInput(Unit) {
                 detectTapGestures(onDoubleTap = {
                     if (LockStore.option(service, "doubletap", 1) == 1 && Build.VERSION.SDK_INT >= 28)

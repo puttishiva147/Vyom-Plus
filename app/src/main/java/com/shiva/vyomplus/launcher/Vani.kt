@@ -69,141 +69,16 @@ import androidx.compose.ui.unit.sp
 import com.shiva.vyomplus.VoiceController
 import com.shiva.vyomplus.ui.*
 
-/** The sheet is a screen of its own, so the microphone and keyboard behave as they do in any app. */
+/** Only asks for the microphone, the one thing a window laid over other apps cannot ask for itself. */
 class VaniActivity : androidx.activity.ComponentActivity() {
-    private var voice: VoiceController? = null
-    private var text by mutableStateOf("")
-    private var status by mutableStateOf("Tap Vani and speak")
-    private var listening by mutableStateOf(false)
-    private var level by mutableStateOf(0f)
-    private var working by mutableStateOf<VaniMood?>(null)
-    private val ask = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { if (it) listen() else status = "Allow the microphone to speak to Vani" }
+    private val ask = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { granted ->
+        finish()
+        if (granted) Vani.show(this) else android.widget.Toast.makeText(this, "Allow the microphone to speak to Vani", android.widget.Toast.LENGTH_LONG).show()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
-        window.statusBarColor = android.graphics.Color.TRANSPARENT
-        window.navigationBarColor = android.graphics.Color.TRANSPARENT
-        if (Build.VERSION.SDK_INT >= 28) window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES }
-        if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
-        if (Build.VERSION.SDK_INT >= 31 && Vani.backdrop == null) {
-            window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-            window.attributes = window.attributes.apply { blurBehindRadius = 90 }
-        }
-        setContent { VyomPlusTheme { Sheet() } }
-        orbBuzz(this, 2)
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) listen()
-    }
-
-    override fun onStop() {
-        voice?.stop(); voice = null
-        super.onStop()
-        if (!isChangingConfigurations) finish()
-    }
-
-    private fun listen() {
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) { ask.launch(Manifest.permission.RECORD_AUDIO); return }
-        val v = voice ?: VoiceController(
-            this,
-            onPartial = { text = it },
-            onFinal = { heard -> text = heard.first(); go(heard) },
-            onLevel = { level = it },
-            onState = { on, problem -> listening = on; status = problem ?: if (on) "Listening…" else "Tap Vani and speak" },
-        ).also { voice = it }
-        v.start("en-IN")
-    }
-
-    private fun quiet() { voice?.stop(); listening = false; level = 0f }
-
-    private fun live() {
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) { ask.launch(Manifest.permission.RECORD_AUDIO); return }
-        val service = VyomPlusA11y.instance
-        if (service == null) { status = "Turn on Vyom+ Navigation in Accessibility, then try again"; return }
-        quiet()
-        finish()
-        overridePendingTransition(0, 0)
-        Handler(Looper.getMainLooper()).postDelayed({ VaniCursor.start(service) }, 550)
-    }
-
-    /** [heard] holds what was probably said, best guess first. */
-    private fun go(heard: List<String>) {
-        if (heard.firstOrNull().isNullOrBlank()) return
-        quiet()
-        val service = VyomPlusA11y.instance
-        if (service == null) { status = "Turn on Vyom+ Navigation in Accessibility, then try again"; return }
-        if (working != null) return
-        // It is seen to think, answers aloud, and only then gets to work.
-        text = heard.first(); working = VaniMood.THINKING; status = "Thinking…"
-        val main = Handler(Looper.getMainLooper())
-        main.postDelayed({ working = VaniMood.SPEAKING; status = "Okay"; VaniVoice.say(this, "Okay") }, 420)
-        main.postDelayed({ working = VaniMood.DOING; status = "Doing it" }, 1100)
-        main.postDelayed({
-            if (isFinishing) return@postDelayed
-            finish()
-            overridePendingTransition(0, 0)
-            // The app underneath is in front again before anything is done to it.
-            main.postDelayed({ Vani.run(service, heard) }, 550)
-        }, 1750)
-    }
-
-    /** No card and no buttons in the way: the screen turns to glass and Vani rises on it. */
-    @Composable
-    private fun Sheet() {
-        var shown by remember { mutableStateOf(false) }
-        var typing by remember { mutableStateOf(false) }
-        LaunchedEffect(Unit) { shown = true }
-        val here by animateFloatAsState(if (shown) 1f else 0f, tween(380), label = "here")
-        val mood = working ?: if (listening) VaniMood.LISTENING else VaniMood.IDLE
-        val behind = remember { Vani.backdrop?.asImageBitmap().also { Vani.backdrop = null } }
-        Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { finish() } }) {
-            if (behind != null) Image(
-                behind, null, Modifier.fillMaxSize().graphicsLayer { alpha = here },
-                contentScale = ContentScale.FillBounds, filterQuality = FilterQuality.Medium,
-            )
-            Box(
-                Modifier.fillMaxSize().graphicsLayer { alpha = here }.background(
-                    Brush.verticalGradient(listOf(Color(0x66060710), Color(0x99070818), Color(0xE6090A20))),
-                ),
-            )
-            Column(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 24.dp, vertical = 20.dp)
-                    .graphicsLayer { alpha = here; translationY = (1f - here) * 80.dp.toPx() },
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    text.ifBlank { "What should I do?" }, color = Color.White, fontSize = 26.sp, lineHeight = 32.sp,
-                    fontWeight = androidx.compose.ui.text.font.FontWeight.Light, textAlign = TextAlign.Center, maxLines = 4,
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(status, color = Color(0xB3FFFFFF), fontSize = 13.sp, textAlign = TextAlign.Center, maxLines = 2)
-                // Tap her to speak or stop; hold her for her settings.
-                VaniCore(
-                    mood, level,
-                    Modifier.fillMaxWidth().height(if (typing) 170.dp else 300.dp).pointerInput(Unit) {
-                        detectTapGestures(
-                            onTap = { if (listening) quiet() else listen() },
-                            onLongPress = { open(this@VaniActivity, Intent(this@VaniActivity, HomeActivity::class.java).putExtra("vani_open", "vani")); finish() },
-                        )
-                    },
-                )
-                if (typing) {
-                    val focus = remember { FocusRequester() }
-                    LaunchedEffect(Unit) { focus.requestFocus() }
-                    BasicTextField(
-                        text, { text = it; if (listening) quiet() },
-                        modifier = Modifier.fillMaxWidth().focusRequester(focus).clip(CircleShape).background(Color(0x1FFFFFFF)).padding(horizontal = 20.dp, vertical = 14.dp),
-                        textStyle = TextStyle(color = Color.White, fontSize = 15.sp), cursorBrush = SolidColor(VANI_BLUE), singleLine = true,
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go), keyboardActions = KeyboardActions(onGo = { go(listOf(text)) }),
-                        decorationBox = { field -> if (text.isEmpty()) Text("Type a command", color = Color(0x80FFFFFF), fontSize = 15.sp); field() },
-                    )
-                } else Row(horizontalArrangement = Arrangement.spacedBy(36.dp)) {
-                    @Composable fun word(label: String, act: () -> Unit) =
-                        Text(label, color = Color(0xCCFFFFFF), fontSize = 14.sp, modifier = Modifier.clip(CircleShape).clickable(onClick = act).padding(horizontal = 14.dp, vertical = 10.dp))
-                    word("Type") { quiet(); typing = true }
-                    word("Live cursor") { live() }
-                }
-            }
-        }
+        if (savedInstanceState == null) ask.launch(Manifest.permission.RECORD_AUDIO)
     }
 }
 
@@ -221,24 +96,10 @@ object Vani {
             return
         }
         val service = VyomPlusA11y.instance
-        backdrop = null
-        if (service == null || Build.VERSION.SDK_INT < 30) { open(ctx, Intent(ctx, VaniActivity::class.java)); return }
-        // The screen is pictured and blurred first; whatever called Vani gets a moment to get out of the picture.
-        main.postDelayed({
-            var opened = false
-            fun rise(picture: android.graphics.Bitmap?) {
-                if (opened) return
-                opened = true
-                backdrop = picture
-                open(service, Intent(service, VaniActivity::class.java))
-            }
-            Frost.shot(service, { rise(it) }, { rise(null) })
-            main.postDelayed({ rise(null) }, 700)
-        }, 160)
+        if (service == null) { android.widget.Toast.makeText(ctx, "Turn on Vyom+ Navigation in Accessibility to use Vani", android.widget.Toast.LENGTH_LONG).show(); return }
+        if (ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) { open(ctx, Intent(ctx, VaniActivity::class.java)); return }
+        if (VaniOverlay.showing) VaniOverlay.close() else VaniOverlay.open(service)
     }
-
-    /** The blurred screen Vani rises on; held only until she has taken it. */
-    var backdrop: android.graphics.Bitmap? = null
 
     // ---- understanding
 

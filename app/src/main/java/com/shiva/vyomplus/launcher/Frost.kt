@@ -45,7 +45,7 @@ object Frost {
     }
 
     /** One blurred copy of what is on screen now, for a window that draws its own glass. */
-    fun shot(service: AccessibilityService, done: (Bitmap) -> Unit, failed: () -> Unit = {}) {
+    fun shot(service: AccessibilityService, done: (Bitmap) -> Unit, failed: () -> Unit = {}, fine: Int = 16) {
         if (Build.VERSION.SDK_INT < 30) return failed()
         try {
             service.takeScreenshot(Display.DEFAULT_DISPLAY, service.mainExecutor, object : AccessibilityService.TakeScreenshotCallback {
@@ -53,7 +53,7 @@ object Frost {
                     val buffer = shot.hardwareBuffer
                     try {
                         val full = Bitmap.wrapHardwareBuffer(buffer, shot.colorSpace)?.copy(Bitmap.Config.ARGB_8888, false) ?: return failed()
-                        done(blurred(full))
+                        done(blurred(full, fine))
                         full.recycle()
                     } catch (e: Exception) { com.shiva.vyomplus.Health.note(service, "glass", e); failed() } finally { buffer.close() }
                 }
@@ -62,9 +62,9 @@ object Frost {
         } catch (e: Exception) { com.shiva.vyomplus.Health.note(service, "glass", e); failed() }
     }
 
-    private fun blurred(full: Bitmap): Bitmap {
+    private fun blurred(full: Bitmap, fine: Int = 16): Bitmap {
         val half = Bitmap.createScaledBitmap(full, full.width / 4, full.height / 4, true)
-        val small = Bitmap.createScaledBitmap(half, full.width / 16, full.height / 16, true).copy(Bitmap.Config.ARGB_8888, true)
+        val small = Bitmap.createScaledBitmap(half, full.width / fine, full.height / fine, true).copy(Bitmap.Config.ARGB_8888, true)
         val w = small.width
         val h = small.height
         var from = IntArray(w * h).also { small.getPixels(it, 0, w, 0, 0, w, h) }

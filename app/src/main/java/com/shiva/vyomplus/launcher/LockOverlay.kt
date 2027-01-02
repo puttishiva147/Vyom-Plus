@@ -211,7 +211,7 @@ class LockOverlay(private val service: AccessibilityService, private val onGone:
                 Modifier.padding(horizontal = 24.dp, vertical = 40.dp).fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text(said, color = Color.White, fontSize = 17.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                Text(said, color = Color.White, fontSize = 17.sp, fontFamily = VANI_FONT, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 Spacer(Modifier.height(12.dp))
                 VaniCore(mood, loud, Modifier.fillMaxWidth().height(260.dp))
             }

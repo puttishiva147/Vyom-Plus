@@ -35,7 +35,9 @@ fun VaniCore(mood: VaniMood, level: Float, modifier: Modifier) {
     var time by remember { mutableLongStateOf(0L) }
     var since by remember { mutableLongStateOf(0L) }
     val born = remember { longArrayOf(0L) }
-    val phase = remember { floatArrayOf(0f, 0f) }
+    val phase = remember { floatArrayOf(0f, .7f) }
+    val voiced = remember { floatArrayOf(0f) }
+    val heard by rememberUpdatedState(level)
     val current by rememberUpdatedState(mood)
     LaunchedEffect(Unit) {
         var last = 0L
@@ -45,12 +47,13 @@ fun VaniCore(mood: VaniMood, level: Float, modifier: Modifier) {
             last = it
             // Speed is added up, so a change of mood never makes it jump.
             val pace = when (current) { VaniMood.THINKING -> 3.4f; VaniMood.LISTENING -> 1.7f; VaniMood.SPEAKING -> 2.2f; else -> .7f }
-            phase[0] += dt * pace
+            phase[1] += (pace - phase[1]) * (1f - kotlin.math.exp(-dt * 4f))
+            phase[0] += dt * phase[1]
+            voiced[0] += (heard - voiced[0]) * (1f - kotlin.math.exp(-dt * if (heard > voiced[0]) 14f else 4f))
             time = it - born[0]
         }
     }
     LaunchedEffect(mood) { since = 0L; var first = 0L; while (true) withFrameMillis { if (first == 0L) first = it; since = it - first } }
-    val loud by androidx.compose.animation.core.animateFloatAsState(level, androidx.compose.animation.core.spring(.55f, 260f), label = "loud")
     val wild by androidx.compose.animation.core.animateFloatAsState(
         when (mood) { VaniMood.LISTENING -> .07f; VaniMood.THINKING -> .035f; VaniMood.SPEAKING -> .09f; else -> .04f },
         androidx.compose.animation.core.tween(500), label = "wild",
@@ -58,6 +61,7 @@ fun VaniCore(mood: VaniMood, level: Float, modifier: Modifier) {
     val path = remember { Path() }
     Canvas(modifier) {
         val t = phase[0]
+        val loud = voiced[0]
         val middle = center
         val enter = (time / 650f).coerceIn(0f, 1f) - 1f
         val pop = 1f + enter * enter * (2.7f * enter + 1.7f)

@@ -91,10 +91,12 @@ class PullPanel(private val service: AccessibilityService) {
                         MotionEvent.ACTION_DOWN -> { downY = event.rawY; pulled = false; if (panel == null) Frost.capture(service)
                             touchedAt = android.os.SystemClock.uptimeMillis(); touchedLeft = left
                             main.removeCallbacks(watchShade); main.postDelayed(watchShade, 60) }
-                        MotionEvent.ACTION_MOVE -> if (event.rawY - downY > 6 * screen.density) { pulled = true; open(left); dismissSystemShade() }
+                        MotionEvent.ACTION_MOVE -> if (event.rawY - downY > 3 * screen.density) { pulled = true; open(left); dismissSystemShade() }
                         // Some phones open their shade as the finger lifts, or take the touch away to do it.
                         MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
                             if (pulled) sendShadeAway()
+                            // Taken away mid-swipe: the phone wants it for its own shade, so Vyom+ opens over that at once.
+                            else if (event.actionMasked == MotionEvent.ACTION_CANCEL) { open(left); sendShadeAway() }
                             else if (event.actionMasked == MotionEvent.ACTION_UP && kotlin.math.abs(event.rawX - screen.widthPixels / 2) < 48 * screen.density)
                                 if (event.eventTime - event.downTime > 450) Vani.show(service) else VyomPlusA11y.instance?.tapNotch()
                     }
@@ -138,7 +140,7 @@ class PullPanel(private val service: AccessibilityService) {
     private val watchShade = object : Runnable {
         override fun run() {
             guardShade()
-            if (android.os.SystemClock.uptimeMillis() - touchedAt < 3000) main.postDelayed(this, 100)
+            if (android.os.SystemClock.uptimeMillis() - touchedAt < 3000) main.postDelayed(this, 35)
         }
     }
 
@@ -171,7 +173,7 @@ class PullPanel(private val service: AccessibilityService) {
     fun guardShade() {
         val now = android.os.SystemClock.uptimeMillis()
         // Reading the windows costs time, so it is not done more often than this.
-        if (ShadeSwitch.busy || now - looked < 90) return
+        if (ShadeSwitch.busy || now - looked < if (now - touchedAt < 3000) 25L else 120L) return
         looked = now
         if (!shadeOpen()) { if (now - wantedAt > 1500) wantedAt = 0; return }
         // Asked for by name: left alone until it is closed again.

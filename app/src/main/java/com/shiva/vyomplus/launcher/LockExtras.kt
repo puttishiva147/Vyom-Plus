@@ -193,7 +193,7 @@ private fun track(ctx: Context): Track? = try {
 private fun rememberTrack(): Track? {
     val ctx = LocalContext.current
     var now by remember { mutableStateOf(track(ctx)) }
-    LaunchedEffect(Unit) { while (true) { delay(800); now = track(ctx) } }
+    LaunchedEffect(Unit) { while (true) { delay(1500); now = track(ctx) } }
     return now
 }
 

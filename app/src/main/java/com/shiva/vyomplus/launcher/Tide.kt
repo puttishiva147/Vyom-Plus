@@ -757,10 +757,11 @@ class Tide(private val service: AccessibilityService) {
             buttons.add(box to action)
         }
 
+        private var fit = 9f
         private fun transport(canvas: Canvas, x: Float, y: Float, kind: Int, action: () -> Unit) {
             paint.style = Paint.Style.FILL
             paint.color = if (kind == 1 || kind == 2) -1 else 0x1FFFFFFF
-            val grow = LP.mediaSize / 100f
+            val grow = minOf(LP.mediaSize / 100f, fit)
             canvas.drawCircle(x, y, dp(20f) * grow, paint)
             canvas.save()
             canvas.scale(grow, grow, x, y)
@@ -836,6 +837,7 @@ class Tide(private val service: AccessibilityService) {
                 }
                 val row = y + dp(60f) + dp(24f) * LP.mediaSize / 100f
                 val gap = minOf(dp(50f) * LP.mediaSize / 100f + dp(6f), wide / 5)
+                fit = gap / dp(44f)
                 transport(canvas, cx - gap * 2, row, 0) { c.transportControls.skipToPrevious() }
                 transport(canvas, cx - gap, row, 4) { jump(-10_000) }
                 transport(canvas, cx, row, if (playing) 2 else 1) { if (playing) c.transportControls.pause() else c.transportControls.play() }
@@ -861,7 +863,7 @@ class Tide(private val service: AccessibilityService) {
                 close()
                 try { service.startActivity(Intent(service, NotesActivity::class.java).putExtra("mode", "quick").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) {}
             }
-            chip(canvas, at(3), "Controls", false) { close(); VyomPlusA11y.instance?.openPulled(false) }
+            chip(canvas, at(3), "Panel", false) { close(); VyomPlusA11y.instance?.openPulled(false) }
             chip(canvas, at(4), "", false) { close(); Vani.show(service) }
             at(4).let { box ->
                 val cx = box.centerX(); val cy = box.centerY(); val u = dp(11f)

@@ -65,7 +65,7 @@ object LP {
 
     /** One slide or drag is one step, however many values it passed through. */
     internal fun remember(key: String, before: Any, after: Any) {
-        if (replaying || before == after || key == "tilesAdded" || key == "vaniTile" || key == "vaniPlace" || key == "orbVani") return
+        if (replaying || before == after || key == "tilesAdded" || key == "vaniTile" || key == "vaniPlace" || key == "orbVani" || key == "cursorTile") return
         val now = android.os.SystemClock.elapsedRealtime()
         val last = past.lastOrNull()
         if (last != null && last.key == key && now - last.at < 900) { last.after = after; last.at = now }
@@ -238,6 +238,8 @@ object LP {
     val vaniPlace by bool("vaniPlace", false)
     val vaniLock by bool("vaniLock", true)
     val vaniSpeak by bool("vaniSpeak", true)
+    val vaniKeysCursor by bool("vaniKeysCursor", false)
+    val cursorTile by bool("cursorTile", false)
     val orbVani by bool("orbVani", false)
     val vaniKeys by bool("vaniKeys", true)
     val freeQuick by bool("freeQuick", false)

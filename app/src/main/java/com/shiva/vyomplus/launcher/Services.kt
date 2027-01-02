@@ -66,7 +66,7 @@ class VyomPlusA11y : AccessibilityService() {
         held.add(key)
         if (held.size < 2 || !LP.vaniKeys) return false
         held.clear()
-        Vani.show(this)
+        if (LP.vaniKeysCursor && !getSystemService(KeyguardManager::class.java).isKeyguardLocked && !VaniCursor.active) VaniCursor.start(this) else Vani.show(this)
         return true
     }
     fun openPulled(left: Boolean) { (pull ?: PullPanel(this).also { pull = it }).openPanel(left) }
@@ -281,6 +281,7 @@ class VyomPlusA11y : AccessibilityService() {
             when (intent.action) {
                 Intent.ACTION_SCREEN_OFF -> {
                     VaniCursor.stop()
+                    offAt = android.os.SystemClock.elapsedRealtime()
                     stopWatching()
                     orb?.hide()
                     tide?.hide()
@@ -292,7 +293,10 @@ class VyomPlusA11y : AccessibilityService() {
                 }
                 Intent.ACTION_SCREEN_ON -> {
                     // In case the screen-off signal was missed.
-                    if (lock == null && (waiting || getSystemService(KeyguardManager::class.java).isKeyguardLocked)) showLock()
+                    val guard = getSystemService(KeyguardManager::class.java)
+                    // A screen that went dark for a moment has not locked the phone, so Vyom+ does not lock it either.
+                    val own = !guard.isDeviceSecure && waiting && android.os.SystemClock.elapsedRealtime() - offAt > 5000
+                    if (lock == null && (guard.isKeyguardLocked || own)) showLock()
                     waiting = false
                     restoreOrb()
                 }
@@ -324,6 +328,8 @@ class VyomPlusA11y : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) = guarded("event") { handle(event) }
 
     private var catcher: android.view.View? = null
+    private var restored = 0L
+    private var offAt = 0L
     private val guardLater = Runnable { pull?.guardShade() }
 
     private fun catchCopy() {
@@ -346,7 +352,8 @@ class VyomPlusA11y : AccessibilityService() {
             if (label.length < 30 && COPY.containsMatchIn(label)) handler.postDelayed({ catchCopy() }, 250)
             return
         }
-        restoreOrb()
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - restored > 1200) { restored = now; restoreOrb() }
         if (event?.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED || event?.packageName?.toString() == "com.android.systemui") {
             pull?.guardShade()
             handler.removeCallbacks(guardLater); handler.postDelayed(guardLater, 250)

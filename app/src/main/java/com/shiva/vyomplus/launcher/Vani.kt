@@ -202,9 +202,28 @@ object Vani {
     private val JOIN = Regex("\\s+(?:and then|then|and|aur|phir|fir|uske baad)\\s+")
     private val FILLER = Regex("\\b(please|plz|bhai|vyom|vani|hey|zara|kar|karo|karna|kardo|kr|do|de|dena|the|my|ko|mujhe|wala|button)\\b")
 
+    private val HINDI = listOf(
+        "व्हाट्सएप" to "whatsapp", "व्हाट्सऐप" to "whatsapp", "वॉट्सऐप" to "whatsapp", "यूट्यूब" to "youtube", "इंस्टाग्राम" to "instagram", "टेलीग्राम" to "telegram",
+        "खोलो" to "open", "खोल" to "open", "चलाओ" to "play", "बजाओ" to "play", "बंद" to "off", "चालू" to "on", "ऊपर" to "up", "नीचे" to "down", "वापस" to "back", "पीछे" to "back",
+        "टॉर्च" to "torch", "टाइप" to "type", "लिखो" to "type", "भेजो" to "send", "दबाओ" to "tap", "स्क्रॉल" to "scroll", "होम" to "home", "आवाज़" to "volume", "वॉल्यूम" to "volume",
+        "वाईफाई" to "wifi", "ब्लूटूथ" to "bluetooth", "करो" to "", "कर दो" to "", "को" to "",
+    )
+
+    /** Commands heard in Hindi script are read as the words Vani knows; words to be typed are left alone. */
+    private fun latin(said: String): String {
+        if (said.none { it in '\u0900'..'\u097F' }) return said
+        val typing = Regex("^(टाइप|लिखो|भेजो|type|send)\\s+").find(said)
+        var out = if (typing != null) typing.value else said
+        for ((hindi, word) in HINDI) out = out.replace(Regex("(^|\\s)" + hindi + "(?=\\s|$)"), "$1" + word)
+        if (typing != null) return out + said.substring(typing.range.last + 1)
+        // Hindi puts the verb last ("youtube open"): it is moved to the front.
+        val words = out.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        return (if (words.size > 1 && words.last() in listOf("open", "play", "tap")) listOf(words.last()) + words.dropLast(1) else words).joinToString(" ")
+    }
+
     /** Runs every step that was asked for, one after another. */
     fun run(service: AccessibilityService, heard: List<String>) {
-        val said = heard.first().trim()
+        val said = latin(heard.first().trim())
         if (play(service, said)) return
         // Words to be typed are kept exactly, including any "and" among them.
         val typing = Regex("^(?:type|likho|likh|write)\\s+(.+)$", RegexOption.IGNORE_CASE).find(said)
@@ -220,7 +239,7 @@ object Vani {
         fun next(i: Int) {
             val step = steps.getOrNull(i) ?: return
             var wait = one(service, step)
-            if (wait == null && steps.size == 1) for (other in heard.drop(1)) { wait = one(service, other); if (wait != null) break }
+            if (wait == null && steps.size == 1) for (other in heard.drop(1)) { wait = one(service, latin(other)); if (wait != null) break }
             if (wait == null) { val no = "I did not understand \"$step\""; tell?.invoke(no) ?: toast(service, no); return }
             if (i + 1 < steps.size) main.postDelayed({ next(i + 1) }, wait + if (hand != null) 600 else 0)
         }
@@ -393,7 +412,8 @@ object Vani {
         Regex("^(?:call|dial)\\s+([+\\d ]{3,})$").find(q)?.let { return go(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + it.groupValues[1].replace(" ", "")))) }
 
         val name = q.replace(Regex("\\b(open|kholo|khol|chalao|start|launch|app|खोलो)\\b"), " ").trim()
-        return app(s, name)
+        // Failing all else, it may be the name of something on the screen.
+        return app(s, name) ?: if (q.length > 2 && press(s, q)) 700 else null
     }
 
     private fun app(s: AccessibilityService, name: String): Long? {

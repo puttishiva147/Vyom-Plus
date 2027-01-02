@@ -138,7 +138,7 @@ class PullPanel(private val service: AccessibilityService) {
     private val watchShade = object : Runnable {
         override fun run() {
             guardShade()
-            if (android.os.SystemClock.uptimeMillis() - touchedAt < 3000) main.postDelayed(this, 30)
+            if (android.os.SystemClock.uptimeMillis() - touchedAt < 3000) main.postDelayed(this, 100)
         }
     }
 
@@ -167,9 +167,12 @@ class PullPanel(private val service: AccessibilityService) {
     } catch (e: RuntimeException) { false }
 
     /** Some phones open their own shade whatever covers the status bar, so it is swapped for ours as it appears. */
+    private var looked = 0L
     fun guardShade() {
         val now = android.os.SystemClock.uptimeMillis()
-        if (ShadeSwitch.busy) return
+        // Reading the windows costs time, so it is not done more often than this.
+        if (ShadeSwitch.busy || now - looked < 90) return
+        looked = now
         if (!shadeOpen()) { if (now - wantedAt > 1500) wantedAt = 0; return }
         // Asked for by name: left alone until it is closed again.
         if (wantedAt != 0L || !LP.replaceShade || !LP.pullPanel) return

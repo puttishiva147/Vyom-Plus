@@ -45,14 +45,6 @@ object VaniCursor {
 
     private val idle = Runnable { stop() }
 
-    private val glass = object : Runnable {
-        override fun run() {
-            val s = service ?: return
-            Frost.shot(s) { picture -> dock?.let { it.glass = picture; it.invalidate() } }
-            main.postDelayed(this, 2500)
-        }
-    }
-
     /** Closing by choice: the pointer breaks into sparks first. */
     private fun leave() {
         val pointer = sky ?: return stop()
@@ -98,7 +90,6 @@ object VaniCursor {
         bar.alpha = 0f; bar.translationY = 90 * d; bar.scaleX = .6f; bar.scaleY = .6f
         bar.animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f).setStartDelay(650).setDuration(520)
             .setInterpolator(android.view.animation.OvershootInterpolator(1.3f)).start()
-        main.post(glass)
         Vani.hand = ::reach
         Vani.tell = { say(it) }
         voice = VoiceController(
@@ -110,12 +101,12 @@ object VaniCursor {
         ).also { it.start("en-IN") }
         orbBuzz(s, 2)
         touch()
+        main.postDelayed({ suggest() }, 900)
     }
 
     fun stop() {
         val s = service ?: return
         main.removeCallbacks(idle)
-        main.removeCallbacks(glass)
         voice?.stop(); voice = null
         tts?.shutdown(); tts = null
         val windows = s.getSystemService(Context.WINDOW_SERVICE) as WindowManager
@@ -137,6 +128,14 @@ object VaniCursor {
         if (y != null) spot.y = y.toInt() - (8 * d).toInt()
         if (through != null) spot.flags = if (through) spot.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else spot.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
         try { (s.getSystemService(Context.WINDOW_SERVICE) as WindowManager).updateViewLayout(view, spot) } catch (e: RuntimeException) {}
+    }
+
+    /** A few things that can be said about the screen now in front. */
+    private fun suggest() {
+        val s = service ?: return
+        val names = nodes(s).filter { it.isClickable }.mapNotNull { (it.text ?: it.contentDescription)?.toString()?.trim() }
+            .filter { it.length in 2..16 }.distinct().take(3)
+        dock?.let { it.hint = if (names.isEmpty()) "show numbers · type hi · send · stop" else "Say: " + names.joinToString(" · "); it.invalidate() }
     }
 
     private fun say(text: String) { dock?.let { it.line = text; it.invalidate() } }
@@ -167,6 +166,7 @@ object VaniCursor {
         touch()
         val said = all.first().trim()
         say(said)
+        main.postDelayed({ suggest() }, 2500)
         if (said.lowercase().startsWith("type ")) { numbers(emptyList()); Vani.run(s, all); return }
         val q = said.lowercase().trimEnd('.', '?', '!').replace(Regex("\\b(please|plz|bhai|vyom|vani|zara|karo|kar|do)\\b"), " ").replace(Regex("\\s+"), " ").trim()
         val pointer = sky ?: return
@@ -283,7 +283,8 @@ object VaniCursor {
 
     private class Sky(context: Context) : View(context) {
         private val d = resources.displayMetrics.density
-        private val accent = LP.accentColor.toArgb()
+        private val accent = 0xFF00D4FF.toInt()
+        private val violet = 0xFF9B4DFF.toInt()
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val trail = ArrayDeque<PointF>()
         private var x0 = resources.displayMetrics.widthPixels / 2f
@@ -440,14 +441,14 @@ object VaniCursor {
                 paint.color = shade(accent, (255 * (1 - t)).toInt()); c.drawCircle(x, y, (4 + 26 * t) * d, paint)
             }
             // The arrow's tip is the exact point that gets touched; it dips when it taps.
-            val k = d * (if (since < 180) .82f else 1f)
+            val k = d * (if (since < 180) 1.05f else 1.3f)
             val arrow = Path().apply { moveTo(x, y); lineTo(x + 5 * k, y + 27 * k); lineTo(x + 12 * k, y + 19 * k); lineTo(x + 24 * k, y + 20 * k); close() }
             paint.style = Paint.Style.FILL
-            paint.shader = LinearGradient(x, y, x + 20 * k, y + 26 * k, Color.WHITE, accent, Shader.TileMode.CLAMP)
+            paint.shader = LinearGradient(x, y, x + 20 * k, y + 26 * k, accent, violet, Shader.TileMode.CLAMP)
             paint.pathEffect = CornerPathEffect(3 * d)
             c.drawPath(arrow, paint)
             paint.shader = null
-            paint.style = Paint.Style.STROKE; paint.strokeWidth = 1.5f * d; paint.color = 0xCC000000.toInt()
+            paint.style = Paint.Style.STROKE; paint.strokeWidth = 2.2f * d; paint.color = Color.WHITE
             c.drawPath(arrow, paint)
             paint.pathEffect = null
             c.restore()
@@ -460,7 +461,8 @@ object VaniCursor {
                 paint.color = 0xF0121218.toInt(); c.drawRoundRect(left, y + 26 * d, left + w, y + 50 * d, 12 * d, 12 * d, paint)
                 paint.color = Color.WHITE; c.drawText(text, left + 9 * d, y + 42 * d, paint)
             }
-            postInvalidateOnAnimation()
+            // Full speed only while something is happening; half as often otherwise, which is much lighter.
+            if (moving || sparks.isNotEmpty() || age < 1500 || now - tapped < 500 || leaving > 0) postInvalidateOnAnimation() else postInvalidateDelayed(42)
         }
     }
 
@@ -492,9 +494,10 @@ object VaniCursor {
     @SuppressLint("ClickableViewAccessibility")
     private class Dock(context: Context) : View(context) {
         private val d = resources.displayMetrics.density
-        private val accent = LP.accentColor.toArgb()
+        private val accent = 0xFF00D4FF.toInt()
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         var line = "Listening…"
+        var hint = "show numbers · tap · type hi · send · stop"
         var level = 0f
         var listening = false
         var glass: Bitmap? = null
@@ -524,7 +527,9 @@ object VaniCursor {
             paint.color = if (behind != null) 0x99141419.toInt() else 0xE6141419.toInt(); c.drawRoundRect(0f, 0f, w, h, h / 2, h / 2, paint)
             paint.shader = LinearGradient(0f, 0f, 0f, h, 0x33FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP)
             c.drawRoundRect(0f, 0f, w, h, h / 2, h / 2, paint); paint.shader = null
-            paint.style = Paint.Style.STROKE; paint.strokeWidth = d; paint.color = accent; c.drawRoundRect(d, d, w - d, h - d, h / 2, h / 2, paint)
+            paint.style = Paint.Style.STROKE; paint.strokeWidth = 2 * d
+            paint.shader = LinearGradient(0f, 0f, w, h, 0xFF00D4FF.toInt(), 0xFF9B4DFF.toInt(), Shader.TileMode.CLAMP)
+            c.drawRoundRect(d, d, w - d, h - d, h / 2, h / 2, paint); paint.shader = null
             paint.style = Paint.Style.FILL
             val cx = h / 2
             paint.color = (accent and 0xFFFFFF) or 0x55000000; c.drawCircle(cx, h / 2, (22 + level * 10) * d, paint)
@@ -543,7 +548,7 @@ object VaniCursor {
             val text = android.text.TextUtils.ellipsize(line, android.text.TextPaint(paint), room, android.text.TextUtils.TruncateAt.START).toString()
             c.drawText(text, h, h / 2 - 3 * d, paint)
             paint.textSize = 10 * d; paint.color = 0xFF9A9AA6.toInt()
-            c.drawText(android.text.TextUtils.ellipsize("show numbers · tap · type hi · send · stop", android.text.TextPaint(paint), room, android.text.TextUtils.TruncateAt.END).toString(), h, h / 2 + 15 * d, paint)
+            c.drawText(android.text.TextUtils.ellipsize(hint, android.text.TextPaint(paint), room, android.text.TextUtils.TruncateAt.END).toString(), h, h / 2 + 15 * d, paint)
         }
 
         override fun onTouchEvent(e: MotionEvent): Boolean {

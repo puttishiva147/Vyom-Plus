@@ -1150,6 +1150,7 @@ private fun VaniPage() {
     }
     Card("Activation") {
         Toggle("Open with both volume buttons", "vaniKeys", LP.vaniKeys)
+        Toggle("Volume buttons start the live cursor", "vaniKeysCursor", LP.vaniKeysCursor)
         Toggle("Hold the lock screen to call Vani", "vaniLock", LP.vaniLock)
         Toggle("Vani answers aloud", "vaniSpeak", LP.vaniSpeak)
         Note("Hold the middle of the status bar.\nLock screen: hold an empty spot, press both volume buttons, or draw a large V.\nQuick settings: the Vyom Vani tile.\nVyom Orbit sidebar: Vyom Vani or Live cursor.\nVyom+ Keyboard and the notch panel: the Vani button.")

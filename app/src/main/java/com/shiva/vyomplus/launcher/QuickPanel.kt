@@ -62,7 +62,7 @@ import kotlin.math.roundToInt
 internal class Control(val id: String, val label: String, val isOn: (() -> Boolean)?, val press: () -> Unit)
 
 private val DEFAULT_TILES = listOf(
-    TileSpec("wifi", false), TileSpec("data", false), TileSpec("bluetooth", false), TileSpec("vani", false), TileSpec("airplane", false),
+    TileSpec("wifi", false), TileSpec("data", false), TileSpec("bluetooth", false), TileSpec("vani", false), TileSpec("cursor", false), TileSpec("airplane", false),
     TileSpec("people", false),
     TileSpec("torch", false), TileSpec("rotation", false), TileSpec("dnd", false), TileSpec("ringer", false),
     TileSpec("location", false), TileSpec("saver", false), TileSpec("theme", false), TileSpec("screenshot", false),
@@ -73,7 +73,7 @@ private val DEFAULT_TILES = listOf(
 )
 
 /** Drawn marks for tiles that have none of their own. */
-private val ICON_OF = mapOf("record" to "screenshot", "dark" to "theme", "night" to "sun", "datasaver" to "data", "share" to "cast", "qr" to "apps",
+private val ICON_OF = mapOf("cursor" to "edit", "record" to "screenshot", "dark" to "theme", "night" to "sun", "datasaver" to "data", "share" to "cast", "qr" to "apps",
     "silent" to "bell", "modes" to "dnd", "alarms" to "alarm", "extradim" to "sun", "cleaner" to "sound", "pulse" to "sun", "onehand" to "shade", "focus" to "dnd",
     "camaccess" to "camera", "micaccess" to "chat", "caption" to "chat", "security" to "security", "colorfix" to "theme", "invert" to "theme", "font" to "education",
     "hearing" to "sound", "speak" to "chat", "devices" to "tools", "wallet" to "finance", "storage" to "folder", "calc" to "tools", "song" to "music", "search" to "search",
@@ -152,6 +152,7 @@ private fun controls(ctx: Context, torch: Torch, canWrite: Boolean, changed: () 
         Control("settings", "Vyom settings", null, openSettings),
         Control("space", "My Space", null) { open(ctx, Intent(ctx, com.shiva.vyomplus.space.SpaceActivity::class.java)); close() },
         Control("vani", "Vyom Vani", null) { close(); VyomPlusA11y.instance?.let { Vani.show(it) } ?: toast(ctx, "Vyom Vani needs Vyom+ Navigation") },
+        Control("cursor", "Live cursor", null) { close(); VyomPlusA11y.instance?.let { VaniCursor.start(it) } ?: toast(ctx, "The live cursor needs Vyom+ Navigation") },
         Control("tv", "TV Connect", null) { open(ctx, Intent(ctx, ConnectActivity::class.java)); close() },
         Control("silent", "Silent", safely { am.ringerMode == AudioManager.RINGER_MODE_SILENT }) {
             if (!notifications.isNotificationPolicyAccessGranted) system(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
@@ -249,6 +250,14 @@ fun QuickPanel(onClose: () -> Unit, onSettings: () -> Unit, top: Dp = 0.dp) {
                 save(first + now.filter { it !in first })
             }
             LP.putBool("vaniPlace", true)
+        }
+        if (!LP.cursorTile) {
+            if (LP.tiles.isNotEmpty()) {
+                val now = decodeTiles(LP.tiles, all.keys, DEFAULT_TILES).filter { it.id != "cursor" }
+                val at = now.indexOfFirst { it.id == "vani" } + 1
+                save(now.take(at) + TileSpec("cursor", false) + now.drop(at))
+            }
+            LP.putBool("cursorTile", true)
         }
     }
 

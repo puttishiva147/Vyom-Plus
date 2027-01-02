@@ -299,10 +299,12 @@ class VyomPlusA11y : AccessibilityService() {
                     // Adding a window now lights the screen again on some phones, so it is drawn when the screen next comes on.
                     waiting = true
                     handler.removeCallbacks(drawDark)
-                    if (LockStore.option(context, "instant", 1) == 1 && !alwaysOn()) handler.postDelayed(drawDark, 1500)
+                    // The processor sleeps with the screen and timers stop with it, so it is held awake until the lock is drawn.
+                    if (LockStore.option(context, "instant", 1) == 1 && !alwaysOn()) { stayAwake(); handler.postDelayed(drawDark, 900) }
                 }
                 Intent.ACTION_SCREEN_ON -> {
                     handler.removeCallbacks(drawDark)
+                    sleepAgain.run()
                     // In case the screen-off signal was missed.
                     val guard = getSystemService(KeyguardManager::class.java)
                     // A screen that went dark for a moment has not locked the phone, so Vyom+ does not lock it either.
@@ -341,9 +343,28 @@ class VyomPlusA11y : AccessibilityService() {
     private var catcher: android.view.View? = null
     private var restored = 0L
     private var offAt = 0L
-    private val drawDark = Runnable {
-        val dark = !getSystemService(android.os.PowerManager::class.java).isInteractive
-        if (dark && getSystemService(KeyguardManager::class.java).isKeyguardLocked) showLock()
+    private var awakeHold: android.os.PowerManager.WakeLock? = null
+    private fun stayAwake() {
+        try {
+            val hold = awakeHold ?: getSystemService(android.os.PowerManager::class.java)
+                .newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "vyomplus:lock").apply { setReferenceCounted(false) }.also { awakeHold = it }
+            hold.acquire(40_000)
+        } catch (e: RuntimeException) {}
+    }
+    private val sleepAgain = Runnable { try { awakeHold?.takeIf { it.isHeld }?.release() } catch (e: RuntimeException) {} }
+
+    /** Draws the lock while the screen is dark; a phone that locks a little later is looked at again until it has. */
+    private val drawDark: Runnable = object : Runnable {
+        override fun run() {
+            if (getSystemService(android.os.PowerManager::class.java).isInteractive) { sleepAgain.run(); return }
+            val guard = getSystemService(KeyguardManager::class.java)
+            val gone = android.os.SystemClock.elapsedRealtime() - offAt
+            if (guard.isKeyguardLocked || (!guard.isDeviceSecure && gone > 5000)) {
+                showLock()
+                // A moment for it to be laid out before the processor rests.
+                handler.postDelayed(sleepAgain, 2500)
+            } else if (gone < 35_000) handler.postDelayed(this, 500) else sleepAgain.run()
+        }
     }
     private val guardLater = Runnable { pull?.guardShade() }
 

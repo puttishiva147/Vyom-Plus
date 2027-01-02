@@ -491,7 +491,6 @@ private fun held(view: android.view.View, control: Control) {
 /** A connection: its mark, its name and whether it is on, in one wide pill. */
 @Composable
 @OptIn(ExperimentalFoundationApi::class)
-@OptIn(ExperimentalFoundationApi::class)
 internal fun WideKey(control: Control, tick: Int, modifier: Modifier, height: Dp) {
     val ctx = LocalContext.current
     val view = LocalView.current
@@ -517,7 +516,6 @@ internal fun WideKey(control: Control, tick: Int, modifier: Modifier, height: Dp
 
 /** A round control with its name underneath. A wide one stretches into a pill. */
 @Composable
-@OptIn(ExperimentalFoundationApi::class)
 @OptIn(ExperimentalFoundationApi::class)
 internal fun RoundKey(control: Control, tick: Int, modifier: Modifier, size: Dp, wide: Boolean = false, onClick: () -> Unit) {
     val view = LocalView.current

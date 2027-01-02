@@ -850,7 +850,7 @@ class Tide(private val service: AccessibilityService) {
             }
             val audio = service.getSystemService(AudioManager::class.java)
             val quiet = audio.ringerMode != AudioManager.RINGER_MODE_NORMAL
-            val each = (wide - dp(24f)) / 4
+            val each = (wide - dp(32f)) / 5
             fun at(i: Int) = RectF(x + i * (each + dp(8f)), y, x + i * (each + dp(8f)) + each, y + dp(40f))
             chip(canvas, at(0), "Torch", torch.on) { torch.toggle(); main.postDelayed({ invalidate() }, 200) }
             chip(canvas, at(1), if (quiet) "Silent" else "Sound", quiet) {
@@ -862,6 +862,15 @@ class Tide(private val service: AccessibilityService) {
                 try { service.startActivity(Intent(service, NotesActivity::class.java).putExtra("mode", "quick").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) {}
             }
             chip(canvas, at(3), "Controls", false) { close(); VyomPlusA11y.instance?.openPulled(false) }
+            chip(canvas, at(4), "", false) { close(); Vani.show(service) }
+            at(4).let { box ->
+                val cx = box.centerX(); val cy = box.centerY(); val u = dp(11f)
+                paint.color = -1; paint.style = Paint.Style.FILL
+                canvas.drawCircle(cx, cy, u * .3f, paint); canvas.drawCircle(cx + u * .86f, cy - u * .72f, u * .2f, paint)
+                paint.style = Paint.Style.STROKE; paint.strokeWidth = dp(1.7f)
+                canvas.save(); canvas.rotate(-30f, cx, cy); canvas.drawOval(cx - u * 1.15f, cy - u * .55f, cx + u * 1.15f, cy + u * .55f, paint); canvas.restore()
+                paint.style = Paint.Style.FILL
+            }
             y += dp(52f)
             canvas.words(paint, "Notifications", x, y + dp(18f), 14f, -1, wide / 2, bold = true)
             if (list.isNotEmpty()) {

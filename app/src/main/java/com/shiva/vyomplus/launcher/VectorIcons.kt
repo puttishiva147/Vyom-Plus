@@ -1,5 +1,6 @@
 package com.shiva.vyomplus.launcher
 
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -23,7 +24,7 @@ val ICON_KEYS = listOf(
 
 /** Glyphs used by controls. They are drawn by the same pen but are not offered as folder icons. */
 private val CONTROL_KEYS = setOf(
-    "settings", "wifi", "bluetooth", "data", "airplane", "torch", "rotation", "dnd", "ringer", "location", "saver",
+    "vani", "settings", "wifi", "bluetooth", "data", "airplane", "torch", "rotation", "dnd", "ringer", "location", "saver",
     "theme", "display", "sound", "screenshot", "lock", "recents", "power", "shade", "hotspot", "cast", "nfc", "tv",
     "edit", "search", "camera", "close", "prev", "next", "playSolid", "pause", "sun", "bell", "alarm",
 )
@@ -59,6 +60,11 @@ fun VIcon(key: String, tint: Color, size: Dp, modifier: Modifier = Modifier) {
         }, tint)
 
         when (if (key in CONTROL_KEYS) key else vectorIconKey(key)) {
+            "vani" -> {
+                dot(.5f, .5f, .15f)
+                rotate(-30f) { drawOval(tint, at(.06f, .29f), Size(.88f * w, .42f * h), style = style) }
+                dot(.84f, .22f, .085f)
+            }
             "settings" -> {
                 // An eight-tooth gear with a hub.
                 val gear = Path()

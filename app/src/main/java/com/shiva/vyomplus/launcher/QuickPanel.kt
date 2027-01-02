@@ -73,7 +73,7 @@ private val DEFAULT_TILES = listOf(
 )
 
 /** Drawn marks for tiles that have none of their own. */
-private val ICON_OF = mapOf("vani" to "chat", "record" to "screenshot", "dark" to "theme", "night" to "sun", "datasaver" to "data", "share" to "cast", "qr" to "apps",
+private val ICON_OF = mapOf("record" to "screenshot", "dark" to "theme", "night" to "sun", "datasaver" to "data", "share" to "cast", "qr" to "apps",
     "silent" to "bell", "modes" to "dnd", "alarms" to "alarm", "extradim" to "sun", "cleaner" to "sound", "pulse" to "sun", "onehand" to "shade", "focus" to "dnd",
     "camaccess" to "camera", "micaccess" to "chat", "caption" to "chat", "security" to "security", "colorfix" to "theme", "invert" to "theme", "font" to "education",
     "hearing" to "sound", "speak" to "chat", "devices" to "tools", "wallet" to "finance", "storage" to "folder", "calc" to "tools", "song" to "music", "search" to "search",

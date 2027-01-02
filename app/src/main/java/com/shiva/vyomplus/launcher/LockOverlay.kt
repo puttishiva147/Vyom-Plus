@@ -101,6 +101,7 @@ class LockOverlay(private val service: AccessibilityService, private val onGone:
     private class Waiting(val app: String?, val then: PendingIntent?, val at: Long)
 
     companion object {
+        val vaniAsked = androidx.compose.runtime.mutableIntStateOf(0)
         private var shared: AppRepo? = null
         private var after: Waiting? = null
 
@@ -189,6 +190,9 @@ class LockOverlay(private val service: AccessibilityService, private val onGone:
             ).also { it.start("en-IN") }
         }
         // It thinks, says okay, and then acts.
+        // The volume buttons ask for it from outside.
+        val asked = remember { vaniAsked.intValue }
+        LaunchedEffect(vaniAsked.intValue) { if (vaniAsked.intValue != asked) callVani() }
         LaunchedEffect(order) {
             val words = order ?: return@LaunchedEffect
             kotlinx.coroutines.delay(420); mood = VaniMood.SPEAKING; VaniVoice.say(service, "Okay")
@@ -209,9 +213,6 @@ class LockOverlay(private val service: AccessibilityService, private val onGone:
                 Spacer(Modifier.height(10.dp))
                 Text("Tap to close", color = Color(0xFFA0A0AA), fontSize = 12.sp)
             }
-        }
-        else if (LP.vaniLock) Box(Modifier.fillMaxSize().zIndex(5f).padding(bottom = 96.dp), contentAlignment = Alignment.BottomCenter) {
-            VaniOrb(VaniMood.IDLE, 0f, LocalAccent.current, Modifier.size(84.dp).clip(androidx.compose.foundation.shape.CircleShape).clickable { callVani() })
         }
         Box(
             Modifier.fillMaxSize().blur(if (hearing != null) 20.dp else 0.dp).pointerInput(Unit) {
@@ -234,7 +235,7 @@ class LockOverlay(private val service: AccessibilityService, private val onGone:
                     onDragCancel = { pulled = 0f },
                 ) { change, amount -> change.consume(); pulled += amount; trail.add(change.position) }
             }.pointerInput(Unit) {
-                detectTapGestures(onDoubleTap = {
+                detectTapGestures(onLongPress = { if (LP.vaniLock) callVani() }, onDoubleTap = {
                     if (LockStore.option(service, "doubletap", 1) == 1 && Build.VERSION.SDK_INT >= 28)
                         service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN)
                 })
@@ -361,6 +362,7 @@ class UnlockActivity : Activity() {
     }
 
     companion object {
+        val vaniAsked = androidx.compose.runtime.mutableIntStateOf(0)
         const val APP = "app"
         var pending: PendingIntent? = null
 

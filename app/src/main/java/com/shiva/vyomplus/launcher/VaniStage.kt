@@ -22,7 +22,7 @@ import kotlin.math.sin
 enum class VaniMood { IDLE, LISTENING, THINKING, SPEAKING, DOING }
 
 /** Vani's light: cool glass with one warm note. */
-val VANI_COLOURS = listOf(Color(0xFF5AD7FF), Color(0xFF7B7CFF), Color(0xFFC58BFF), Color(0xFFFF8FB8), Color(0xFF7CF0D4))
+val VANI_COLOURS = listOf(Color(0xFF5B8CFF), Color(0xFF7C7CF8), Color(0xFF9D8CFF), Color(0xFF6FA8FF), Color(0xFF4F6BE8))
 
 /** One colour from the ring of colours, [at] going round once from 0 to 1. */
 private fun hue(at: Float): Color {

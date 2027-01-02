@@ -337,7 +337,7 @@ private val Page.icon: String get() = when (this) {
     Page.LIBRARY -> "apps"; Page.LIBFOLDERS -> "folder"; Page.HOME -> "display"; Page.HOMEFOLDERS -> "folder"
     Page.DOCK -> "shade"; Page.WIDGETS -> "edit"; Page.THEME -> "theme"; Page.CLOCK -> "alarm"; Page.LOCK -> "lock"
     Page.KEYPAD -> "security"; Page.ICONS -> "media"; Page.EFFECTS -> "sun"; Page.GESTURES -> "rotation"
-    Page.DROP -> "bell"; Page.ORBIT -> "recents"; Page.STREAM -> "shade"; Page.VANI -> "sound"
+    Page.DROP -> "bell"; Page.ORBIT -> "recents"; Page.STREAM -> "shade"; Page.VANI -> "vani"
     Page.PANEL -> "settings"; Page.PRIVACY -> "security"; Page.TRANSPARENCY -> "search"; Page.PROFILES -> "people"
     Page.ACCESS -> "bell"; Page.BACKUP -> "data"; Page.ABOUT -> "people"
 }
@@ -1139,7 +1139,7 @@ private fun VaniPage() {
         Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(accent.copy(alpha = .45f), Color(0xFF14141B)))).padding(22.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        VIcon("sound", Color.White, 40.dp)
+        VIcon("vani", Color.White, 44.dp)
         Mono("Vyom Vani", Color.White, 24)
         Mono("Your voice is the remote for this phone", Color(0xFFD0D0DA), 12)
         VxButton("Talk to Vani", Modifier.fillMaxWidth(), accent = true) { Vani.show(ctx) }
@@ -1150,9 +1150,9 @@ private fun VaniPage() {
     }
     Card("Activation") {
         Toggle("Open with both volume buttons", "vaniKeys", LP.vaniKeys)
-        Toggle("Vani button on the lock screen", "vaniLock", LP.vaniLock)
+        Toggle("Hold the lock screen to call Vani", "vaniLock", LP.vaniLock)
         Toggle("Vani answers aloud", "vaniSpeak", LP.vaniSpeak)
-        Note("Hold the middle of the status bar.\nDraw a large V on the lock screen.\nQuick settings: the Vyom Vani tile.\nVyom Orbit sidebar: Vyom Vani or Live cursor.\nVyom+ Keyboard: the V button.")
+        Note("Hold the middle of the status bar.\nLock screen: hold an empty spot, press both volume buttons, or draw a large V.\nQuick settings: the Vyom Vani tile.\nVyom Orbit sidebar: Vyom Vani or Live cursor.\nVyom+ Keyboard and the notch panel: the Vani button.")
     }
     Card("Things to say") {
         Note("Open WhatsApp · Play Kesariya on Spotify · Type see you soon · Send on my way · Wi-Fi off · Volume 50 · Timer 5 minutes · Scroll down")

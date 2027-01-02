@@ -209,7 +209,10 @@ object Vani {
 
     fun show(ctx: Context) {
         if (VaniCursor.active) return VaniCursor.stop()
-        if (ctx.getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked) return
+        if (ctx.getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked) {
+            if (VyomPlusA11y.instance?.lockShown == true) LockOverlay.vaniAsked.intValue++
+            return
+        }
         // A soft copy of what is on screen is taken first, to float over.
         val service = VyomPlusA11y.instance ?: return open(ctx, Intent(ctx, VaniActivity::class.java))
         Frost.capture(service)

@@ -53,7 +53,7 @@ fun VaniAurora(level: Float, modifier: Modifier) {
         // Wide faint strokes under a fine bright one make the glow.
         for ((wide, strength) in listOf(46f to .05f, 30f to .08f, 18f to .13f, 9f to .24f, 2.5f to .95f)) {
             val w = wide.dp.toPx() * if (wide > 3f) swell else 1f
-            drawRoundRect(sweep, Offset.Zero, size, corner, Stroke(w), alpha = strength * arrive)
+            drawRoundRect(sweep, Offset.Zero, size, corner, alpha = strength * arrive, style = Stroke(w))
         }
     }
 }

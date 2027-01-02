@@ -58,6 +58,9 @@ private val SLIPS = ("teh:the adn:and nad:and hte:the taht:that thier:their reci
     "youre:you're thats:that's whats:what's plz:please pls:please wich:which becuase:because beacuse:because definately:definitely seperate:separate occured:occurred untill:until " +
     "tommorow:tomorrow tommorrow:tomorrow freind:friend beleive:believe wierd:weird alot:a\u00a0lot backround:background proper:proper nhi:nahi").split(' ').associate { it.substringBefore(':') to it.substringAfter(':').replace('\u00a0', ' ') }
 
+/** The emoji sets are shown by drawn marks, not by emoji. */
+private val EMOJI_MARKS = mapOf("🕘" to "clock", "😀" to "smile", "👍" to "thumb", "❤️" to "heart", "🐶" to "paw", "🍎" to "apple", "🚗" to "car", "💡" to "bulb", "🏁" to "flag")
+
 class VyomKeyboard : InputMethodService() {
     private var keys: Board? = null
     private var voice: VoiceController? = null
@@ -339,6 +342,15 @@ private class Board(private val ime: VyomKeyboard) : View(ime) {
             "clips" -> { round(-.72f, -.75f, .72f, 1f, .2f); round(-.32f, -1f, .32f, -.55f, .12f); m(-.35f, 0f); l(.35f, 0f); m(-.35f, .45f); l(.2f, .45f) }
             "edit" -> { m(-1f, 0f); l(1f, 0f); m(0f, -1f); l(0f, 1f); m(-.7f, -.3f); l(-1f, 0f); l(-.7f, .3f); m(.7f, -.3f); l(1f, 0f); l(.7f, .3f); m(-.3f, -.7f); l(0f, -1f); l(.3f, -.7f); m(-.3f, .7f); l(0f, 1f); l(.3f, .7f) }
             "mic" -> { round(-.35f, -1f, .35f, .2f, .35f); canvas.drawArc(cx - u * .7f, cy - u * .7f, cx + u * .7f, cy + u * .55f, 0f, 180f, false, stroke); m(0f, .55f); l(0f, 1f) }
+            "clock" -> { ring(0f, 0f, .95f); m(0f, -.55f); l(0f, 0f); l(.45f, .25f) }
+            "smile" -> { ring(0f, 0f, .95f); dot(-.35f, -.3f); dot(.35f, -.3f); canvas.drawArc(cx - u * .5f, cy - u * .35f, cx + u * .5f, cy + u * .55f, 20f, 140f, false, stroke) }
+            "thumb" -> { round(-1f, -.1f, -.55f, .9f, .1f); m(-.55f, 0f); l(-.1f, -.95f); l(.2f, -.8f); l(.05f, -.2f); l(.95f, -.2f); l(.7f, .9f); l(-.55f, .9f) }
+            "heart" -> { p.moveTo(cx, cy + u * .85f); p.cubicTo(cx - u * 1.5f, cy - u * .1f, cx - u * .6f, cy - u * 1.2f, cx, cy - u * .35f); p.cubicTo(cx + u * .6f, cy - u * 1.2f, cx + u * 1.5f, cy - u * .1f, cx, cy + u * .85f) }
+            "paw" -> { ring(0f, .4f, .42f); ring(-.75f, -.15f, .2f); ring(-.3f, -.65f, .2f); ring(.3f, -.65f, .2f); ring(.75f, -.15f, .2f) }
+            "apple" -> { ring(0f, .2f, .72f); m(0f, -.52f); l(.1f, -.95f); m(.1f, -.75f); l(.55f, -.95f) }
+            "car" -> { round(-1f, -.15f, 1f, .55f, .2f); m(-.7f, -.15f); l(-.4f, -.7f); l(.4f, -.7f); l(.7f, -.15f); ring(-.55f, .65f, .2f); ring(.55f, .65f, .2f) }
+            "bulb" -> { ring(0f, -.25f, .65f); m(-.3f, .65f); l(.3f, .65f); m(-.22f, .95f); l(.22f, .95f) }
+            "flag" -> { m(-.7f, 1f); l(-.7f, -.9f); l(.8f, -.9f); l(.45f, -.4f); l(.8f, .1f); l(-.7f, .1f) }
             // Vyom Vani's own mark: a V inside an orbit, with its spark.
             "vani" -> {
                 paint.color = LP.accentColor.toArgb(); canvas.drawCircle(cx, cy, u * 1.3f, paint)
@@ -476,7 +488,8 @@ private class Board(private val ime: VyomKeyboard) : View(ime) {
         labels.forEachIndexed { i, label ->
             val box = RectF(i * unit, bottom, (i + 1) * unit, height - dp(8f))
             if (panel == Panel.EMOJI && i == emojiTab + 1) { paint.style = Paint.Style.FILL; paint.color = accent; canvas.drawRoundRect(box, dp(14f), dp(14f), paint) }
-            if (label == "⌫") icon(canvas, "back", box.centerX(), box.centerY(), ink) else text(canvas, label, box, if (label.length > 2) 14f else 18f, ink)
+            if (label == "⌫") icon(canvas, "back", box.centerX(), box.centerY(), ink) else (EMOJI_MARKS[label]?.let { icon(canvas, it, box.centerX(), box.centerY(), if (panel == Panel.EMOJI && i == emojiTab + 1) onColor(LP.accentColor).toArgb() else ink) }
+                ?: false).let { drawn -> if (!drawn) text(canvas, label, box, if (label.length > 2) 14f else 18f, ink) }
             cells.add(box to "nav:$label")
         }
     }

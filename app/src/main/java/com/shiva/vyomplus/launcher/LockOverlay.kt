@@ -202,6 +202,7 @@ class LockOverlay(private val service: AccessibilityService, private val onGone:
             Modifier.fillMaxSize().zIndex(6f).background(Color(0x99000000)).pointerInput(Unit) { detectTapGestures { hush() } },
             contentAlignment = Alignment.Center,
         ) {
+            VaniAurora(loud, Modifier.fillMaxSize())
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 VaniOrb(mood, loud, LocalAccent.current, Modifier.size(280.dp))
                 Text(said, color = Color.White, fontSize = 22.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(horizontal = 28.dp))

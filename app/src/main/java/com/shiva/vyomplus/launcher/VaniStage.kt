@@ -20,6 +20,26 @@ import kotlin.math.sin
 
 enum class VaniMood { IDLE, LISTENING, THINKING, SPEAKING, DOING }
 
+/** Vani's own bright colours, whatever the theme of the launcher is. */
+val VANI_COLOURS = listOf(Color(0xFF00E5FF), Color(0xFFFF2D9A), Color(0xFF8B5CFF), Color(0xFFFFB020), Color(0xFF2BFF9E))
+
+/** Northern lights: big soft colours drifting behind Vani, rising higher with the voice. */
+@Composable
+fun VaniAurora(level: Float, modifier: Modifier) {
+    var time by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(Unit) { while (true) withFrameMillis { time = it } }
+    val loud by androidx.compose.animation.core.animateFloatAsState(level, label = "aurora")
+    Canvas(modifier) {
+        val t = time / 1000f
+        VANI_COLOURS.forEachIndexed { i, colour ->
+            val x = size.width * (.5f + .48f * sin(t * (.35f + i * .07f) + i * 1.9f))
+            val y = size.height * (.72f + .2f * cos(t * (.5f + i * .05f) + i * 2.6f) - loud * .12f)
+            val r = size.width * (.52f + .12f * sin(t * .9f + i) + loud * .18f)
+            drawCircle(Brush.radialGradient(listOf(colour.copy(alpha = .55f), colour.copy(alpha = .18f), Color.Transparent), Offset(x, y), r), r, Offset(x, y))
+        }
+    }
+}
+
 /** A living orb: it breathes, ripples with your voice, spins while thinking, talks in waves and bursts when it acts. */
 @Composable
 fun VaniOrb(mood: VaniMood, level: Float, accent: Color, modifier: Modifier) {
@@ -32,9 +52,9 @@ fun VaniOrb(mood: VaniMood, level: Float, accent: Color, modifier: Modifier) {
         val r = size.minDimension / 2
         val breathe = (sin(t * 2f) + 1f) / 2f
         val energy = when (mood) { VaniMood.LISTENING -> .25f + loud; VaniMood.SPEAKING -> .35f + .35f * sin(t * 11f) * sin(t * 5f); VaniMood.THINKING -> .15f; VaniMood.DOING -> .5f; else -> .08f + breathe * .06f }
-        drawCircle(Brush.radialGradient(listOf(accent.copy(alpha = .35f + energy * .25f), Color.Transparent), center, r), r)
+        drawCircle(Brush.radialGradient(listOf(VANI_COLOURS[2].copy(alpha = .55f + energy * .3f), VANI_COLOURS[0].copy(alpha = .22f), Color.Transparent), center, r), r)
         // Three liquid rings, each wobbling at its own pace; the voice makes them wilder.
-        val colours = listOf(accent, Color(0xFF6E9BFF), Color(0xFFA77BFF))
+        val colours = VANI_COLOURS.take(3)
         colours.forEachIndexed { k, colour ->
             val path = Path()
             val base = r * (.46f + k * .045f)
@@ -46,10 +66,12 @@ fun VaniOrb(mood: VaniMood, level: Float, accent: Color, modifier: Modifier) {
                 if (i == 0) path.moveTo(p.x, p.y) else path.lineTo(p.x, p.y)
             }
             path.close()
-            drawPath(path, colour.copy(alpha = .8f - k * .15f), style = Stroke(r * .018f))
+            drawPath(path, colour.copy(alpha = .22f))
+            drawPath(path, colour.copy(alpha = .35f), style = Stroke(r * .07f))
+            drawPath(path, colour, style = Stroke(r * .026f))
         }
         val core = r * (.30f + energy * .06f)
-        drawCircle(Brush.radialGradient(listOf(Color.White, accent, accent.copy(alpha = .55f)), center + Offset(cos(t) * core * .25f, sin(t * 1.3f) * core * .25f), core * 1.35f), core)
+        drawCircle(Brush.radialGradient(listOf(Color.White, VANI_COLOURS[0], VANI_COLOURS[2], VANI_COLOURS[1]), center + Offset(cos(t) * core * .25f, sin(t * 1.3f) * core * .25f), core * 1.35f), core)
         when (mood) {
             VaniMood.THINKING -> for (k in 0..2) drawArc(
                 colours[k], t * (220f + k * 70f) + k * 120f, 70f, false, center - Offset(r * (.66f + k * .08f), r * (.66f + k * .08f)),
@@ -80,7 +102,7 @@ fun VaniOrb(mood: VaniMood, level: Float, accent: Color, modifier: Modifier) {
         for (i in 0 until 22) {
             val a = t * (.25f + (i % 4) * .08f) + i * 2.39f
             val d = r * (.7f + (i % 7) * .04f + energy * .05f)
-            drawCircle((if (i % 3 == 0) Color.White else accent).copy(alpha = .25f + .35f * ((sin(t * 2 + i) + 1) / 2)), r * .012f, center + Offset(cos(a) * d, sin(a) * d))
+            drawCircle((if (i % 3 == 0) Color.White else VANI_COLOURS[i % 5]).copy(alpha = .55f + .45f * ((sin(t * 2 + i) + 1) / 2)), r * .018f, center + Offset(cos(a) * d, sin(a) * d))
         }
     }
 }

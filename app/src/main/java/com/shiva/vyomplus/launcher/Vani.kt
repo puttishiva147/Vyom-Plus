@@ -139,7 +139,8 @@ class VaniActivity : androidx.activity.ComponentActivity() {
         val mood = working ?: if (listening) VaniMood.LISTENING else VaniMood.IDLE
         Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { finish() } }) {
             Frost.current?.let { Image(it, null, Modifier.fillMaxSize().graphicsLayer { alpha = up.coerceIn(0f, 1f) }, contentScale = androidx.compose.ui.layout.ContentScale.FillBounds) }
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x80000000), Color(0x99000000), Color(0xE6050508)))))
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x33100830), Color(0x661A0B45), Color(0xB3140A38)))))
+            VaniAurora(level, Modifier.fillMaxSize().graphicsLayer { alpha = up.coerceIn(0f, 1f) })
             Box(
                 Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(18.dp).size(42.dp).clip(CircleShape).background(Color(0x26FFFFFF)).clickable {
                     open(this@VaniActivity, Intent(this@VaniActivity, HomeActivity::class.java).putExtra("vani_open", "vani")); finish()
@@ -149,17 +150,17 @@ class VaniActivity : androidx.activity.ComponentActivity() {
                 Modifier.fillMaxSize().navigationBarsPadding().imePadding().padding(horizontal = 20.dp, vertical = 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom,
             ) {
-                Text(text.ifBlank { "What should I do?" }, color = Color.White, fontSize = 26.sp, textAlign = TextAlign.Center, maxLines = 4, lineHeight = 32.sp)
+                Text(text.ifBlank { "What should I do?" }, color = Color.White, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 28.sp, textAlign = TextAlign.Center, maxLines = 4, lineHeight = 32.sp)
                 Spacer(Modifier.height(8.dp))
-                Text(status, color = if (mood != VaniMood.IDLE) accent else Color(0xFFB0B0BC), fontSize = 13.sp, textAlign = TextAlign.Center)
+                Text(status, color = if (mood != VaniMood.IDLE) VANI_COLOURS[0] else Color.White, fontSize = 13.sp, textAlign = TextAlign.Center)
                 VaniOrb(
                     mood, level, accent,
                     Modifier.size(270.dp).graphicsLayer { val k = .3f + .7f * up; scaleX = k; scaleY = k; alpha = up.coerceIn(0f, 1f) }
                         .clip(CircleShape).clickable { if (listening) quiet() else listen() },
                 )
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("open app library", "torch on", "play music", "wifi off", "screenshot", "lock phone").forEach { command ->
-                        Text(command, color = Color.White, fontSize = 12.sp, modifier = Modifier.clip(CircleShape).background(Color(0x1FFFFFFF)).clickable { go(listOf(command)) }.padding(horizontal = 14.dp, vertical = 9.dp))
+                    listOf("open app library", "torch on", "play music", "wifi off", "screenshot", "lock phone").forEachIndexed { i, command ->
+                        Text(command, color = Color.White, fontSize = 12.sp, modifier = Modifier.clip(CircleShape).background(VANI_COLOURS[i % 5].copy(alpha = .3f)).border(1.dp, VANI_COLOURS[i % 5], CircleShape).clickable { go(listOf(command)) }.padding(horizontal = 14.dp, vertical = 9.dp))
                     }
                 }
                 Spacer(Modifier.height(12.dp))
@@ -171,8 +172,8 @@ class VaniActivity : androidx.activity.ComponentActivity() {
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go), keyboardActions = KeyboardActions(onGo = { go(listOf(text)) }),
                         decorationBox = { field -> if (text.isEmpty()) Text("Type a command", color = Color(0xFFA0A0AA), fontSize = 15.sp); field() },
                     )
-                    Box(Modifier.height(48.dp).clip(CircleShape).background(accent).clickable { live() }.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
-                        Text("Live cursor", color = onColor(accent), fontSize = 13.sp)
+                    Box(Modifier.height(48.dp).clip(CircleShape).background(Brush.horizontalGradient(listOf(VANI_COLOURS[1], VANI_COLOURS[2]))).clickable { live() }.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+                        Text("Live cursor", color = Color.White, fontSize = 13.sp)
                     }
                 }
             }

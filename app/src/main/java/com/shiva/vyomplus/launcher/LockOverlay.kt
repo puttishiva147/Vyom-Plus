@@ -204,17 +204,16 @@ class LockOverlay(private val service: AccessibilityService, private val onGone:
         LaunchedEffect(hearing) { if (hearing != null && order == null) { kotlinx.coroutines.delay(9000); hush() } }
         val said = hearing
         if (said != null) Box(
-            Modifier.fillMaxSize().zIndex(6f).pointerInput(Unit) { detectTapGestures { hush() } },
+            Modifier.fillMaxSize().zIndex(6f).background(Color(0xE6070812)).pointerInput(Unit) { detectTapGestures { hush() } },
             contentAlignment = Alignment.BottomCenter,
         ) {
             Column(
-                Modifier.padding(horizontal = 12.dp, vertical = 40.dp).fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(28.dp))
-                    .background(Color(0xFA121318)).padding(18.dp),
+                Modifier.padding(horizontal = 24.dp, vertical = 40.dp).fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(said, color = Color.White, fontSize = 17.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 Spacer(Modifier.height(12.dp))
-                VaniWave(mood, loud, LocalAccent.current, Modifier.fillMaxWidth().height(34.dp))
+                VaniCore(mood, loud, Modifier.fillMaxWidth().height(260.dp))
             }
         }
         Box(

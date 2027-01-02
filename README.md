@@ -157,6 +157,7 @@ QR scanning uses Google Play services' code scanner (`play-services-code-scanner
 - 0.36.1: the notch card is large enough to hide the system popup; a setting keeps it compact instead.
 - 0.37.0: Vyom Drop and Vyom Orbit have their own settings pages, as does the notification panel; see-through notification panel with Clear all; tap the notch to open; system shade sent away more firmly.
 - 0.37.1: the panels can be pulled from just below the status bar, where the system shade does not listen.
+- 0.56.0: Vani is full screen on blurred glass with a new animated form; the live cursor shares her colours.
 - 0.55.2: the lock no longer returns while a correct PIN is still unlocking; it is drawn after the screen is dark.
 - 0.55.1: a pull the phone takes away from Vyom+ now opens Vyom+ at once.
 - 0.55.0: much lighter on the phone (no repeated screenshots or window reads); no Vyom lock when the phone itself did not lock; Hindi or English speech; screen-aware suggestions; a brighter cursor with a tile and key shortcut; notch player buttons no longer overlap.

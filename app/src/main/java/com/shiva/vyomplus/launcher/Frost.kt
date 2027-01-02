@@ -45,21 +45,21 @@ object Frost {
     }
 
     /** One blurred copy of what is on screen now, for a window that draws its own glass. */
-    fun shot(service: AccessibilityService, done: (Bitmap) -> Unit) {
-        if (Build.VERSION.SDK_INT < 30) return
+    fun shot(service: AccessibilityService, done: (Bitmap) -> Unit, failed: () -> Unit = {}) {
+        if (Build.VERSION.SDK_INT < 30) return failed()
         try {
             service.takeScreenshot(Display.DEFAULT_DISPLAY, service.mainExecutor, object : AccessibilityService.TakeScreenshotCallback {
                 override fun onSuccess(shot: AccessibilityService.ScreenshotResult) {
                     val buffer = shot.hardwareBuffer
                     try {
-                        val full = Bitmap.wrapHardwareBuffer(buffer, shot.colorSpace)?.copy(Bitmap.Config.ARGB_8888, false) ?: return
+                        val full = Bitmap.wrapHardwareBuffer(buffer, shot.colorSpace)?.copy(Bitmap.Config.ARGB_8888, false) ?: return failed()
                         done(blurred(full))
                         full.recycle()
-                    } catch (e: Exception) { com.shiva.vyomplus.Health.note(service, "glass", e) } finally { buffer.close() }
+                    } catch (e: Exception) { com.shiva.vyomplus.Health.note(service, "glass", e); failed() } finally { buffer.close() }
                 }
-                override fun onFailure(error: Int) {}
+                override fun onFailure(error: Int) { failed() }
             })
-        } catch (e: Exception) { com.shiva.vyomplus.Health.note(service, "glass", e) }
+        } catch (e: Exception) { com.shiva.vyomplus.Health.note(service, "glass", e); failed() }
     }
 
     private fun blurred(full: Bitmap): Bitmap {

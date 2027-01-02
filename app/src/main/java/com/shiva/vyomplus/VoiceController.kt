@@ -22,6 +22,8 @@ class VoiceController(
     private val onLevel: (Float) -> Unit,
     /** [on] is false once listening has ended for good; [problem] then says why, if anything went wrong. */
     private val onState: (on: Boolean, problem: String?) -> Unit,
+    /** One long session where the phone's speech service can, so the microphone does not blink between sentences. */
+    private val steady: Boolean = false,
 ) {
     private var rec: SpeechRecognizer? = null
     private var lang = "en-IN"
@@ -29,6 +31,8 @@ class VoiceController(
     private var failures = 0
     private var muted = false
     private var partial = ""
+    private var silences = 0
+    private var hushed = false
     private val main = Handler(Looper.getMainLooper())
     private val again = Runnable { listen() }
     private val audio = ctx.getSystemService(AudioManager::class.java)
@@ -41,6 +45,8 @@ class VoiceController(
         failures = 0
         // The service beeps at every restart; the phone is kept quiet unless something is playing on it.
         if (!audio.isMusicActive && !audio.isStreamMute(AudioManager.STREAM_MUSIC)) { audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_MUTE, 0); muted = true }
+        silences = 0
+        if (steady && !audio.isStreamMute(AudioManager.STREAM_SYSTEM)) try { audio.adjustStreamVolume(AudioManager.STREAM_SYSTEM, AudioManager.ADJUST_MUTE, 0); hushed = true } catch (e: SecurityException) {}
         onState(true, null)
         listen()
     }
@@ -62,7 +68,8 @@ class VoiceController(
                     .putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang)
                     // A short pause in the middle of a sentence should not end it.
                     .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1600L)
-                    .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1600L),
+                    .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1600L)
+                    .apply { if (steady && android.os.Build.VERSION.SDK_INT >= 33) putExtra(RecognizerIntent.EXTRA_SEGMENTED_SESSION, RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS) },
             )
         } catch (e: Exception) { end(tr("The microphone did not start")) }
     }
@@ -78,7 +85,12 @@ class VoiceController(
             if (!on) return
             // Words already heard are kept even when the service gives up on the sentence.
             if (partial.isNotBlank()) { val kept = partial; partial = ""; onFinal(listOf(kept)); failures = 0; later(150); return }
-            if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) { failures = 0; later(150); return }
+            if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
+                failures = 0
+                // The keyboard gives up quietly after a long silence instead of restarting for ever.
+                if (steady && ++silences >= 4) { stop(); onState(false, null) } else later(150)
+                return
+            }
             if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) { end(tr("Microphone permission is missing")); return }
             // Busy or dropped service: start afresh, and give up only if it keeps failing.
             rec?.destroy(); rec = null
@@ -92,9 +104,16 @@ class VoiceController(
             if (heard.isNotEmpty()) onFinal(heard)
             later(150)
         }
+        override fun onSegmentResults(segmentResults: Bundle) {
+            if (!on) return
+            partial = ""; silences = 0; failures = 0
+            val heard = segmentResults.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty()
+            if (heard.isNotEmpty()) onFinal(heard)
+        }
+        override fun onEndOfSegmentedSession() { if (on) later(100) }
         override fun onPartialResults(partialResults: Bundle?) {
             val t = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-            if (!t.isNullOrBlank()) { partial = t; onPartial(t) }
+            if (!t.isNullOrBlank()) { partial = t; silences = 0; onPartial(t) }
         }
     }
 
@@ -104,6 +123,7 @@ class VoiceController(
         main.removeCallbacks(again)
         try { rec?.destroy() } catch (e: Exception) { /* already gone */ }
         rec = null
+        if (hushed) { try { audio.adjustStreamVolume(AudioManager.STREAM_SYSTEM, AudioManager.ADJUST_UNMUTE, 0) } catch (e: SecurityException) {}; hushed = false }
         if (muted) { audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_UNMUTE, 0); muted = false }
         WakeService.holdUntil = 0
     }

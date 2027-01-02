@@ -36,6 +36,13 @@ class VyomPlusA11y : AccessibilityService() {
         val screen = IntentFilter().apply { addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_USER_PRESENT) }
         ContextCompat.registerReceiver(this, screenEvents, screen, ContextCompat.RECEIVER_NOT_EXPORTED)
         listening = true
+        // A sidebar arranged before Vani was on it gets it once.
+        guarded("orb vani") {
+            if (!LP.orbVani) {
+                if (LP.orbItems.isNotEmpty()) LP.putString("orbItems", LP.orbItems + ",vani,cursor")
+                LP.putBool("orbVani", true)
+            }
+        }
         syncOrb()
         syncTide()
         syncPull()

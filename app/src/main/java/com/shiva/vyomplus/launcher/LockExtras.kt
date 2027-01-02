@@ -175,7 +175,7 @@ private fun Battery(level: Int, charging: Boolean, ink: Color) {
 private class Track(val title: String, val artist: String, val art: Bitmap?, val playing: Boolean, val controller: MediaController)
 
 private fun track(ctx: Context): Track? = try {
-    val sessions = ctx.getSystemService(MediaSessionManager::class.java).getActiveSessions(ComponentName(ctx, NotifListener::class.java))
+    val sessions = ctx.getSystemService(MediaSessionManager::class.java).getActiveSessions(ComponentName(ctx, NotifListener::class.java)).filter { it.alive() }
     // A TV or speaker session counts even when it says little about what is playing.
     fun remote(m: MediaController) = m.playbackInfo?.playbackType == MediaController.PlaybackInfo.PLAYBACK_TYPE_REMOTE
     val c = sessions.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }

@@ -28,8 +28,9 @@ val ORB_ACTIONS = listOf(
     OrbAction("back", "Back"), OrbAction("home", "Home"), OrbAction("recents", "Recents"), OrbAction("notifications", "Alerts"),
     OrbAction("settings", "Controls"), OrbAction("screenshot", "Capture", 28), OrbAction("lock", "Lock", 28), OrbAction("torch", "Torch"),
     OrbAction("power", "Power"), OrbAction("camera", "Camera"), OrbAction("space", "My Space"), OrbAction("tv", "TV remote"),
+    OrbAction("vani", "Vyom Vani"), OrbAction("cursor", "Live cursor"),
 )
-const val ORB_MAX = 14
+const val ORB_MAX = 16
 private val ORB_SECTIONS = listOf("Navigate", "Tools", "Apps", "Notes")
 
 /** The wheel's sections in their saved order; false means hidden. */
@@ -164,7 +165,7 @@ class Orb(private val service: AccessibilityService) {
             try { Spoke(pkg, pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString(), pm.getApplicationIcon(pkg)) } catch (e: Exception) { null }
         }
         val every = listOf(
-            Wheel("Navigate", actions("back", "home", "recents", "settings", "notifications")),
+            Wheel("Navigate", actions("back", "home", "recents", "settings", "notifications", "vani", "cursor")),
             Wheel("Tools", actions("screenshot", "lock", "torch", "power", "camera", "tv", "space")),
             Wheel("Apps", apps),
             Wheel("Notes", listOf(Spoke("quick", "Quick note"), Spoke("create", "New note"), Spoke("voice", "Voice note"), Spoke("saved", "Saved notes"), Spoke("recent", "Recent notes"))),
@@ -212,6 +213,8 @@ class Orb(private val service: AccessibilityService) {
             "lock" -> if (Build.VERSION.SDK_INT >= 28) AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN else return
             "power" -> AccessibilityService.GLOBAL_ACTION_POWER_DIALOG
             "torch" -> { torch.toggle(); return }
+            "vani" -> { button?.postDelayed({ Vani.show(service) }, 120); return }
+            "cursor" -> { button?.postDelayed({ VaniCursor.start(service) }, 180); return }
             "camera" -> {
                 val usual = service.packageManager.resolveActivity(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA), 0)?.activityInfo?.packageName
                 // A locked camera app still asks for the PIN.

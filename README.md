@@ -157,6 +157,7 @@ QR scanning uses Google Play services' code scanner (`play-services-code-scanner
 - 0.36.1: the notch card is large enough to hide the system popup; a setting keeps it compact instead.
 - 0.37.0: Vyom Drop and Vyom Orbit have their own settings pages, as does the notification panel; see-through notification panel with Clear all; tap the notch to open; system shade sent away more firmly.
 - 0.37.1: the panels can be pulled from just below the status bar, where the system shade does not listen.
+- 0.49.0: the live cursor strolls and follows "go up", "go to Search", "tap this"; Vani has its own full screen and settings page and sits in the sidebar; hold a tile for its settings; closed apps leave no player behind; keyboard voice typing stays on.
 - 0.48.0: drag the live cursor with a finger; Vani plays songs by name; draw a V on the lock screen to speak; more quick settings tiles with search; cleared notifications leave the status bar; nothing is drawn while the screen is off; new Vani mark on the keyboard.
 - 0.47.0: cursor arrives with particles and a shockwave on a frosted bar; keyboard auto-correction (delete undoes it) and better voice typing; Wi-Fi, data, Bluetooth lead quick settings; music title has its own line.
 - 0.46.0: Vyom Vani live cursor (listens over any app, travels to the target, taps, holds, types, pastes, sends, numbers the buttons, reads the screen aloud); Notes redesigned with tabs, search, one write box and undo for delete.

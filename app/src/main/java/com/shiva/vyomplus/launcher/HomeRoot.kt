@@ -215,7 +215,7 @@ fun HomeRoot(vm: HomeViewModel, widgets: WidgetController, onAddWidget: (AppWidg
         }
     }
     LaunchedEffect(HomeSignal.ask) {
-        when (HomeSignal.ask) { "library" -> overlay = Overlay.Library; "settings" -> overlay = Overlay.Settings }
+        when (HomeSignal.ask) { "library" -> overlay = Overlay.Library; "settings" -> overlay = Overlay.Settings; "vani" -> { settingsStart = "VANI"; overlay = Overlay.Settings } }
         HomeSignal.ask = ""
     }
     LaunchedEffect(LP.cols, LP.rows) { WorkspaceStore.update(WorkspaceStore.layout.regrid(LP.cols, LP.rows)) }

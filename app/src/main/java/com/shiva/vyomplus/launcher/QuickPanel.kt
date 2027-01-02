@@ -468,8 +468,29 @@ private fun tapped(view: android.view.View, control: Control, run: () -> Unit = 
     run()
 }
 
+private val PAGES = mapOf(
+    "wifi" to Settings.ACTION_WIFI_SETTINGS, "bluetooth" to Settings.ACTION_BLUETOOTH_SETTINGS, "data" to Settings.ACTION_DATA_ROAMING_SETTINGS,
+    "hotspot" to "android.settings.TETHER_SETTINGS", "airplane" to Settings.ACTION_AIRPLANE_MODE_SETTINGS, "location" to Settings.ACTION_LOCATION_SOURCE_SETTINGS,
+    "saver" to Settings.ACTION_BATTERY_SAVER_SETTINGS, "dnd" to "android.settings.ZEN_MODE_SETTINGS", "silent" to Settings.ACTION_SOUND_SETTINGS,
+    "ringer" to Settings.ACTION_SOUND_SETTINGS, "rotation" to Settings.ACTION_DISPLAY_SETTINGS, "dark" to Settings.ACTION_DISPLAY_SETTINGS,
+    "night" to Settings.ACTION_NIGHT_DISPLAY_SETTINGS, "datasaver" to Settings.ACTION_DATA_USAGE_SETTINGS, "cast" to Settings.ACTION_CAST_SETTINGS,
+    "nfc" to Settings.ACTION_NFC_SETTINGS,
+)
+
+/** Held: the phone's settings page for that switch. */
+private fun held(view: android.view.View, control: Control) {
+    val page = PAGES[control.id] ?: return control.press()
+    view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+    val ctx = view.context
+    fun go(intent: Intent) = try { ctx.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true } catch (e: Exception) { false }
+    val shown = (control.id == "hotspot" && go(Intent().setClassName("com.android.settings", "com.android.settings.TetherSettings"))) ||
+        go(Intent(page)) || go(Intent(Settings.ACTION_WIRELESS_SETTINGS))
+    if (shown) VyomPlusA11y.instance?.closePulled() else toast(ctx, "Not available on this phone")
+}
+
 /** A connection: its mark, its name and whether it is on, in one wide pill. */
 @Composable
+@OptIn(ExperimentalFoundationApi::class)
 @OptIn(ExperimentalFoundationApi::class)
 internal fun WideKey(control: Control, tick: Int, modifier: Modifier, height: Dp) {
     val ctx = LocalContext.current
@@ -482,7 +503,7 @@ internal fun WideKey(control: Control, tick: Int, modifier: Modifier, height: Dp
     val give by animateFloatAsState(if (press.collectIsPressedAsState().value) .93f else 1f, spring(.5f, 700f), label = "give")
     val shape = RoundedCornerShape(when (LP.tileShape) { 1 -> 22.dp; 2 -> 10.dp; else -> 36.dp })
     Row(
-        modifier.graphicsLayer { scaleX = give; scaleY = give }.height(height).clip(shape).background(fill).clickable(press, LocalIndication.current) { tapped(view, control) }.padding(horizontal = 16.dp),
+        modifier.graphicsLayer { scaleX = give; scaleY = give }.height(height).clip(shape).background(fill).combinedClickable(press, LocalIndication.current, onLongClick = { held(view, control) }) { tapped(view, control) }.padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         VIcon(tileIcons()[control.id] ?: ICON_OF[control.id] ?: control.id, ink, 24.dp)
@@ -497,6 +518,7 @@ internal fun WideKey(control: Control, tick: Int, modifier: Modifier, height: Dp
 /** A round control with its name underneath. A wide one stretches into a pill. */
 @Composable
 @OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class)
 internal fun RoundKey(control: Control, tick: Int, modifier: Modifier, size: Dp, wide: Boolean = false, onClick: () -> Unit) {
     val view = LocalView.current
     val active = shownOn(control, tick)
@@ -505,7 +527,7 @@ internal fun RoundKey(control: Control, tick: Int, modifier: Modifier, size: Dp,
     val ink = if (active) onColor(LocalAccent.current) else Vx.Ivory
     val press = remember { MutableInteractionSource() }
     val give by animateFloatAsState(if (press.collectIsPressedAsState().value) .88f else 1f, spring(.5f, 700f), label = "give")
-    Column(modifier.graphicsLayer { scaleX = give; scaleY = give }.clickable(press, null) { tapped(view, control, onClick) }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+    Column(modifier.graphicsLayer { scaleX = give; scaleY = give }.combinedClickable(press, null, onLongClick = { held(view, control) }) { tapped(view, control, onClick) }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Box(
             (if (wide) Modifier.fillMaxWidth().padding(horizontal = 6.dp).height(size) else Modifier.size(size)).clip(shape).background(fill),
             contentAlignment = Alignment.Center,
@@ -522,7 +544,7 @@ private fun MediaCard(tick: Int, modifier: Modifier) {
     val player: MediaController? = remember(tick) {
         try {
             ctx.getSystemService(MediaSessionManager::class.java)
-                .getActiveSessions(ComponentName(ctx, NotifListener::class.java)).firstOrNull { !onTv(it) }
+                .getActiveSessions(ComponentName(ctx, NotifListener::class.java)).firstOrNull { !onTv(it) && it.alive() }
         } catch (e: SecurityException) { null }
     }
     val playing = remember(tick) { player?.playbackState?.state == PlaybackState.STATE_PLAYING }
@@ -538,6 +560,7 @@ private fun MediaCard(tick: Int, modifier: Modifier) {
                 Mono(meta?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: if (allowed) "" else "Needs permission", Vx.Dim, 11, maxLines = 1)
             }
             if (!allowed) VxButton("Allow", accent = true) { open(ctx, Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+            else if (player != null) IconKey("close", 32.dp, Vx.Ghost, Vx.Ivory) { player.closePlayer() }
         }
         if (allowed) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
             IconKey("prev", (40 * LP.mediaSize / 100).dp, Color.Transparent, Vx.Ivory) { player?.transportControls?.skipToPrevious() }

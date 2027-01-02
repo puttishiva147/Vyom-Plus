@@ -65,7 +65,7 @@ object LP {
 
     /** One slide or drag is one step, however many values it passed through. */
     internal fun remember(key: String, before: Any, after: Any) {
-        if (replaying || before == after || key == "tilesAdded" || key == "vaniTile" || key == "vaniPlace") return
+        if (replaying || before == after || key == "tilesAdded" || key == "vaniTile" || key == "vaniPlace" || key == "orbVani") return
         val now = android.os.SystemClock.elapsedRealtime()
         val last = past.lastOrNull()
         if (last != null && last.key == key && now - last.at < 900) { last.after = after; last.at = now }
@@ -113,7 +113,7 @@ object LP {
     val orbIdle by bool("orbIdle", true)
     val orbSnap by bool("orbSnap", true)
     val orbHaptics by int("orbHaptics", 2, 0..3)        // off, light, medium, strong
-    val orbTap by int("orbTap", 0, 0..13)               // indexes into ORB_DOES
+    val orbTap by int("orbTap", 0, 0..15)               // indexes into ORB_DOES
     val orbDouble by int("orbDouble", 1, 0..13)
     val orbHold by int("orbHold", 1, 0..13)
     val orbItems by str("orbItems")
@@ -236,6 +236,7 @@ object LP {
     val tilesAdded by bool("tilesAdded", false)
     val vaniTile by bool("vaniTile", false)
     val vaniPlace by bool("vaniPlace", false)
+    val orbVani by bool("orbVani", false)
     val vaniKeys by bool("vaniKeys", true)
     val freeQuick by bool("freeQuick", false)
     val freeItems by str("freeItems")

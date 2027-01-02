@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -128,15 +129,22 @@ class VaniActivity : androidx.activity.ComponentActivity() {
         LaunchedEffect(Unit) { while (true) withFrameMillis { time = it } }
         val loud by animateFloatAsState(level, label = "loud")
         Box(Modifier.fillMaxSize().background(Color(0x99000000)).pointerInput(Unit) { detectTapGestures { finish() } }, contentAlignment = Alignment.BottomCenter) {
-            val shape = RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp)
+            val shape = androidx.compose.ui.graphics.RectangleShape
             Column(
-                Modifier.fillMaxWidth().graphicsLayer { translationY = size.height * up }.clip(shape)
+                Modifier.fillMaxSize().statusBarsPadding().graphicsLayer { translationY = size.height * up }.clip(shape)
                     .background(Brush.verticalGradient(listOf(Color(0xF2202028), Color(0xFA0C0C10))))
-                    .border(1.dp, Brush.verticalGradient(listOf(accent.copy(alpha = .8f), Color.Transparent)), shape)
+                    .border(1.dp, Brush.verticalGradient(listOf(accent.copy(alpha = .8f), Color.Transparent)), shape).verticalScroll(rememberScrollState())
                     .pointerInput(Unit) { detectTapGestures { } }.navigationBarsPadding().imePadding().padding(horizontal = 20.dp, vertical = 18.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                Text("Vyom Vani", color = Color.White, fontSize = 13.sp, letterSpacing = 3.sp)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(40.dp).clip(CircleShape).background(Color(0x1FFFFFFF)).clickable { finish() }, contentAlignment = Alignment.Center) { VIcon("close", Color.White, 16.dp) }
+                    Text("VYOM VANI", color = Color.White, fontSize = 13.sp, letterSpacing = 4.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+                    Box(Modifier.size(40.dp).clip(CircleShape).background(Color(0x1FFFFFFF)).clickable {
+                        open(this@VaniActivity, Intent(this@VaniActivity, HomeActivity::class.java).putExtra("vani_open", "vani")); finish()
+                    }, contentAlignment = Alignment.Center) { VIcon("settings", Color.White, 18.dp) }
+                }
+                Text("Namaste. I can open, play, type, tap and switch things for you.", color = Color(0xFFB8B8C4), fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
                 Box(Modifier.size(132.dp).clip(CircleShape).clickable { if (listening) quiet() else listen() }, contentAlignment = Alignment.Center) {
                     Canvas(Modifier.fillMaxSize()) {
                         val r = size.minDimension / 2

@@ -223,7 +223,7 @@ class Tide(private val service: AccessibilityService) {
 
     private fun sessions(): List<MediaController> = try {
         service.getSystemService(MediaSessionManager::class.java).getActiveSessions(ComponentName(service, NotifListener::class.java))
-            .filter { it.packageName !in LP.hidden }
+            .filter { it.packageName !in LP.hidden && it.alive() }
     } catch (e: SecurityException) { emptyList() }
 
     private fun refresh() {

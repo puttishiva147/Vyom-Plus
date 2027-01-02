@@ -26,6 +26,9 @@ import android.view.accessibility.AccessibilityNodeInfo
 import androidx.compose.ui.graphics.toArgb
 import com.shiva.vyomplus.VoiceController
 
+private val WAYS = setOf("up", "down", "left", "right", "upar", "niche", "neeche", "baaye", "baen", "daaye", "daen", "top", "bottom", "center", "centre", "beech", "ऊपर", "नीचे")
+private val MOVE_FILL = setOf("go", "move", "cursor", "sorry", "no", "nahi", "now", "ab", "the", "to", "a", "little", "bit", "lot", "more", "thoda", "zyada", "side", "me", "mein", "jao", "aur", "and", "then")
+
 object VaniCursor {
     private val main = Handler(Looper.getMainLooper())
     private var service: AccessibilityService? = null
@@ -100,7 +103,7 @@ object VaniCursor {
         Vani.tell = { say(it) }
         voice = VoiceController(
             s,
-            onPartial = { bar.line = it; bar.invalidate() },
+            onPartial = { bar.line = it; bar.invalidate(); pointer.settle() },
             onFinal = { heard(it) },
             onLevel = { pointer.level = it; bar.level = it; bar.invalidate() },
             onState = { on, problem -> pointer.listening = on; bar.listening = on; bar.line = problem ?: if (on) "Listening…" else "Tap the mic to speak"; bar.invalidate() },
@@ -168,27 +171,40 @@ object VaniCursor {
         val q = said.lowercase().trimEnd('.', '?', '!').replace(Regex("\\b(please|plz|bhai|vyom|vani|zara|karo|kar|do)\\b"), " ").replace(Regex("\\s+"), " ").trim()
         val pointer = sky ?: return
         val number = Regex("^(?:tap |click |number |open )?(\\d{1,3})(?: pe| par)?(?: tap| click| dabao)?$").find(q)?.groupValues?.get(1)?.toIntOrNull()
-        val move = Regex("^(?:(?:move|cursor|go) )?(up|down|left|right|upar|niche|neeche|baaye|daaye|center|centre|beech)(?: (?:side|me|mein|thoda|more|jao))*$").find(q)
-        val moveAsked = move != null && (q.startsWith("move") || q.startsWith("cursor") || q.startsWith("go ") || !q.contains(' ') || q.endsWith("jao") || q.endsWith("thoda"))
+        // "go up", "sorry go down", "thoda left", "top right", "no, right more" all move the pointer.
+        val words = q.replace(",", " ").split(' ').filter { it.isNotEmpty() && it !in MOVE_FILL }
+        val moveAsked = words.isNotEmpty() && words.size <= 3 && words.all { it in WAYS }
+        val toward = Regex("^(?:go to|move to|point to|take me to)\\s+(.+)$").find(q)?.groupValues?.get(1)?.takeIf { w -> w.split(' ').any { it !in WAYS && it !in MOVE_FILL } }
         when {
             q in listOf("stop", "close", "exit", "stop listening", "close cursor", "cursor off", "cursor band", "band", "bas", "ruk jao") -> leave()
             number != null && number in 1..numbers.size -> { val box = numbers[number - 1]; numbers(emptyList()); reach(box, "Tap $number") { gesture(box.exactCenterX(), box.exactCenterY(), 60) } }
+            toward != null -> {
+                val found = nodes(s).firstOrNull { "${it.text ?: ""} ${it.contentDescription ?: ""}".contains(toward, true) }
+                if (found == null) say("\"$toward\" is not on the screen")
+                else Rect().also { found.getBoundsInScreen(it) }.let { box -> clearOf(box.exactCenterX(), box.exactCenterY()); pointer.glide(box.exactCenterX(), box.exactCenterY(), "Say tap") }
+            }
             moveAsked -> {
                 val w = s.resources.displayMetrics.widthPixels.toFloat()
                 val h = s.resources.displayMetrics.heightPixels.toFloat()
+                val far = if (q.contains("zyada") || q.contains("more") || q.contains("lot")) 2f else if (q.contains("thoda") || q.contains("little") || q.contains("bit")) .45f else 1f
                 var x = pointer.toX
                 var y = pointer.toY
-                when (move!!.groupValues[1]) {
-                    "up", "upar" -> y -= h * .12f
-                    "down", "niche", "neeche" -> y += h * .12f
-                    "left", "baaye" -> x -= w * .18f
-                    "right", "daaye" -> x += w * .18f
-                    else -> { x = w / 2; y = h / 2 }
+                words.forEach { way ->
+                    when (way) {
+                        "up", "upar", "ऊपर" -> y -= h * .13f * far
+                        "down", "niche", "neeche", "नीचे" -> y += h * .13f * far
+                        "left", "baaye", "baen" -> x -= w * .2f * far
+                        "right", "daaye", "daen" -> x += w * .2f * far
+                        "top" -> y = h * .07f
+                        "bottom" -> y = h * .92f
+                        else -> { x = w / 2; y = h / 2 }
+                    }
                 }
+                x = x.coerceIn(8f, w - 8f); y = y.coerceIn(8f, h - 8f)
                 clearOf(x, y)
-                pointer.glide(x.coerceIn(8f, w - 8f), y.coerceIn(8f, h - 8f), "")
+                pointer.glide(x, y, words.joinToString(" "))
             }
-            q in listOf("tap", "click", "tap here", "click here", "here", "yahan", "yahi", "yahan tap", "yaha dabao", "touch") -> here(pointer, "Tap", 60)
+            q in listOf("tap this", "tap this button", "click this", "click this button", "press this", "isko tap", "isko dabao", "ye wala", "this one", "tap", "click", "tap here", "click here", "here", "yahan", "yahi", "yahan tap", "yaha dabao", "touch") -> here(pointer, "Tap", 60)
             q in listOf("double tap", "double click", "do baar tap") -> { here(pointer, "Double tap", 50); main.postDelayed({ gesture(pointer.toX, pointer.toY, 50) }, 220) }
             q in listOf("long press", "hold", "hold here", "daba ke rakho", "press and hold") -> here(pointer, "Hold", 750)
             q in listOf("show numbers", "numbers", "number dikhao", "show number") -> { numbers(clickable(s)); say(if (numbers.isEmpty()) "Nothing to tap here" else "Say a number to tap it") }
@@ -284,6 +300,10 @@ object VaniCursor {
         var badges: List<Rect> = emptyList()
         private val origin = IntArray(2)
         private val born = SystemClock.uptimeMillis()
+        private var busy = born
+        private var roam = 0f
+        /** It comes back to its exact point whenever it is spoken to or touched. */
+        fun settle() { busy = SystemClock.uptimeMillis() }
         var leaving = 0L
 
         private class Spark(var x: Float, var y: Float, var vx: Float, var vy: Float, val size: Float, val white: Boolean, var life: Float = 1f)
@@ -336,7 +356,7 @@ object VaniCursor {
         }
 
         fun glide(x: Float, y: Float, what: String) {
-            toX = x; toY = y; label = what; labelUntil = SystemClock.uptimeMillis() + 1800; invalidate()
+            toX = x; toY = y; label = what; labelUntil = SystemClock.uptimeMillis() + 1800; settle(); invalidate()
             grip(x, y)
         }
         fun ripple() { tapped = SystemClock.uptimeMillis(); burst(16) }
@@ -389,8 +409,10 @@ object VaniCursor {
 
             // It floats a little while it waits, and its light swells with the voice.
             val bob = if (moving) 0f else kotlin.math.sin(now / 420.0).toFloat() * 3 * d
-            val x = x0
-            val y = y0 + bob
+            // Left alone it strolls around its point, and returns before it touches anything.
+            roam += ((if (now - busy > 2600 && leaving == 0L) 1f else 0f) - roam) * .05f
+            val x = x0 + roam * (kotlin.math.sin(now / 1100.0) * 46 * d + kotlin.math.sin(now / 430.0) * 8 * d).toFloat()
+            val y = y0 + bob + roam * (kotlin.math.sin(now / 1550.0 + 1.3) * 60 * d).toFloat()
             // It pops in with a little overshoot once the dust has gathered, and shrinks away when closed.
             val grown = ((age - 620) / 480f).coerceIn(0f, 1f) - 1f
             var size = 1f + grown * grown * (2.7f * grown + 1.7f)

@@ -307,6 +307,8 @@ class OrbitWheel(
             "lock" -> { box(-.65f, -.05f, .65f, .9f); arc(-.45f, -.85f, .45f, .2f, 180f, 180f) }
             "power" -> { arc(-.8f, -.7f, .8f, .9f, 305f, 290f); line(0f, -.95f, 0f, 0f) }
             "camera" -> { box(-.95f, -.5f, .95f, .75f); line(-.35f, -.5f, -.15f, -.85f); line(-.15f, -.85f, .15f, -.85f); line(.15f, -.85f, .35f, -.5f); circle(0f, .12f, .32f) }
+            "vani" -> { line(-.65f, -.55f, 0f, .7f); line(0f, .7f, .65f, -.55f); line(-.12f, -.8f, .12f, -.8f) }
+            "cursor" -> { line(-.55f, -.85f, -.4f, .65f); line(-.4f, .65f, .02f, .18f); line(.02f, .18f, .65f, .18f); line(.65f, .18f, -.55f, -.85f) }
             "space" -> { line(0f, -.95f, .8f, -.6f); line(.8f, -.6f, .65f, .35f); line(.65f, .35f, 0f, .95f); line(0f, .95f, -.65f, .35f); line(-.65f, .35f, -.8f, -.6f); line(-.8f, -.6f, 0f, -.95f) }
             "tv" -> { box(-.95f, -.45f, .95f, .75f); line(-.5f, -.9f, 0f, -.45f); line(.5f, -.9f, 0f, -.45f) }
             "quick" -> { line(.2f, -.95f, -.55f, .1f); line(-.55f, .1f, .05f, .1f); line(.05f, .1f, -.2f, .95f); line(-.2f, .95f, .55f, -.15f); line(.55f, -.15f, -.05f, -.15f); line(-.05f, -.15f, .2f, -.95f) }

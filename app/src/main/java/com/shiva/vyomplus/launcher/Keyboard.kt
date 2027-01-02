@@ -103,6 +103,7 @@ class VyomKeyboard : InputMethodService() {
             onFinal = { heard -> currentInputConnection?.commitText(heard.first() + " ", 1); keys?.hearing("") },
             onLevel = {},
             onState = { on, problem -> keys?.listening(on, problem) },
+            steady = true,
         ).also { voice = it }
         if (keys?.mic == true) { v.stop(); currentInputConnection?.finishComposingText(); keys?.listening(false, null) }
         else v.start(if (keys?.hindi == true) "hi-IN" else "en-IN")
@@ -299,7 +300,9 @@ private class Board(private val ime: VyomKeyboard) : View(ime) {
             row.forEach { k -> k.box.set(x, y, x + unit * k.weight, y + rowHigh); x += unit * k.weight }
         }
         toolbar.clear()
-        val tools = if (heard.isNotEmpty() || suggestions.isNotEmpty() && panel != Panel.EMOJI && panel != Panel.CLIPS)
+        // While the microphone is on the bar stays put: a stop button and the words being heard.
+        val tools = if (mic) listOf(Key("mic", "⏺"), Key("none", heard.ifEmpty { "Listening… speak now" }.takeLast(36), 5f))
+        else if (heard.isNotEmpty() || suggestions.isNotEmpty() && panel != Panel.EMOJI && panel != Panel.CLIPS)
             listOf(Key("tools", "‹", .5f)) + (if (heard.isNotEmpty()) listOf(Key("none", heard, 5f)) else suggestions.map { Key("word:$it", it, 1.6f) })
         else listOf(Key("vani", "✦"), Key("emoji", "😊"), Key("clips", "📋"), Key("mic", if (mic) "⏺" else "🎤"), Key("edit", "✥"), Key("settings", "⚙"))
         var x = 0f
@@ -740,11 +743,12 @@ private class Board(private val ime: VyomKeyboard) : View(ime) {
         if (want != shift) { shift = want; rows = layout() }
     }
 
-    fun hearing(text: String) { heard = text; invalidate() }
+    fun hearing(text: String) { heard = text; rows = layout(); invalidate() }
     fun listening(on: Boolean, problem: String?) {
         mic = on
-        heard = if (on) "Listening…" else ""
+        heard = ""
         if (problem != null) toast(ime, problem)
+        rows = layout()
         invalidate()
     }
 }

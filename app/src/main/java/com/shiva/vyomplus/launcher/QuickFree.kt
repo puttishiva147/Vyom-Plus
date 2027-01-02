@@ -156,7 +156,7 @@ private fun Piece(id: String, control: Control?, spot: Spot, tick: Int, canWrite
             val title = remember(tick) {
                 try {
                     ctx.getSystemService(MediaSessionManager::class.java).getActiveSessions(ComponentName(ctx, NotifListener::class.java))
-                        .firstOrNull { !onTv(it) }?.metadata?.getString(android.media.MediaMetadata.METADATA_KEY_TITLE)
+                        .firstOrNull { !onTv(it) && it.alive() }?.metadata?.getString(android.media.MediaMetadata.METADATA_KEY_TITLE)
                 } catch (e: SecurityException) { null }
             }
             Row(Modifier.fillMaxSize().clip(RoundedCornerShape(20.dp)).background(Vx.Panel).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {

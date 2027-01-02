@@ -85,6 +85,9 @@ private class Actions(
     val appLock: () -> Unit, val folderLock: () -> Unit, val wallpaper: () -> Unit, val editClock: () -> Unit,
 )
 
+/** Set to open Settings straight at one page. */
+var settingsStart: String? = null
+
 private enum class Page(val section: String, val title: String, val summary: String, val keywords: String) {
     CLONE("App management", "App cloning", "Run a second, separate copy of an app", "clone dual second account parallel"),
     CLONES("App management", "Cloned applications", "Open, manage and remove clones", "clone manage remove dual"),
@@ -104,6 +107,7 @@ private enum class Page(val section: String, val title: String, val summary: Str
     EFFECTS("Look", "Animations and effects", "Transitions, blur, corners, haptics", "animation transition effect blur corner radius haptics vibration"),
     DROP("Controls", "Vyom Drop", "The notch: cards, calls and music", "notch tide waterdrop drop popup banner card call"),
     ORBIT("Controls", "Vyom Orbit", "The edge wheel: sections, apps, size", "orbit sidebar orb assistive ball wheel edge"),
+    VANI("Controls", "Vyom Vani", "Voice, live cursor, ways to call it, your data", "vani voice assistant cursor mic speak command activation"),
     STREAM("Controls", "Notification panel", "Look and contents", "notification panel stream transparency clear group"),
     GESTURES("Controls", "Gestures", "Swipes, taps, edges", "gesture swipe up down left right double tap long press pinch edge dock sensitivity"),
     PANEL("Controls", "Quick settings", "Control centre tiles and look", "control centre center panel tiles quick settings media brightness volume transparency"),
@@ -122,7 +126,7 @@ fun SettingsScreen(
     onAppLock: () -> Unit, onFolderLock: () -> Unit, onWallpaper: () -> Unit, onEditClock: () -> Unit,
 ) {
     val ctx = LocalContext.current
-    var page by remember { mutableStateOf<Page?>(null) }
+    var page by remember { mutableStateOf(settingsStart?.let { Page.valueOf(it) }.also { settingsStart = null }) }
     var query by remember { mutableStateOf("") }
     var sought by remember { mutableStateOf("") }
     LaunchedEffect(page) { if (page == null) sought = "" }
@@ -213,6 +217,7 @@ fun SettingsScreen(
                     Page.DROP -> TideCard()
                     Page.ORBIT -> OrbCard()
                     Page.STREAM -> StreamPage()
+                    Page.VANI -> VaniPage()
                     Page.LOCK -> LockStudio(repo, apps)
                     Page.PANEL -> PanelPage()
                     Page.WIDGETS -> Card("Widgets") {
@@ -332,7 +337,7 @@ private val Page.icon: String get() = when (this) {
     Page.LIBRARY -> "apps"; Page.LIBFOLDERS -> "folder"; Page.HOME -> "display"; Page.HOMEFOLDERS -> "folder"
     Page.DOCK -> "shade"; Page.WIDGETS -> "edit"; Page.THEME -> "theme"; Page.CLOCK -> "alarm"; Page.LOCK -> "lock"
     Page.KEYPAD -> "security"; Page.ICONS -> "media"; Page.EFFECTS -> "sun"; Page.GESTURES -> "rotation"
-    Page.DROP -> "bell"; Page.ORBIT -> "recents"; Page.STREAM -> "shade"
+    Page.DROP -> "bell"; Page.ORBIT -> "recents"; Page.STREAM -> "shade"; Page.VANI -> "sound"
     Page.PANEL -> "settings"; Page.PRIVACY -> "security"; Page.TRANSPARENCY -> "search"; Page.PROFILES -> "people"
     Page.ACCESS -> "bell"; Page.BACKUP -> "data"; Page.ABOUT -> "people"
 }
@@ -831,10 +836,6 @@ private fun PanelPage() {
             }
         }
     }
-    Card("Vyom Vani") {
-        Toggle("Open with both volume buttons", "vaniKeys", LP.vaniKeys)
-        Note("Say or type what the phone should do. Also opens from its tile, and by holding the middle of the status bar.")
-    }
     Card("Network names") {
         val here = LocalContext.current
         Note("Shows the Wi-Fi name on its tile. Android gives it only with the location permission, and with Location on.")
@@ -1126,4 +1127,39 @@ object LauncherBackup {
         if (dead.isNotEmpty()) WorkspaceStore.update(dead.fold(layout) { l, item -> l.remove(item.id) })
         true
     } catch (_: Exception) { false }
+}
+
+@Composable
+private fun VaniPage() {
+    val ctx = LocalContext.current
+    val accent = LocalAccent.current
+    val mic = ctx.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
+    val hands = VyomPlusA11y.instance != null
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(accent.copy(alpha = .45f), Color(0xFF14141B)))).padding(22.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        VIcon("sound", Color.White, 40.dp)
+        Mono("Vyom Vani", Color.White, 24)
+        Mono("Your voice is the remote for this phone", Color(0xFFD0D0DA), 12)
+        VxButton("Talk to Vani", Modifier.fillMaxWidth(), accent = true) { Vani.show(ctx) }
+        VxButton("Start live cursor", Modifier.fillMaxWidth()) {
+            val service = VyomPlusA11y.instance
+            if (service == null) toast(ctx, "Turn on Vyom+ Navigation first") else VaniCursor.start(service)
+        }
+    }
+    Card("Activation") {
+        Toggle("Open with both volume buttons", "vaniKeys", LP.vaniKeys)
+        Note("Hold the middle of the status bar.\nDraw a large V on the lock screen.\nQuick settings: the Vyom Vani tile.\nVyom Orbit sidebar: Vyom Vani or Live cursor.\nVyom+ Keyboard: the V button.")
+    }
+    Card("Things to say") {
+        Note("Open WhatsApp · Play Kesariya on Spotify · Type see you soon · Send on my way · Wi-Fi off · Volume 50 · Timer 5 minutes · Scroll down")
+        Note("With the live cursor: Go up · Go to Search · Tap this button · Show numbers · Long press · Read screen · Stop")
+    }
+    Card("Permissions and data") {
+        Note("Microphone: " + (if (mic) "allowed" else "not allowed yet") + "\nVyom+ Navigation (to tap and type): " + (if (hands) "on" else "off"))
+        if (!mic) VxButton("Allow microphone", Modifier.fillMaxWidth()) { open(ctx, Intent(ctx, NamesActivity::class.java).putExtra("mic", true)) }
+        if (!hands) VxButton("Open accessibility settings", Modifier.fillMaxWidth()) { open(ctx, Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+        Note("Your phone's speech service, usually Google, turns speech into text. Commands are understood on the phone. Vyom+ keeps no recording and no history of what you said.")
+    }
 }

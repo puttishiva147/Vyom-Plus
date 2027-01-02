@@ -68,6 +68,7 @@ class VaniActivity : androidx.activity.ComponentActivity() {
     private var status by mutableStateOf("Tap the orb and speak, or type")
     private var listening by mutableStateOf(false)
     private var level by mutableStateOf(0f)
+    private var working by mutableStateOf<VaniMood?>(null)
     private val ask = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { if (it) listen() else status = "Allow the microphone to speak to Vani" }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -113,97 +114,67 @@ class VaniActivity : androidx.activity.ComponentActivity() {
         quiet()
         val service = VyomPlusA11y.instance
         if (service == null) { status = "Turn on Vyom+ Navigation in Accessibility, then try again"; return }
-        finish()
-        overridePendingTransition(0, 0)
-        // The app underneath is in front again before anything is done to it.
-        Handler(Looper.getMainLooper()).postDelayed({ Vani.run(service, heard) }, 550)
+        if (working != null) return
+        // It is seen to think, answers aloud, and only then gets to work.
+        text = heard.first(); working = VaniMood.THINKING; status = "Thinking…"
+        val main = Handler(Looper.getMainLooper())
+        main.postDelayed({ working = VaniMood.SPEAKING; status = "Okay"; VaniVoice.say(this, "Okay") }, 420)
+        main.postDelayed({ working = VaniMood.DOING; status = "Doing it" }, 1100)
+        main.postDelayed({
+            if (isFinishing) return@postDelayed
+            finish()
+            overridePendingTransition(0, 0)
+            // The app underneath is in front again before anything is done to it.
+            main.postDelayed({ Vani.run(service, heard) }, 550)
+        }, 1750)
     }
 
+    /** No box: the screen behind goes soft and Vani floats over it. */
     @Composable
     private fun Sheet() {
         val accent = LocalAccent.current
         var shown by remember { mutableStateOf(false) }
         LaunchedEffect(Unit) { shown = true }
-        val up by animateFloatAsState(if (shown) 0f else 1f, spring(.8f, 320f), label = "up")
-        var time by remember { mutableLongStateOf(0L) }
-        LaunchedEffect(Unit) { while (true) withFrameMillis { time = it } }
-        val loud by animateFloatAsState(level, label = "loud")
-        Box(Modifier.fillMaxSize().background(Color(0x99000000)).pointerInput(Unit) { detectTapGestures { finish() } }, contentAlignment = Alignment.BottomCenter) {
-            val shape = androidx.compose.ui.graphics.RectangleShape
+        val up by animateFloatAsState(if (shown) 1f else 0f, spring(.62f, 220f), label = "up")
+        val mood = working ?: if (listening) VaniMood.LISTENING else VaniMood.IDLE
+        Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { finish() } }) {
+            Frost.current?.let { Image(it, null, Modifier.fillMaxSize().graphicsLayer { alpha = up.coerceIn(0f, 1f) }, contentScale = androidx.compose.ui.layout.ContentScale.FillBounds) }
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x80000000), Color(0x99000000), Color(0xE6050508)))))
+            Box(
+                Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(18.dp).size(42.dp).clip(CircleShape).background(Color(0x26FFFFFF)).clickable {
+                    open(this@VaniActivity, Intent(this@VaniActivity, HomeActivity::class.java).putExtra("vani_open", "vani")); finish()
+                }, contentAlignment = Alignment.Center,
+            ) { VIcon("settings", Color.White, 18.dp) }
             Column(
-                Modifier.fillMaxSize().statusBarsPadding().graphicsLayer { translationY = size.height * up }.clip(shape)
-                    .background(Brush.verticalGradient(listOf(Color(0xF2202028), Color(0xFA0C0C10))))
-                    .border(1.dp, Brush.verticalGradient(listOf(accent.copy(alpha = .8f), Color.Transparent)), shape).verticalScroll(rememberScrollState())
-                    .pointerInput(Unit) { detectTapGestures { } }.navigationBarsPadding().imePadding().padding(horizontal = 20.dp, vertical = 18.dp),
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp),
+                Modifier.fillMaxSize().navigationBarsPadding().imePadding().padding(horizontal = 20.dp, vertical = 16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom,
             ) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(40.dp).clip(CircleShape).background(Color(0x1FFFFFFF)).clickable { finish() }, contentAlignment = Alignment.Center) { VIcon("close", Color.White, 16.dp) }
-                    Text("VYOM VANI", color = Color.White, fontSize = 13.sp, letterSpacing = 4.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
-                    Box(Modifier.size(40.dp).clip(CircleShape).background(Color(0x1FFFFFFF)).clickable {
-                        open(this@VaniActivity, Intent(this@VaniActivity, HomeActivity::class.java).putExtra("vani_open", "vani")); finish()
-                    }, contentAlignment = Alignment.Center) { VIcon("settings", Color.White, 18.dp) }
-                }
-                Text("Namaste. I can open, play, type, tap and switch things for you.", color = Color(0xFFB8B8C4), fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
-                Box(Modifier.size(132.dp).clip(CircleShape).clickable { if (listening) quiet() else listen() }, contentAlignment = Alignment.Center) {
-                    Canvas(Modifier.fillMaxSize()) {
-                        val r = size.minDimension / 2
-                        val breathe = (kotlin.math.sin(time / 500.0).toFloat() + 1f) / 2f
-                        for (i in 3 downTo 1) {
-                            val swell = .44f + i * .13f + (if (listening) loud * .16f + breathe * .04f else breathe * .02f) * i / 2
-                            drawCircle(accent.copy(alpha = if (listening) .34f - i * .08f else .18f - i * .045f), r * swell.coerceAtMost(1f))
-                        }
-                        drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = .95f), accent, accent.copy(alpha = .75f)), center, r * .5f), r * (.42f + loud * .08f))
-                        // Three lights circle the orb.
-                        for (i in 0..2) {
-                            val turn = time / (if (listening) 420.0 else 1300.0) + i * 2.094
-                            drawCircle(Color.White.copy(alpha = .85f), r * .03f, center + Offset(kotlin.math.cos(turn).toFloat(), kotlin.math.sin(turn).toFloat()) * (r * .6f))
-                        }
+                Text(text.ifBlank { "What should I do?" }, color = Color.White, fontSize = 26.sp, textAlign = TextAlign.Center, maxLines = 4, lineHeight = 32.sp)
+                Spacer(Modifier.height(8.dp))
+                Text(status, color = if (mood != VaniMood.IDLE) accent else Color(0xFFB0B0BC), fontSize = 13.sp, textAlign = TextAlign.Center)
+                VaniOrb(
+                    mood, level, accent,
+                    Modifier.size(270.dp).graphicsLayer { val k = .3f + .7f * up; scaleX = k; scaleY = k; alpha = up.coerceIn(0f, 1f) }
+                        .clip(CircleShape).clickable { if (listening) quiet() else listen() },
+                )
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("open app library", "torch on", "play music", "wifi off", "screenshot", "lock phone").forEach { command ->
+                        Text(command, color = Color.White, fontSize = 12.sp, modifier = Modifier.clip(CircleShape).background(Color(0x1FFFFFFF)).clickable { go(listOf(command)) }.padding(horizontal = 14.dp, vertical = 9.dp))
                     }
                 }
-                Text(text.ifBlank { "What should I do?" }, color = Color.White, fontSize = 22.sp, textAlign = TextAlign.Center, maxLines = 3)
-                Text(status, color = if (listening) accent else Color(0xFF9A9AA6), fontSize = 12.sp, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(12.dp))
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     BasicTextField(
                         text, { text = it; if (listening) quiet() },
-                        modifier = Modifier.weight(1f).clip(CircleShape).background(Color(0x1FFFFFFF)).padding(horizontal = 18.dp, vertical = 14.dp),
+                        modifier = Modifier.weight(1f).clip(CircleShape).background(Color(0x24FFFFFF)).padding(horizontal = 18.dp, vertical = 14.dp),
                         textStyle = TextStyle(color = Color.White, fontSize = 15.sp), cursorBrush = SolidColor(accent), singleLine = true,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go), keyboardActions = KeyboardActions(onGo = { go(listOf(text)) }),
-                        decorationBox = { field -> if (text.isEmpty()) Text("Type a command", color = Color(0xFF80808A), fontSize = 15.sp); field() },
+                        decorationBox = { field -> if (text.isEmpty()) Text("Type a command", color = Color(0xFFA0A0AA), fontSize = 15.sp); field() },
                     )
-                    Box(Modifier.size(48.dp).clip(CircleShape).background(accent).clickable { go(listOf(text)) }, contentAlignment = Alignment.Center) {
-                        Canvas(Modifier.size(20.dp)) {
-                            val ink = onColor(accent)
-                            val w = size.width
-                            drawLine(ink, Offset(w * .1f, w / 2), Offset(w * .88f, w / 2), w * .12f, StrokeCap.Round)
-                            drawLine(ink, Offset(w * .55f, w * .18f), Offset(w * .88f, w / 2), w * .12f, StrokeCap.Round)
-                            drawLine(ink, Offset(w * .55f, w * .82f), Offset(w * .88f, w / 2), w * .12f, StrokeCap.Round)
-                        }
+                    Box(Modifier.height(48.dp).clip(CircleShape).background(accent).clickable { live() }.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+                        Text("Live cursor", color = onColor(accent), fontSize = 13.sp)
                     }
                 }
-                listOf(
-                    listOf("apps" to "open app library", "torch" to "torch on"),
-                    listOf("wifi" to "wifi off", "sound" to "volume 50"),
-                    listOf("screenshot" to "screenshot", "lock" to "lock phone"),
-                ).forEach { pair ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        pair.forEach { (icon, command) ->
-                            Row(
-                                Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).background(Color(0x14FFFFFF)).clickable { go(listOf(command)) }.padding(horizontal = 14.dp, vertical = 13.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                VIcon(icon, accent, 18.dp)
-                                Spacer(Modifier.width(10.dp))
-                                Text(command, color = Color.White, fontSize = 13.sp, maxLines = 1)
-                            }
-                        }
-                    }
-                }
-                Box(
-                    Modifier.fillMaxWidth().clip(CircleShape).background(Brush.horizontalGradient(listOf(accent, accent.copy(alpha = .7f)))).clickable { live() }.padding(vertical = 14.dp),
-                    contentAlignment = Alignment.Center,
-                ) { Text("Start live cursor", color = onColor(accent), fontSize = 14.sp) }
-                Text("Also: open WhatsApp · type hello and enter · tap Send · brightness 70 · timer 5 minutes", color = Color(0xFF80808A), fontSize = 11.sp, textAlign = TextAlign.Center)
             }
         }
     }
@@ -219,7 +190,10 @@ object Vani {
     fun show(ctx: Context) {
         if (VaniCursor.active) return VaniCursor.stop()
         if (ctx.getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked) return
-        open(ctx, Intent(ctx, VaniActivity::class.java))
+        // A soft copy of what is on screen is taken first, to float over.
+        val service = VyomPlusA11y.instance ?: return open(ctx, Intent(ctx, VaniActivity::class.java))
+        Frost.capture(service)
+        main.postDelayed({ open(ctx, Intent(ctx, VaniActivity::class.java)) }, 170)
     }
 
     // ---- understanding

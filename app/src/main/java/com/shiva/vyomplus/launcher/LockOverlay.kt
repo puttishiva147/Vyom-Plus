@@ -3,6 +3,20 @@ package com.shiva.vyomplus.launcher
 /* Puts the Vyom+ lock screen over the phone's own. It is drawn by the accessibility service, so it covers the
    system clock; swiping it away always leaves Android's real lock underneath. */
 
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Text
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.sp
+import com.shiva.vyomplus.ui.LocalAccent
 import androidx.compose.ui.Alignment
 import android.accessibilityservice.AccessibilityService
 import android.app.Activity
@@ -145,6 +159,9 @@ class LockOverlay(private val service: AccessibilityService, private val onGone:
         val mic = remember { arrayOfNulls<com.shiva.vyomplus.VoiceController>(1) }
         val trail = remember { ArrayList<androidx.compose.ui.geometry.Offset>() }
         DisposableEffect(Unit) { onDispose { mic[0]?.stop(); mic[0] = null } }
+        var mood by remember { mutableStateOf(VaniMood.IDLE) }
+        var loud by remember { mutableFloatStateOf(0f) }
+        var order by remember { mutableStateOf<List<String>?>(null) }
         val shown by animateFloatAsState(if (going) 0f else 1f, tween(110), label = "leaving")
         val repo = remember { apps(service) }
         var asking by remember { mutableStateOf<(() -> Unit)?>(null) }
@@ -158,9 +175,46 @@ class LockOverlay(private val service: AccessibilityService, private val onGone:
             LockPinPad(onCancel = { asking = null }, onVerified = then)
             return
         }
-        LaunchedEffect(hearing) { if (hearing != null) { kotlinx.coroutines.delay(8000); mic[0]?.stop(); hearing = null } }
+        fun hush() { mic[0]?.stop(); mic[0] = null; hearing = null; order = null; mood = VaniMood.IDLE }
+        fun callVani() {
+            orbBuzz(service, 2)
+            hush()
+            if (service.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                hearing = "Unlock and allow the microphone for Vani first"; return
+            }
+            hearing = "Listening…"; mood = VaniMood.LISTENING
+            mic[0] = com.shiva.vyomplus.VoiceController(
+                service, onPartial = { hearing = it },
+                onFinal = { heard -> mic[0]?.stop(); hearing = heard.first(); mood = VaniMood.THINKING; order = heard },
+                onLevel = { loud = it }, onState = { _, problem -> if (problem != null) { hearing = problem; mood = VaniMood.IDLE } },
+            ).also { it.start("en-IN") }
+        }
+        // It thinks, says okay, and then acts.
+        LaunchedEffect(order) {
+            val words = order ?: return@LaunchedEffect
+            kotlinx.coroutines.delay(420); mood = VaniMood.SPEAKING; VaniVoice.say(service, "Okay")
+            kotlinx.coroutines.delay(680); mood = VaniMood.DOING
+            kotlinx.coroutines.delay(650); hush()
+            Vani.locked(service, words) { gate { leave(null) } }
+        }
+        LaunchedEffect(hearing) { if (hearing != null && order == null) { kotlinx.coroutines.delay(9000); hush() } }
+        val said = hearing
+        if (said != null) Box(
+            Modifier.fillMaxSize().zIndex(6f).background(Color(0x99000000)).pointerInput(Unit) { detectTapGestures { hush() } },
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                VaniOrb(mood, loud, LocalAccent.current, Modifier.size(280.dp))
+                Text(said, color = Color.White, fontSize = 22.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(horizontal = 28.dp))
+                Spacer(Modifier.height(10.dp))
+                Text("Tap to close", color = Color(0xFFA0A0AA), fontSize = 12.sp)
+            }
+        }
+        else if (LP.vaniLock) Box(Modifier.fillMaxSize().zIndex(5f).padding(bottom = 96.dp), contentAlignment = Alignment.BottomCenter) {
+            VaniOrb(VaniMood.IDLE, 0f, LocalAccent.current, Modifier.size(84.dp).clip(androidx.compose.foundation.shape.CircleShape).clickable { callVani() })
+        }
         Box(
-            Modifier.fillMaxSize().pointerInput(Unit) {
+            Modifier.fillMaxSize().blur(if (hearing != null) 20.dp else 0.dp).pointerInput(Unit) {
                 detectVerticalDragGestures(
                     onDragStart = { pulled = 0f; trail.clear(); trail.add(it) },
                     // A deliberate pull is needed, so a stray touch does not leave the lock screen.
@@ -171,17 +225,7 @@ class LockOverlay(private val service: AccessibilityService, private val onGone:
                         if (trail.size > 6 && low > trail.size / 6 && low < trail.size * 5 / 6 && trail[low].y - trail.first().y > side && trail[low].y - trail.last().y > side &&
                             kotlin.math.abs(trail.last().x - trail.first().x) > side) {
                             pulled = 0f
-                            orbBuzz(service, 2)
-                            if (service.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) hearing = "Unlock and allow the microphone for Vani first"
-                            else {
-                                mic[0]?.stop()
-                                hearing = "Listening…"
-                                mic[0] = com.shiva.vyomplus.VoiceController(
-                                    service, onPartial = { hearing = it },
-                                    onFinal = { heard -> mic[0]?.stop(); hearing = null; Vani.locked(service, heard) { gate { leave(null) } } },
-                                    onLevel = {}, onState = { _, problem -> if (problem != null) hearing = problem },
-                                ).also { it.start("en-IN") }
-                            }
+                            callVani()
                             return@detectVerticalDragGestures
                         }
                         // A completed swipe stays where it was let go; only a short one springs back.

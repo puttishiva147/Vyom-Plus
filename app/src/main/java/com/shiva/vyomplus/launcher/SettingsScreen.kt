@@ -1150,6 +1150,8 @@ private fun VaniPage() {
     }
     Card("Activation") {
         Toggle("Open with both volume buttons", "vaniKeys", LP.vaniKeys)
+        Toggle("Vani button on the lock screen", "vaniLock", LP.vaniLock)
+        Toggle("Vani answers aloud", "vaniSpeak", LP.vaniSpeak)
         Note("Hold the middle of the status bar.\nDraw a large V on the lock screen.\nQuick settings: the Vyom Vani tile.\nVyom Orbit sidebar: Vyom Vani or Live cursor.\nVyom+ Keyboard: the V button.")
     }
     Card("Things to say") {

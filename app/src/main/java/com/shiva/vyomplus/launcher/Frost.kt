@@ -24,6 +24,7 @@ object Frost {
     private var picture by mutableStateOf<ImageBitmap?>(null)
 
     fun drop() { picture = null }
+    val current get() = picture
 
     fun capture(service: AccessibilityService) {
         drop()

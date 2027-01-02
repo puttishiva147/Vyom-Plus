@@ -236,6 +236,8 @@ object LP {
     val tilesAdded by bool("tilesAdded", false)
     val vaniTile by bool("vaniTile", false)
     val vaniPlace by bool("vaniPlace", false)
+    val vaniLock by bool("vaniLock", true)
+    val vaniSpeak by bool("vaniSpeak", true)
     val orbVani by bool("orbVani", false)
     val vaniKeys by bool("vaniKeys", true)
     val freeQuick by bool("freeQuick", false)

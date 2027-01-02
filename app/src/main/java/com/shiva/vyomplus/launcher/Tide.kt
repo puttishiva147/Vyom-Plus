@@ -190,6 +190,7 @@ class Tide(private val service: AccessibilityService) {
                     // The call was answered, missed or ended: its card leaves at once.
                     if (card?.news?.call != null) card?.leave()
                     if (fresh != null && LP.tideNotes) {
+                        if (LP.tideSound) NotifListener.ring(fresh.key)
                         val secret = fresh.private || fresh.pkg in LP.lockedApps
                         // Android's own popup is swiped up, so that only the card from the notch is seen.
                         sweepPopup(listOf(fresh.title, fresh.text).filter { it.length > 1 })

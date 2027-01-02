@@ -667,6 +667,7 @@ private fun TideCard() {
         Note("Music shows as a small pill around the camera. News, notifications and calls drop out of it. Touch just below the camera to open music, timers, torch and notifications; swipe up to close. Hidden when the phone is sideways and on the lock screen.")
         if (LP.tide) {
             Toggle("Show new notifications", "tideNotes", LP.tideNotes)
+            Toggle("Sound for messages silenced in Android", "tideSound", LP.tideSound)
             Toggle("Big card that hides Android's popup", "tideCover", LP.tideCover)
             Note("If Android's own popup still appears, turn off banners (pop on screen) for that app. Vyom Drop keeps showing its card.")
             VxButton("Phone notification settings", Modifier.fillMaxWidth()) { open(ctx, Intent("android.settings.NOTIFICATION_SETTINGS")) }

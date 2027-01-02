@@ -103,6 +103,7 @@ object LP {
     val wallId by int("wallId", 0, 0..5)                // which Vyom+ wallpaper
     val tide by bool("tide", false)                     // the waterdrop notch display
     val tideNotes by bool("tideNotes", true)
+    val tideSound by bool("tideSound", true)
     val pullPanel by bool("pullPanel", true)
     val orb by bool("orb", false)                       // floating assistive button
     val orbSize by int("orbSize", 56, 36..84)

@@ -580,6 +580,44 @@ class NotifListener : NotificationListenerService() {
             } catch (e: Exception) { false }
         }
 
+        private var rang = 0L
+
+        /**
+         * A message whose own sound has been switched off in Android is rung by Vyom+ instead, so that it can be
+         * heard while only the notch card is seen. Silent mode, vibrate and Do Not Disturb are obeyed.
+         */
+        fun ring(key: String) {
+            val listener = instance ?: return
+            try {
+                val ranking = Ranking()
+                if (!listener.currentRanking.getRanking(key, ranking)) return
+                // Android has already sounded it.
+                val silent = ranking.importance < android.app.NotificationManager.IMPORTANCE_DEFAULT ||
+                    (ranking.importance == android.app.NotificationManager.IMPORTANCE_DEFAULT && ranking.channel?.sound == null)
+                if (!silent) return
+                val n = listener.getActiveNotifications(arrayOf(key))?.firstOrNull()?.notification ?: return
+                // Only messages, not every quiet notice the phone posts.
+                val message = n.category == Notification.CATEGORY_MESSAGE || n.category == Notification.CATEGORY_EMAIL ||
+                    n.actions.orEmpty().any { a -> !a.remoteInputs.isNullOrEmpty() }
+                if (!message) return
+                if (listener.currentInterruptionFilter != NotificationListenerService.INTERRUPTION_FILTER_ALL && !ranking.matchesInterruptionFilter()) return
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (now - rang < 1500) return
+                rang = now
+                val audio = listener.getSystemService(android.media.AudioManager::class.java)
+                if (audio.mode != android.media.AudioManager.MODE_NORMAL) return
+                when (audio.ringerMode) {
+                    android.media.AudioManager.RINGER_MODE_NORMAL -> {
+                        val tone = android.media.RingtoneManager.getRingtone(listener, android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_NOTIFICATION)) ?: return
+                        tone.audioAttributes = android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION)
+                            .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
+                        tone.play()
+                    }
+                    android.media.AudioManager.RINGER_MODE_VIBRATE -> orbBuzz(listener, 3)
+                }
+            } catch (e: Exception) { com.shiva.vyomplus.Health.note(listener, "ring", e) }
+        }
+
         fun dismiss(key: String) {
             NotifCounts.notes.value = NotifCounts.notes.value.filter { it.key != key }
             val listener = instance ?: return

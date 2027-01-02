@@ -129,51 +129,70 @@ class VaniActivity : androidx.activity.ComponentActivity() {
         }, 1750)
     }
 
-    /** No box: the screen behind goes soft and Vani floats over it. */
+    /** No box: the screen behind goes soft and dark, light runs round its edge, and Vani floats in it. */
     @Composable
     private fun Sheet() {
-        val accent = LocalAccent.current
         var shown by remember { mutableStateOf(false) }
         LaunchedEffect(Unit) { shown = true }
-        val up by animateFloatAsState(if (shown) 1f else 0f, spring(.62f, 220f), label = "up")
+        val up by animateFloatAsState(if (shown) 1f else 0f, spring(.78f, 160f), label = "up")
         val mood = working ?: if (listening) VaniMood.LISTENING else VaniMood.IDLE
+        val glass = Color(0x17FFFFFF)
+        val hair = Color(0x2EFFFFFF)
+        // Each part rises into place a little after the one above it.
+        fun Modifier.rise(order: Int) = graphicsLayer {
+            val k = (up * 1.6f - order * .15f).coerceIn(0f, 1f)
+            alpha = k; translationY = (1f - k) * 40.dp.toPx()
+        }
         Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { finish() } }) {
             Frost.current?.let { Image(it, null, Modifier.fillMaxSize().graphicsLayer { alpha = up.coerceIn(0f, 1f) }, contentScale = androidx.compose.ui.layout.ContentScale.FillBounds) }
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x33100830), Color(0x661A0B45), Color(0xB3140A38)))))
-            VaniAurora(level, Modifier.fillMaxSize().graphicsLayer { alpha = up.coerceIn(0f, 1f) })
+            Box(Modifier.fillMaxSize().graphicsLayer { alpha = up.coerceIn(0f, 1f) }.background(Brush.verticalGradient(listOf(Color(0x8005050C), Color(0xB305050C), Color(0xF205050C)))))
+            VaniAurora(level, Modifier.fillMaxSize())
             Box(
-                Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(18.dp).size(42.dp).clip(CircleShape).background(Color(0x26FFFFFF)).clickable {
+                Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(22.dp).rise(0).size(40.dp).clip(CircleShape).background(glass).border(1.dp, hair, CircleShape).clickable {
                     open(this@VaniActivity, Intent(this@VaniActivity, HomeActivity::class.java).putExtra("vani_open", "vani")); finish()
                 }, contentAlignment = Alignment.Center,
-            ) { VIcon("settings", Color.White, 18.dp) }
+            ) { VIcon("settings", Color.White, 17.dp) }
             Column(
-                Modifier.fillMaxSize().navigationBarsPadding().imePadding().padding(horizontal = 20.dp, vertical = 16.dp),
+                Modifier.fillMaxSize().navigationBarsPadding().imePadding().padding(horizontal = 26.dp, vertical = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom,
             ) {
-                Text(text.ifBlank { "What should I do?" }, color = Color.White, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 28.sp, textAlign = TextAlign.Center, maxLines = 4, lineHeight = 32.sp)
-                Spacer(Modifier.height(8.dp))
-                Text(status, color = if (mood != VaniMood.IDLE) VANI_COLOURS[0] else Color.White, fontSize = 13.sp, textAlign = TextAlign.Center)
+                Text(
+                    text.ifBlank { "How can I help?" }, color = Color.White, fontSize = 30.sp, lineHeight = 38.sp, letterSpacing = (-.5).sp,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Light, textAlign = TextAlign.Center, maxLines = 4, modifier = Modifier.rise(0),
+                )
+                Spacer(Modifier.height(10.dp))
+                Text(status.uppercase(), color = Color(0x99FFFFFF), fontSize = 10.sp, letterSpacing = 2.5.sp, textAlign = TextAlign.Center, modifier = Modifier.rise(1))
                 VaniOrb(
-                    mood, level, accent,
-                    Modifier.size(270.dp).graphicsLayer { val k = .3f + .7f * up; scaleX = k; scaleY = k; alpha = up.coerceIn(0f, 1f) }
+                    mood, level, VANI_COLOURS[0],
+                    Modifier.padding(vertical = 10.dp).size(230.dp).graphicsLayer { val k = .5f + .5f * up; scaleX = k; scaleY = k; alpha = up.coerceIn(0f, 1f) }
                         .clip(CircleShape).clickable { if (listening) quiet() else listen() },
                 )
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("open app library", "torch on", "play music", "wifi off", "screenshot", "lock phone").forEachIndexed { i, command ->
-                        Text(command, color = Color.White, fontSize = 12.sp, modifier = Modifier.clip(CircleShape).background(VANI_COLOURS[i % 5].copy(alpha = .3f)).border(1.dp, VANI_COLOURS[i % 5], CircleShape).clickable { go(listOf(command)) }.padding(horizontal = 14.dp, vertical = 9.dp))
+                Row(Modifier.rise(2).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("apps" to "Open app library", "torch" to "Torch on", "music" to "Play music", "screenshot" to "Screenshot", "lock" to "Lock phone").forEach { (icon, command) ->
+                        Row(
+                            Modifier.clip(CircleShape).background(glass).border(1.dp, hair, CircleShape).clickable { go(listOf(command.lowercase())) }.padding(horizontal = 15.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            VIcon(icon, Color.White, 14.dp)
+                            Spacer(Modifier.width(8.dp))
+                            Text(command, color = Color(0xE6FFFFFF), fontSize = 12.sp)
+                        }
                     }
                 }
-                Spacer(Modifier.height(12.dp))
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Spacer(Modifier.height(16.dp))
+                Row(
+                    Modifier.rise(3).fillMaxWidth().clip(CircleShape).background(glass).border(1.dp, hair, CircleShape).padding(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     BasicTextField(
                         text, { text = it; if (listening) quiet() },
-                        modifier = Modifier.weight(1f).clip(CircleShape).background(Color(0x24FFFFFF)).padding(horizontal = 18.dp, vertical = 14.dp),
-                        textStyle = TextStyle(color = Color.White, fontSize = 15.sp), cursorBrush = SolidColor(accent), singleLine = true,
+                        modifier = Modifier.weight(1f).padding(horizontal = 16.dp, vertical = 10.dp),
+                        textStyle = TextStyle(color = Color.White, fontSize = 15.sp), cursorBrush = SolidColor(VANI_COLOURS[0]), singleLine = true,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go), keyboardActions = KeyboardActions(onGo = { go(listOf(text)) }),
-                        decorationBox = { field -> if (text.isEmpty()) Text("Type a command", color = Color(0xFFA0A0AA), fontSize = 15.sp); field() },
+                        decorationBox = { field -> if (text.isEmpty()) Text("Ask Vani anything on this phone", color = Color(0x80FFFFFF), fontSize = 14.sp, maxLines = 1); field() },
                     )
-                    Box(Modifier.height(48.dp).clip(CircleShape).background(Brush.horizontalGradient(listOf(VANI_COLOURS[1], VANI_COLOURS[2]))).clickable { live() }.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
-                        Text("Live cursor", color = Color.White, fontSize = 13.sp)
+                    Box(Modifier.height(42.dp).clip(CircleShape).background(Color.White).clickable { live() }.padding(horizontal = 18.dp), contentAlignment = Alignment.Center) {
+                        Text("Live", color = Color(0xFF0B0B18), fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
                     }
                 }
             }

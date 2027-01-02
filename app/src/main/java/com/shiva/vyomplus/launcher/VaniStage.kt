@@ -14,95 +14,108 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import kotlin.math.PI
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.drawscope.clipPath
 import kotlin.math.cos
 import kotlin.math.sin
 
 enum class VaniMood { IDLE, LISTENING, THINKING, SPEAKING, DOING }
 
-/** Vani's own bright colours, whatever the theme of the launcher is. */
-val VANI_COLOURS = listOf(Color(0xFF00E5FF), Color(0xFFFF2D9A), Color(0xFF8B5CFF), Color(0xFFFFB020), Color(0xFF2BFF9E))
+/** Vani's light: cool glass with one warm note. */
+val VANI_COLOURS = listOf(Color(0xFF5AD7FF), Color(0xFF7B7CFF), Color(0xFFC58BFF), Color(0xFFFF8FB8), Color(0xFF7CF0D4))
 
-/** Northern lights: big soft colours drifting behind Vani, rising higher with the voice. */
+/** One colour from the ring of colours, [at] going round once from 0 to 1. */
+private fun hue(at: Float): Color {
+    val x = ((at % 1f) + 1f) % 1f * VANI_COLOURS.size
+    val i = x.toInt() % VANI_COLOURS.size
+    return androidx.compose.ui.graphics.lerp(VANI_COLOURS[i], VANI_COLOURS[(i + 1) % VANI_COLOURS.size], x - x.toInt())
+}
+
+@Composable
+private fun clock(): Long {
+    var time by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(Unit) { var first = 0L; while (true) withFrameMillis { if (first == 0L) first = it; time = it - first } }
+    return time
+}
+
+/** Light running round the edge of the screen. It sweeps in, then swells with the voice. */
 @Composable
 fun VaniAurora(level: Float, modifier: Modifier) {
-    var time by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(Unit) { while (true) withFrameMillis { time = it } }
-    val loud by androidx.compose.animation.core.animateFloatAsState(level, label = "aurora")
+    val time = clock()
+    val loud by androidx.compose.animation.core.animateFloatAsState(level, androidx.compose.animation.core.spring(.7f, 260f), label = "edge")
     Canvas(modifier) {
         val t = time / 1000f
-        VANI_COLOURS.forEachIndexed { i, colour ->
-            val x = size.width * (.5f + .48f * sin(t * (.35f + i * .07f) + i * 1.9f))
-            val y = size.height * (.72f + .2f * cos(t * (.5f + i * .05f) + i * 2.6f) - loud * .12f)
-            val r = size.width * (.52f + .12f * sin(t * .9f + i) + loud * .18f)
-            drawCircle(Brush.radialGradient(listOf(colour.copy(alpha = .55f), colour.copy(alpha = .18f), Color.Transparent), Offset(x, y), r), r, Offset(x, y))
+        val arrive = 1f - (1f - (t / .9f).coerceAtMost(1f)).let { it * it * it }
+        val sweep = Brush.sweepGradient((0..24).map { hue(it / 24f + t * .16f) }, center)
+        val corner = androidx.compose.ui.geometry.CornerRadius(34.dp.toPx())
+        val breath = (sin(t * 1.7f) + 1f) / 2f
+        val swell = 1f + loud * 1.6f + breath * .15f + (1f - arrive) * 2.5f
+        // Wide faint strokes under a fine bright one make the glow.
+        for ((wide, strength) in listOf(46f to .05f, 30f to .08f, 18f to .13f, 9f to .24f, 2.5f to .95f)) {
+            val w = wide.dp.toPx() * if (wide > 3f) swell else 1f
+            drawRoundRect(sweep, Offset.Zero, size, corner, Stroke(w), alpha = strength * arrive)
         }
     }
 }
 
-/** A living orb: it breathes, ripples with your voice, spins while thinking, talks in waves and bursts when it acts. */
+/** A drop of liquid light in a glass ball. It stirs when spoken to, gathers while thinking, and rings when done. */
 @Composable
 fun VaniOrb(mood: VaniMood, level: Float, accent: Color, modifier: Modifier) {
-    var time by remember { mutableLongStateOf(0L) }
-    var since by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(mood) { since = 0L; var first = 0L; while (true) withFrameMillis { if (first == 0L) first = it; since = it - first; time = it } }
-    val loud by androidx.compose.animation.core.animateFloatAsState(level, label = "loud")
+    val time = clock()
+    val loud by androidx.compose.animation.core.animateFloatAsState(level, androidx.compose.animation.core.spring(.6f, 300f), label = "loud")
+    // The pace changes smoothly from mood to mood, so nothing ever jumps.
+    val pace by androidx.compose.animation.core.animateFloatAsState(
+        when (mood) { VaniMood.THINKING -> 3.4f; VaniMood.LISTENING -> 1.5f; VaniMood.SPEAKING -> 2.1f; VaniMood.DOING -> 1.8f; else -> .7f },
+        androidx.compose.animation.core.tween(500), label = "pace",
+    )
+    val turn = remember { floatArrayOf(0f, 0f) }
+    var done by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(mood) { done = 0L; if (mood == VaniMood.DOING) { var first = 0L; while (done < 900) withFrameMillis { if (first == 0L) first = it; done = it - first } } }
     Canvas(modifier) {
-        val t = time / 1000f
+        val now = time / 1000f
+        turn[0] += (now - turn[1]).coerceIn(0f, .05f) * pace
+        turn[1] = now
+        val t = turn[0]
         val r = size.minDimension / 2
-        val breathe = (sin(t * 2f) + 1f) / 2f
-        val energy = when (mood) { VaniMood.LISTENING -> .25f + loud; VaniMood.SPEAKING -> .35f + .35f * sin(t * 11f) * sin(t * 5f); VaniMood.THINKING -> .15f; VaniMood.DOING -> .5f; else -> .08f + breathe * .06f }
-        drawCircle(Brush.radialGradient(listOf(VANI_COLOURS[2].copy(alpha = .55f + energy * .3f), VANI_COLOURS[0].copy(alpha = .22f), Color.Transparent), center, r), r)
-        // Three liquid rings, each wobbling at its own pace; the voice makes them wilder.
-        val colours = VANI_COLOURS.take(3)
-        colours.forEachIndexed { k, colour ->
-            val path = Path()
-            val base = r * (.46f + k * .045f)
-            for (i in 0..90) {
-                val a = i / 90f * 2f * PI.toFloat()
-                val wave = sin(a * (3 + k) + t * (2.4f + k)) * .6f + sin(a * (5 - k) - t * (3.1f - k * .5f)) * .4f
-                val rr = base + wave * r * (.015f + energy * .11f)
-                val p = center + Offset(cos(a) * rr, sin(a) * rr)
-                if (i == 0) path.moveTo(p.x, p.y) else path.lineTo(p.x, p.y)
-            }
-            path.close()
-            drawPath(path, colour.copy(alpha = .22f))
-            drawPath(path, colour.copy(alpha = .35f), style = Stroke(r * .07f))
-            drawPath(path, colour, style = Stroke(r * .026f))
+        val breath = (sin(now * 1.8f) + 1f) / 2f
+        val energy = when (mood) {
+            VaniMood.LISTENING -> .15f + loud * .85f
+            VaniMood.SPEAKING -> .3f + .3f * kotlin.math.abs(sin(now * 8f) * sin(now * 3.1f))
+            VaniMood.THINKING -> .25f
+            else -> breath * .12f
         }
-        val core = r * (.30f + energy * .06f)
-        drawCircle(Brush.radialGradient(listOf(Color.White, VANI_COLOURS[0], VANI_COLOURS[2], VANI_COLOURS[1]), center + Offset(cos(t) * core * .25f, sin(t * 1.3f) * core * .25f), core * 1.35f), core)
-        when (mood) {
-            VaniMood.THINKING -> for (k in 0..2) drawArc(
-                colours[k], t * (220f + k * 70f) + k * 120f, 70f, false, center - Offset(r * (.66f + k * .08f), r * (.66f + k * .08f)),
-                Size(r * (.66f + k * .08f) * 2, r * (.66f + k * .08f) * 2), style = Stroke(r * .03f, cap = StrokeCap.Round),
-            )
-            VaniMood.SPEAKING -> for (i in -4..4) {
-                val h = r * (.04f + .13f * kotlin.math.abs(sin(t * 9f + i * .9f))) * (1f - kotlin.math.abs(i) / 6f)
-                val x = center.x + i * r * .055f
-                drawLine(Color(0xFF101014), Offset(x, center.y - h), Offset(x, center.y + h), r * .028f, StrokeCap.Round)
+        val ball = r * (.58f + energy * .1f + breath * .012f - if (mood == VaniMood.THINKING) .07f else 0f)
+        // Soft halo.
+        drawCircle(Brush.radialGradient(listOf(hue(t * .09f).copy(alpha = .42f + energy * .3f), hue(t * .09f + .4f).copy(alpha = .14f), Color.Transparent), center, r), r)
+        val glass = Path().apply { addOval(androidx.compose.ui.geometry.Rect(center, ball)) }
+        clipPath(glass) {
+            drawCircle(Color(0xFF0B0B18), ball, center)
+            for (i in 0 until 5) {
+                val a = t * (.55f + i * .13f) * (if (i % 2 == 0) 1f else -1f) + i * 1.26f
+                val far = ball * (.34f + .22f * sin(t * .8f + i * 2f) + energy * .18f)
+                val p = center + Offset(cos(a) * far, sin(a * 1.15f) * far)
+                val blob = ball * (.82f + .18f * sin(t * 1.3f + i) + energy * .2f)
+                drawCircle(Brush.radialGradient(listOf(VANI_COLOURS[i].copy(alpha = .92f), VANI_COLOURS[i].copy(alpha = .35f), Color.Transparent), p, blob), blob, p, blendMode = androidx.compose.ui.graphics.BlendMode.Plus)
             }
-            VaniMood.DOING -> {
-                for (i in 0 until 28) {
-                    val u = ((since / 900f) + (i % 5) * .07f) % 1f
-                    val a = i / 28f * 2f * PI.toFloat() + i
-                    val from = r * (.4f + u * .55f)
-                    drawLine(colours[i % 3].copy(alpha = 1f - u), center + Offset(cos(a) * from, sin(a) * from), center + Offset(cos(a) * (from + r * .08f), sin(a) * (from + r * .08f)), r * .025f, StrokeCap.Round)
-                }
-                val k = (since / 350f).coerceAtMost(1f)
-                val a = center + Offset(-r * .12f, 0f)
-                val b = center + Offset(-r * .03f, r * .09f)
-                val c = center + Offset(r * .14f, -r * .1f)
-                drawLine(Color(0xFF101014), a, a + (b - a) * (k * 2).coerceAtMost(1f), r * .045f, StrokeCap.Round)
-                if (k > .5f) drawLine(Color(0xFF101014), b, b + (c - b) * ((k - .5f) * 2), r * .045f, StrokeCap.Round)
-            }
-            else -> {}
+            // A bright heart, and the shine of glass on top.
+            drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = .75f + energy * .25f), Color.Transparent), center, ball * (.42f + energy * .3f)), ball * (.42f + energy * .3f))
+            val shine = center + Offset(-ball * .32f, -ball * .45f)
+            drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = .55f), Color.Transparent), shine, ball * .55f), ball * .55f, shine)
         }
-        // Dust circling slowly around everything.
-        for (i in 0 until 22) {
-            val a = t * (.25f + (i % 4) * .08f) + i * 2.39f
-            val d = r * (.7f + (i % 7) * .04f + energy * .05f)
-            drawCircle((if (i % 3 == 0) Color.White else VANI_COLOURS[i % 5]).copy(alpha = .55f + .45f * ((sin(t * 2 + i) + 1) / 2)), r * .018f, center + Offset(cos(a) * d, sin(a) * d))
+        drawCircle(Brush.linearGradient(listOf(Color.White.copy(alpha = .85f), Color.White.copy(alpha = .08f), Color.White.copy(alpha = .45f)), center - Offset(ball, ball), center + Offset(ball, ball)), ball, style = Stroke(1.2.dp.toPx()))
+        if (mood == VaniMood.THINKING) {
+            val d = ball * 1.18f
+            drawArc(Brush.sweepGradient(listOf(Color.Transparent, Color.White), center), t * 150f, 300f, false, center - Offset(d, d), Size(d * 2, d * 2), style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
+        }
+        if (mood == VaniMood.DOING) {
+            val u = (done / 900f).coerceAtMost(1f)
+            drawCircle(Color.White.copy(alpha = (1f - u) * .8f), ball + (r - ball) * u, style = Stroke(2.5.dp.toPx() * (1f - u) + .5f))
+            val k = (done / 380f).coerceAtMost(1f)
+            val a = center + Offset(-ball * .26f, ball * .01f)
+            val b = center + Offset(-ball * .07f, ball * .2f)
+            val c = center + Offset(ball * .3f, -ball * .18f)
+            drawLine(Color.White, a, a + (b - a) * (k * 2).coerceAtMost(1f), ball * .075f, StrokeCap.Round)
+            if (k > .5f) drawLine(Color.White, b, b + (c - b) * ((k - .5f) * 2), ball * .075f, StrokeCap.Round)
         }
     }
 }

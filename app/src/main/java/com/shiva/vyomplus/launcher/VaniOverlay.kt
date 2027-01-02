@@ -84,7 +84,7 @@ object VaniOverlay {
     fun open(on: AccessibilityService) {
         drop()
         service = on
-        text = ""; status = "Tap the mic and speak"; listening = false; level = 0f; working = null
+        text = ""; status = "Tap me to speak"; listening = false; level = 0f; working = null
         val windows = on.getSystemService(Context.WINDOW_SERVICE) as WindowManager
         val life = PanelOwner()
         // A focused window, so that Back and the keyboard reach it.
@@ -149,7 +149,7 @@ object VaniOverlay {
             onPartial = { text = it },
             onFinal = { heard -> text = heard.first(); go(heard) },
             onLevel = { level = it },
-            onState = { active, problem -> listening = active; status = problem ?: if (active) "Listening…" else "Tap the mic and speak" },
+            onState = { active, problem -> listening = active; status = problem ?: if (active) "Listening…" else "Tap me to speak" },
         ).also { voice = it }
         v.start("en-IN")
     }
@@ -206,9 +206,10 @@ object VaniOverlay {
                 ) {
                     VaniCore(
                         mood, level,
-                        Modifier.size(if (typing) 72.dp else 136.dp).pointerInput(Unit) { detectTapGestures { if (listening) quiet() else listen() } },
+                        Modifier.size(if (typing) 72.dp else 136.dp).pointerInput(Unit) { detectTapGestures(onTap = { if (listening) quiet() else listen() }, onLongPress = { settings() }) },
                     )
-                    Text(text.ifBlank { "What should I do?" }, maxLines = 3, style = plain.copy(fontSize = if (typing) 18.sp else 23.sp, lineHeight = 30.sp))
+                    // The words themselves open typing.
+                    Text(text.ifBlank { "What should I do?" }, modifier = Modifier.pointerInput(Unit) { detectTapGestures { quiet(); typing = true } }, maxLines = 3, style = plain.copy(fontSize = if (typing) 18.sp else 23.sp, lineHeight = 30.sp))
                     if (typing) {
                         val focus = remember { FocusRequester() }
                         LaunchedEffect(Unit) { withFrameNanos { }; try { focus.requestFocus() } catch (e: Exception) {} }
@@ -230,21 +231,7 @@ object VaniOverlay {
                         }
                     } else {
                         Text(status, maxLines = 2, style = plain.copy(fontSize = 13.sp, color = Color(0x99FFFFFF)))
-                        VaniWave(mood, level, Modifier.padding(vertical = 10.dp).width(180.dp).height(36.dp))
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 36.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            @Composable fun side(icon: String, act: () -> Unit) = Box(
-                                Modifier.size(48.dp).clip(RoundedCornerShape(15.dp)).background(Color(0x14FFFFFF))
-                                    .border(1.dp, Color(0x2EFFFFFF), RoundedCornerShape(15.dp)).clickable(onClick = act),
-                                contentAlignment = Alignment.Center,
-                            ) { VIcon(icon, Color.White, 22.dp) }
-                            side("keyboard") { quiet(); typing = true }
-                            Box(
-                                Modifier.size(64.dp).clip(CircleShape).background(VANI_ORANGE.copy(alpha = if (listening) .2f else .08f))
-                                    .border(2.dp, VANI_ORANGE, CircleShape).clickable { if (listening) quiet() else listen() },
-                                contentAlignment = Alignment.Center,
-                            ) { VIcon("mic", VANI_PEACH, 27.dp) }
-                            side("sliders") { settings() }
-                        }
+                        VaniWave(mood, level, Modifier.padding(top = 14.dp).width(180.dp).height(36.dp))
                     }
                 }
             }

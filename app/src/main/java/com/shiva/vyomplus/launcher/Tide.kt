@@ -183,6 +183,8 @@ class Tide(private val service: AccessibilityService) {
                 answered.retainAll(notes.map { it.key }.toSet())
                 val fresh = visible.firstOrNull { !it.ongoing && it.call == null && seenNotes.add(it.key + it.text) }
                 if (ringing != null && LP.tideNotes) {
+                    // The app's own call popup is swiped up too. That only tucks it away; the call keeps ringing.
+                    if (card?.news?.key != ringing.key) sweepPopup(listOf(ringing.title).filter { it.length > 1 })
                     if (card?.news?.key != ringing.key) say(News(ringing.title.ifBlank { ringing.app }, "Incoming call", icon(ringing.pkg), ringing.open, ringing.app, ringing.key, big = true, call = ringing.call, face = ringing.face))
                 } else {
                     // The call was answered, missed or ended: its card leaves at once.

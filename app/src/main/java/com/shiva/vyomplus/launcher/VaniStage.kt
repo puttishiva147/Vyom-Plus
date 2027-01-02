@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.drawscope.clipPath
+import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 

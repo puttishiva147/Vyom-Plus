@@ -66,6 +66,9 @@ private class OverlayOwner : LifecycleOwner, SavedStateRegistryOwner {
 
     init { saved.performRestore(null); registry.currentState = Lifecycle.State.RESUMED }
     fun end() { registry.currentState = Lifecycle.State.DESTROYED }
+    /** Stopped, Compose draws no more frames but the window keeps its last one. */
+    fun pause() { registry.currentState = Lifecycle.State.CREATED }
+    fun resume() { registry.currentState = Lifecycle.State.RESUMED }
 }
 
 class LockOverlay(private val service: AccessibilityService, private val onGone: () -> Unit) {
@@ -78,7 +81,22 @@ class LockOverlay(private val service: AccessibilityService, private val onGone:
     /** The pictures fade to black while the keypad opens underneath, so nothing jumps back. */
     private var going by mutableStateOf(false)
 
-    fun show(): Boolean = try {
+    /** Built beforehand and not yet seen: it neither shows, takes touches nor acts. */
+    private var waitingUnseen = false
+
+    /** Puts an already painted lock in front at once. */
+    fun reveal(): Boolean = try {
+        val content = view!!
+        val params = layout!!
+        waitingUnseen = false
+        owner?.resume()
+        params.alpha = 1f
+        params.flags = params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+        windows.updateViewLayout(content, params)
+        true
+    } catch (e: Exception) { false }
+
+    fun show(unseen: Boolean = false): Boolean = try {
         val life = OverlayOwner()
         val screen = android.util.DisplayMetrics()
         @Suppress("DEPRECATION") windows.defaultDisplay.getRealMetrics(screen)
@@ -94,8 +112,16 @@ class LockOverlay(private val service: AccessibilityService, private val onGone:
         )
         if (Build.VERSION.SDK_INT >= 28) params.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         if (Build.VERSION.SDK_INT >= 30) params.fitInsetsTypes = 0
+        if (unseen) {
+            waitingUnseen = true
+            params.alpha = 0f
+            params.format = PixelFormat.TRANSLUCENT
+            params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        }
         windows.addView(content, params)
         view = content; owner = life; layout = params
+        // Painted once, it is then left still.
+        if (unseen) content.postDelayed({ if (waitingUnseen) life.pause() }, 1500)
         true
     } catch (e: Exception) { false } // the system lock screen is still there
 
@@ -148,6 +174,7 @@ class LockOverlay(private val service: AccessibilityService, private val onGone:
             val keyguard = service.getSystemService(KeyguardManager::class.java)
             var wasLocked = false
             while (true) {
+                if (waitingUnseen) { delay(250); continue }
                 if (audio.mode != AudioManager.MODE_NORMAL) onGone()
                 // Unlocked by fingerprint or face underneath: some phones never announce it.
                 if (keyguard.isKeyguardLocked) wasLocked = true

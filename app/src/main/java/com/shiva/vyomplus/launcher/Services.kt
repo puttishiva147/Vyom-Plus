@@ -48,6 +48,7 @@ class VyomPlusA11y : AccessibilityService() {
         syncPull()
         LockOverlay.prepare(this)
         guarded("lock cover") { readyCover() }
+        buildLater()
         com.shiva.vyomplus.KeepAlive.sync(this)
     }
 
@@ -104,7 +105,19 @@ class VyomPlusA11y : AccessibilityService() {
     }
     private var lock: LockOverlay? = null
 
-    private fun hideLock() { lock?.hide(); lock = null; restoreOrb(); LockOverlay.prepare(this) }
+    private fun hideLock() { lock?.hide(); lock = null; restoreOrb(); LockOverlay.prepare(this); buildLater() }
+
+    /** The next lock screen, painted while the phone is in use so that nothing is left to draw on waking. */
+    private var spare: LockOverlay? = null
+    private var studio: android.content.SharedPreferences.OnSharedPreferenceChangeListener? = null
+    private val buildSpare = Runnable {
+        if (spare != null || lock != null || !LockStore.enabled(this) || LockStore.option(this, "instant", 1) != 1) return@Runnable
+        if (!getSystemService(android.os.PowerManager::class.java).isInteractive || getSystemService(KeyguardManager::class.java).isKeyguardLocked) return@Runnable
+        if (studio == null) studio = LockStore.watch(this) { dropSpare(); buildLater() }
+        guarded("spare lock") { spare = LockOverlay(this) { hideLock() }.takeIf { it.show(unseen = true) } }
+    }
+    private fun buildLater() { handler.removeCallbacks(buildSpare); handler.postDelayed(buildSpare, 2500) }
+    private fun dropSpare() { spare?.hide(); spare = null }
 
     private var waiting = false
 
@@ -300,6 +313,13 @@ class VyomPlusA11y : AccessibilityService() {
                     // Adding a window now lights the screen again on some phones, so it is drawn when the screen next comes on.
                     waiting = true
                     handler.removeCallbacks(drawDark)
+                    handler.removeCallbacks(buildSpare)
+                    val made = spare
+                    spare = null
+                    if (made != null && getSystemService(AudioManager::class.java).mode == AudioManager.MODE_NORMAL && LockStore.enabled(context)) {
+                        if (made.reveal()) { lock = made; shade(false); return }
+                        made.hide()
+                    } else made?.hide()
                     if (LockStore.enabled(context) && LockStore.option(context, "instant", 1) == 1 &&
                         getSystemService(AudioManager::class.java).mode == AudioManager.MODE_NORMAL
                     ) { readyCover(); shade(true) } else dropCover()
@@ -314,6 +334,10 @@ class VyomPlusA11y : AccessibilityService() {
                     handler.postDelayed(uncoverScreen, 900)
                     // In case the screen-off signal was missed.
                     val guard = getSystemService(KeyguardManager::class.java)
+                    // Dark only for a moment, so the phone never locked: the lock put up at screen-off comes down again.
+                    if (lock != null && waiting && !guard.isKeyguardLocked &&
+                        (guard.isDeviceSecure || android.os.SystemClock.elapsedRealtime() - offAt <= 5000)
+                    ) hideLock()
                     // A screen that went dark for a moment has not locked the phone, so Vyom+ does not lock it either.
                     val own = !guard.isDeviceSecure && waiting && android.os.SystemClock.elapsedRealtime() - offAt > 5000
                     if (lock == null && (guard.isKeyguardLocked || own)) showLock()
@@ -334,6 +358,9 @@ class VyomPlusA11y : AccessibilityService() {
     }
 
     private fun release() {
+        handler.removeCallbacks(buildSpare)
+        dropSpare()
+        pull?.drop()
         dropCover()
         stopWatching()
         lock?.hide()

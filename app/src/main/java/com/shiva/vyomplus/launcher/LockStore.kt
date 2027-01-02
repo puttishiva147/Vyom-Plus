@@ -75,6 +75,10 @@ object LockStore {
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("vyomplus_lockstudio", Context.MODE_PRIVATE)
 
+    /** Told when anything about the lock screen is changed, so one built earlier is not shown stale. */
+    fun watch(ctx: Context, changed: () -> Unit): android.content.SharedPreferences.OnSharedPreferenceChangeListener =
+        android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> changed() }.also { prefs(ctx).registerOnSharedPreferenceChangeListener(it) }
+
     fun enabled(ctx: Context) = prefs(ctx).getBoolean("enabled", false)
 
     /** Small numbered choices of the lock screen (0 off, 1 on unless noted). */

@@ -51,6 +51,8 @@ internal class PanelOwner : LifecycleOwner, SavedStateRegistryOwner {
 
     init { saved.performRestore(null); registry.currentState = Lifecycle.State.RESUMED }
     fun end() { registry.currentState = Lifecycle.State.DESTROYED }
+    fun pause() { registry.currentState = Lifecycle.State.CREATED }
+    fun resume() { registry.currentState = Lifecycle.State.RESUMED }
 }
 
 /**
@@ -62,7 +64,6 @@ class PullPanel(private val service: AccessibilityService) {
     private val edges = ArrayList<View>()
     private var panel: View? = null
     private var homeKey: BroadcastReceiver? = null
-    private var owner: PanelOwner? = null
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
 
     private fun params(w: Int, h: Int, at: Int = Gravity.END, keys: Boolean = false) = WindowManager.LayoutParams(
@@ -113,6 +114,8 @@ class PullPanel(private val service: AccessibilityService) {
             windows.addView(view, params(screen.widthPixels / 2, reach, if (left) Gravity.START else Gravity.END))
             edges.add(view)
         }
+        main.removeCallbacks(warm)
+        main.postDelayed(warm, 3500)
     }
 
     fun hide() {
@@ -191,11 +194,15 @@ class PullPanel(private val service: AccessibilityService) {
         for (after in longArrayOf(0, 120, 300, 550, 850, 1300)) main.postDelayed(away, after)
     }
 
-    private fun open(left: Boolean) {
-        if (panel != null) return
-        orbBuzz(service, 1)
-        Motion.drop()
+    /** A panel is built once and afterwards only hidden, so that it opens at once. */
+    private class Built(val view: FrameLayout, val life: PanelOwner, val window: WindowManager.LayoutParams, val opens: androidx.compose.runtime.MutableIntState)
+    private val cache = HashMap<Boolean, Built>()
+    private val flagsAway = WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+
+    private fun build(left: Boolean): Built? {
+        cache[left]?.let { return it }
         val life = PanelOwner()
+        val opens = androidx.compose.runtime.mutableIntStateOf(0)
         // An overlay is given no status bar inset, so the room for it is measured here.
         val screen = service.resources.displayMetrics
         val id = service.resources.getIdentifier("status_bar_height", "dimen", "android")
@@ -222,15 +229,40 @@ class PullPanel(private val service: AccessibilityService) {
                             // The glass is shown at once; building the controls waits for the frame after.
                             var ready by remember { mutableStateOf(false) }
                             LaunchedEffect(Unit) { withFrameNanos { }; withFrameNanos { }; ready = true }
-                            if (ready) Sliding { if (left) NotePanel(::close, top) else QuickPanel(onClose = ::close, onSettings = ::settings, top = top) }
+                            if (ready) Sliding(opens.intValue) { if (left) NotePanel(::close, top) else QuickPanel(onClose = ::close, onSettings = ::settings, top = top) }
                         }
                     }
                 }
             })
         }
         val window = params(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT, keys = true)
+        window.alpha = 0f
+        window.flags = window.flags or flagsAway
         try { windows.addView(view, window) }
-        catch (e: Exception) { com.shiva.vyomplus.Health.note(service, "panel", e); life.end(); return }
+        catch (e: Exception) { com.shiva.vyomplus.Health.note(service, "panel", e); life.end(); return null }
+        return Built(view, life, window, opens).also { cache[left] = it }
+    }
+
+    /** The control centre is painted ahead of the first swipe. */
+    private val warm = Runnable {
+        if (cache[false] != null || panel != null) return@Runnable
+        val made = build(false) ?: return@Runnable
+        main.postDelayed({ if (panel !== made.view) made.life.pause() }, 1200)
+    }
+
+    private fun open(left: Boolean) {
+        if (panel != null) return
+        orbBuzz(service, 1)
+        Motion.drop()
+        val made = build(left) ?: return
+        val view = made.view
+        val window = made.window
+        made.life.resume()
+        made.opens.intValue++
+        window.alpha = 1f
+        window.flags = window.flags and flagsAway.inv()
+        try { windows.updateViewLayout(view, window) }
+        catch (e: Exception) { com.shiva.vyomplus.Health.note(service, "panel", e); forget(left); return }
         view.requestFocus()
         // While a system tile is being pressed underneath, this window lets the service see past it.
         val flags = window.flags
@@ -244,8 +276,19 @@ class PullPanel(private val service: AccessibilityService) {
             ContextCompat.registerReceiver(service, it, IntentFilter(Intent.ACTION_CLOSE_SYSTEM_DIALOGS), ContextCompat.RECEIVER_EXPORTED)
         }
         panel = view
-        owner = life
         sendShadeAway()
+    }
+
+    private fun forget(left: Boolean) {
+        val made = cache.remove(left) ?: return
+        try { windows.removeView(made.view) } catch (e: Exception) {}
+        made.life.end()
+    }
+
+    fun drop() {
+        main.removeCallbacks(warm)
+        close()
+        forget(true); forget(false)
     }
 
     fun close() {
@@ -256,10 +299,12 @@ class PullPanel(private val service: AccessibilityService) {
         ShadeSwitch.letThrough = null
         homeKey?.let { try { service.unregisterReceiver(it) } catch (e: Exception) {} }
         homeKey = null
+        val made = cache.values.firstOrNull { it.view === view } ?: return
+        made.window.alpha = 0f
+        made.window.flags = made.window.flags or flagsAway
+        try { windows.updateViewLayout(view, made.window) } catch (e: Exception) {}
         // Posted: closing is often asked for from inside the panel's own tap.
-        view.post { try { windows.removeView(view) } catch (e: Exception) {} }
-        owner?.end()
-        owner = null
+        view.post { if (panel !== view) made.life.pause() }
     }
 
     private fun settings() {
@@ -268,9 +313,9 @@ class PullPanel(private val service: AccessibilityService) {
     }
 
     @Composable
-    private fun Sliding(content: @Composable () -> Unit) {
+    private fun Sliding(opened: Int, content: @Composable () -> Unit) {
         val t = remember { Animatable(if (Motion.on) .5f else 1f) }
-        LaunchedEffect(Unit) { t.animateTo(1f, androidx.compose.animation.core.tween(160, easing = androidx.compose.animation.core.LinearOutSlowInEasing)) }
+        LaunchedEffect(opened) { if (Motion.on) t.snapTo(.5f); t.animateTo(1f, androidx.compose.animation.core.tween(160, easing = androidx.compose.animation.core.LinearOutSlowInEasing)) }
         Box(Modifier.fillMaxSize().graphicsLayer { translationY = -(1f - t.value) * size.height * .25f; alpha = (t.value * 1.5f).coerceIn(0f, 1f) }) { content() }
     }
 }

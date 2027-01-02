@@ -81,7 +81,17 @@ object VaniOverlay {
 
     val showing get() = view != null && here
 
-    fun open(on: AccessibilityService) {
+    /** After a job, unless it put something on screen that she should not cover. */
+    private val STAYS_AWAY = Regex("play|bajao|chalao|gana|call|dial|camera|photo|video|lock|screenshot|cursor|record|alarm|timer|settings", RegexOption.IGNORE_CASE)
+
+    private fun comeBack(on: AccessibilityService, waited: Int = 0) {
+        Handler(Looper.getMainLooper()).postDelayed({
+            if (showing || VaniCursor.active || on.getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked) return@postDelayed
+            if (Vani.busy && waited < 12) comeBack(on, waited + 1) else open(on, again = true)
+        }, if (waited == 0) 3200L else 1000L)
+    }
+
+    fun open(on: AccessibilityService, again: Boolean = false) {
         drop()
         service = on
         text = ""; status = "Tap me to speak"; listening = false; level = 0f; working = null
@@ -120,6 +130,11 @@ object VaniOverlay {
         here = true
         orbBuzz(on, 2)
         main.postDelayed({ if (view === frame && here) listen() }, 180)
+        // Back only to ask for more: with nothing said she leaves again.
+        if (again) {
+            status = "Anything else?"
+            main.postDelayed({ if (view === frame && text.isBlank() && working == null) close() }, 8000)
+        }
     }
 
     fun close() {
@@ -168,7 +183,10 @@ object VaniOverlay {
         main.postDelayed({
             close()
             // The app underneath is in front again before anything is done to it.
-            Handler(Looper.getMainLooper()).postDelayed({ Vani.run(on, heard) }, 550)
+            Handler(Looper.getMainLooper()).postDelayed({
+                Vani.run(on, heard)
+                if (!STAYS_AWAY.containsMatchIn(heard.first())) comeBack(on)
+            }, 550)
         }, 1700)
     }
 

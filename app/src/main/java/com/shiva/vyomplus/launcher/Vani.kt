@@ -128,6 +128,7 @@ object Vani {
     /** Runs every step that was asked for, one after another. */
     fun run(service: AccessibilityService, heard: List<String>) {
         val said = latin(heard.first().trim())
+        if (message(service, said)) return
         if (play(service, said)) return
         // Words to be typed are kept exactly, including any "and" among them.
         val typing = Regex("^(?:type|likho|likh|write)\\s+(.+)$", RegexOption.IGNORE_CASE).find(said)
@@ -148,6 +149,100 @@ object Vani {
             if (i + 1 < steps.size) main.postDelayed({ next(i + 1) }, wait + if (hand != null) 600 else 0)
         }
         next(0)
+    }
+
+    /** Set while a longer job is still under way. */
+    var busy = false
+        private set
+
+    private val SEND_TO = Regex("^(?:open )?(?:(?:whats ?app|telegram) (?:and |aur |then )?)?(?:(?:pe|par|pr) )?(?:send|bhejo|message|msg)(?: a)?(?: message)? (.+?) (?:message )?to (.+?)(?: (?:on|in) (?:whats ?app|telegram))?$", RegexOption.IGNORE_CASE)
+    private val KO_BHEJO = Regex("^(?:open )?(?:(?:whats ?app|telegram) (?:(?:pe|par|pr|and|aur) )?)?(.+?) ko (.+?) (?:message )?(?:bhejo|bhej do|bhej de|send karo|send kar do|send kardo|send)$", RegexOption.IGNORE_CASE)
+
+    /** "send hi to mummy", "mummy ko hi bhejo": the chat is searched for by name and the words are sent there. */
+    private fun message(s: AccessibilityService, said: String): Boolean {
+        val line = said.trim().trimEnd('.', '!', '?')
+        val (words, who) = SEND_TO.find(line)?.let { it.groupValues[1] to it.groupValues[2] }
+            ?: KO_BHEJO.find(line)?.let { it.groupValues[2] to it.groupValues[1] } ?: return false
+        val name = who.trim().removePrefix("my ").trim()
+        if (name.lowercase() in listOf("me", "you", "him", "her", "it", "this") || words.isBlank()) return false
+        val app = if ("telegram" in line.lowercase()) "org.telegram.messenger" else "com.whatsapp"
+        if (app in LP.lockedApps) { toast(s, "That app is locked. Open it from Vyom+."); return true }
+        val start = s.packageManager.getLaunchIntentForPackage(app) ?: run { toast(s, "That app is not installed"); return true }
+        busy = true
+        open(s, start.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP))
+
+        fun finish(note: String) { busy = false; tell?.invoke(note) ?: toast(s, note) }
+        fun labels(n: AccessibilityNodeInfo) = listOfNotNull(n.text?.toString(), n.contentDescription?.toString())
+        /** Every match on screen, only inside the messaging app. */
+        fun all(wanted: (AccessibilityNodeInfo) -> Boolean): List<AccessibilityNodeInfo> {
+            val root = try { s.rootInActiveWindow } catch (e: RuntimeException) { null } ?: return emptyList()
+            if (root.packageName?.toString() != app) return emptyList()
+            val queue = ArrayDeque<AccessibilityNodeInfo>().apply { add(root) }
+            val found = ArrayList<AccessibilityNodeInfo>()
+            var looked = 0
+            while (queue.isNotEmpty() && looked++ < 900) {
+                val node = queue.removeFirst()
+                if (node.isVisibleToUser && wanted(node)) found.add(node)
+                for (i in 0 until node.childCount) node.getChild(i)?.let { queue.add(it) }
+            }
+            return found
+        }
+        fun click(node: AccessibilityNodeInfo): Boolean {
+            var n = node
+            repeat(6) { if (!n.isClickable) n = n.parent ?: n }
+            return n.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        }
+        /** Tries again for a few seconds while the app catches up. */
+        fun until(failed: String, tries: Int = 10, step: () -> Boolean) {
+            main.postDelayed({
+                if (step()) return@postDelayed
+                if (tries > 1) until(failed, tries - 1, step) else finish(failed)
+            }, 500)
+        }
+        var backs = 0
+        until("Could not find the search button. Open the chat list and try again.", 14) {
+            val search = all { n -> !n.isEditable && labels(n).any { it.equals("Search", true) || it.startsWith("Search…") || it.startsWith("Ask Meta AI or Search", true) } }.firstOrNull()
+            if (search != null && click(search)) {
+                until("Could not type in the search box") {
+                    val box = all { it.isEditable }.firstOrNull() ?: return@until false
+                    setText(box, name)
+                    var looks = 0
+                    until("No chat called \"$name\"", 8) results@{
+                        val rows = all { n -> !n.isEditable && n.text?.toString()?.contains(name, true) == true && n.text.length < name.length + 30 }
+                        val exact = rows.filter { it.text.toString().trim().equals(name, true) }
+                        val close = rows.filter { it.text.toString().startsWith(name, true) }
+                        val pick = exact.firstOrNull() ?: close.singleOrNull()
+                        if (pick == null) {
+                            // Several people could be meant: a message is never sent on a guess.
+                            if (++looks >= 3 && close.map { it.text.toString() }.distinct().size > 1) { finish("More than one \"$name\". Tap the right chat yourself."); return@results true }
+                            return@results false
+                        }
+                        val title = pick.text.toString()
+                        if (!click(pick)) return@results false
+                        until("The chat did not open") chat@{
+                            // The box for a new message, and the chosen name at the top.
+                            val write = all { it.isEditable }.firstOrNull { n -> labels(n).none { it.contains("Search", true) } && n.text?.toString() != name } ?: return@chat false
+                            if (all { !it.isEditable && it.text?.toString() == title }.isEmpty()) return@chat false
+                            setText(write, words)
+                            until("The words are typed; tap send yourself") send@{
+                                val send = all { n -> n.contentDescription?.toString()?.equals("Send", true) == true }.firstOrNull() ?: return@send false
+                                if (!click(send)) return@send false
+                                finish("Sent to $title"); true
+                            }
+                            true
+                        }
+                        true
+                    }
+                    true
+                }
+                true
+            } else {
+                // Opened inside some chat: go back to the list, but never out of the app.
+                if (backs < 2 && all { it.isEditable }.isNotEmpty()) { backs++; s.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK) }
+                false
+            }
+        }
+        return true
     }
 
     private val PLAYERS = listOf(

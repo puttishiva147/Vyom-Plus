@@ -109,6 +109,48 @@ fun VaniCore(mood: VaniMood, level: Float, modifier: Modifier) {
     }
 }
 
+/** Ink let into the screen from where she stands: soft clouds that spread and drift, with dust rising through them. */
+@Composable
+fun InkSpread(mood: VaniMood, modifier: Modifier) {
+    var time by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(Unit) { var born = 0L; while (true) withFrameMillis { if (born == 0L) born = it; time = it - born } }
+    Canvas(modifier) {
+        val ms = time
+        val t = ms / 1000f
+        val w = size.width
+        val h = size.height
+        val d = density
+        fun seed(i: Int, k: Float) = (i * k) % 1f
+        val spread = 1f - (1f - (ms / 1100f).coerceIn(0f, 1f)).let { it * it * it }
+        // Deepest at the foot, where the words are; gone long before the top, and no edge anywhere.
+        drawRect(Brush.verticalGradient(0f to Color.Transparent, .28f to Color.Transparent, .55f to Color(0x99070405), .78f to Color(0xE6070405), 1f to Color(0xF7070405)))
+        val from = Offset(w / 2, h * .74f)
+        for (i in 0 until 16) {
+            val x = seed(i + 1, .6180339f)
+            val y = seed(i + 1, .4142135f)
+            val late = (spread * 1.35f - seed(i + 1, .7320508f) * .35f).coerceIn(0f, 1f)
+            val to = Offset(w * (x * 1.2f - .1f), h * (.52f + y * .52f))
+            val at = from + (to - from) * late + Offset(sin(t * .45f + i) * w * .045f, cos(t * .37f + i * 1.7f) * h * .018f)
+            val r = w * (.22f + seed(i + 1, .2360679f) * .34f) * late * (1f + .07f * sin(t * .8f + i * 2f))
+            if (r <= 1f) continue
+            val warm = i % 4 == 0
+            val colour = if (warm) VANI_ORANGE.copy(alpha = if (mood == VaniMood.IDLE) .10f else .17f) else Color(0x73090405)
+            drawCircle(Brush.radialGradient(listOf(colour, colour.copy(alpha = colour.alpha * .45f), Color.Transparent), at, r), r, at)
+        }
+        val pace = if (mood == VaniMood.THINKING) 2.6f else 1f
+        for (i in 0 until 90) {
+            val x = seed(i + 1, .6180339f)
+            val rise = (seed(i + 1, .7548776f) + t * pace * (.012f + seed(i + 1, .5698402f) * .03f)) % 1f
+            val y = h * (1.02f - rise * .72f)
+            val glow = (1f - rise) * (.45f + .55f * kotlin.math.abs(sin(t * 1.6f + i))) * spread
+            drawCircle(
+                (if (i % 3 == 0) VANI_PEACH else VANI_ORANGE).copy(alpha = glow.coerceIn(0f, 1f)),
+                (.7f + seed(i + 1, .3183098f) * 1.9f) * d, Offset(w * x + sin(t * .9f + i) * 9f * d, y),
+            )
+        }
+    }
+}
+
 /** Her voice line: fine bars, tallest in the middle. */
 @Composable
 fun VaniWave(mood: VaniMood, level: Float, modifier: Modifier) {

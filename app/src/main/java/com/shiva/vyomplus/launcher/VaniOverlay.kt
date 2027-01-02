@@ -100,13 +100,14 @@ object VaniOverlay {
             isFocusableInTouchMode = true
             addView(ComposeView(on).apply { setContent { VyomPlusTheme { Sheet() } } })
         }
-        // Clear all round the sheet; it fits between the system bars and rides up above the keyboard.
+        // The whole screen, bars included; it only makes room for the keyboard.
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, 0, PixelFormat.TRANSLUCENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT,
         )
         params.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
-        if (Build.VERSION.SDK_INT >= 30) params.fitInsetsTypes = WindowInsets.Type.systemBars() or WindowInsets.Type.ime()
+        if (Build.VERSION.SDK_INT >= 28) params.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        if (Build.VERSION.SDK_INT >= 30) params.fitInsetsTypes = WindowInsets.Type.ime()
         try { windows.addView(frame, params) }
         catch (e: Exception) { com.shiva.vyomplus.Health.note(on, "vani", e); life.end(); return }
         frame.requestFocus()
@@ -186,16 +187,12 @@ object VaniOverlay {
         val mood = working ?: if (listening) VaniMood.LISTENING else VaniMood.IDLE
         val plain = TextStyle(fontFamily = VANI_FONT, color = Color.White, textAlign = TextAlign.Center)
         Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { close() } }, contentAlignment = Alignment.BottomCenter) {
-            val shape = RoundedCornerShape(34.dp)
             var pulled by remember { mutableStateOf(0f) }
+            InkSpread(mood, Modifier.fillMaxSize().graphicsLayer { alpha = rise })
             Box(
-                Modifier.padding(6.dp).widthIn(max = 520.dp).fillMaxWidth()
-                    .graphicsLayer { translationY = (1f - rise) * (size.height + 20.dp.toPx()) + pulled; alpha = (rise * 2f).coerceAtMost(1f) }
-                    .clip(shape)
-                    .background(Brush.linearGradient(listOf(Color(0xF22B1C16), Color(0xF2161618), Color(0xF2141416))))
-                    .border(1.dp, Brush.verticalGradient(listOf(Color(0x40FFFFFF), Color(0x14FFFFFF))), shape)
-                    .pointerInput(Unit) { detectTapGestures { } }
-                    // Pulled down by the hand, it goes away.
+                // Nothing frames her: she stands in the ink. Pulled down by the hand, she goes away.
+                Modifier.widthIn(max = 520.dp).fillMaxWidth()
+                    .graphicsLayer { translationY = (1f - rise) * 90.dp.toPx() + pulled; alpha = rise }
                     .pointerInput(Unit) {
                         detectVerticalDragGestures(
                             onDragEnd = { if (pulled > 60.dp.toPx()) close() else pulled = 0f },
@@ -203,13 +200,8 @@ object VaniOverlay {
                         ) { change, by -> change.consume(); pulled = (pulled + by).coerceAtLeast(0f) }
                     },
             ) {
-                Box(Modifier.align(Alignment.TopCenter).padding(top = 10.dp).size(34.dp, 4.dp).clip(CircleShape).background(Color(0x80FFFFFF)))
-                Box(
-                    Modifier.align(Alignment.TopEnd).padding(16.dp).size(34.dp).clip(CircleShape).background(Color(0x24FFFFFF)).clickable { close() },
-                    contentAlignment = Alignment.Center,
-                ) { VIcon("close", Color.White, 14.dp) }
                 Column(
-                    Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = if (typing) 16.dp else 20.dp),
+                    Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = if (typing) 16.dp else 64.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     VaniCore(

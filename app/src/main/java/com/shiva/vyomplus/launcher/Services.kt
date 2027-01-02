@@ -47,6 +47,7 @@ class VyomPlusA11y : AccessibilityService() {
         syncTide()
         syncPull()
         LockOverlay.prepare(this)
+        guarded("lock cover") { readyCover() }
         com.shiva.vyomplus.KeepAlive.sync(this)
     }
 
@@ -299,12 +300,18 @@ class VyomPlusA11y : AccessibilityService() {
                     // Adding a window now lights the screen again on some phones, so it is drawn when the screen next comes on.
                     waiting = true
                     handler.removeCallbacks(drawDark)
+                    if (LockStore.enabled(context) && LockStore.option(context, "instant", 1) == 1 &&
+                        getSystemService(AudioManager::class.java).mode == AudioManager.MODE_NORMAL
+                    ) { readyCover(); shade(true) } else dropCover()
                     // The processor sleeps with the screen and timers stop with it, so it is held awake until the lock is drawn.
                     if (LockStore.option(context, "instant", 1) == 1 && !alwaysOn()) { stayAwake(); handler.postDelayed(drawDark, 900) }
                 }
                 Intent.ACTION_SCREEN_ON -> {
                     handler.removeCallbacks(drawDark)
                     sleepAgain.run()
+                    // The dark sheet stays only until the Vyom+ lock has had time to paint itself.
+                    handler.removeCallbacks(uncoverScreen)
+                    handler.postDelayed(uncoverScreen, 900)
                     // In case the screen-off signal was missed.
                     val guard = getSystemService(KeyguardManager::class.java)
                     // A screen that went dark for a moment has not locked the phone, so Vyom+ does not lock it either.
@@ -314,6 +321,7 @@ class VyomPlusA11y : AccessibilityService() {
                     restoreOrb()
                 }
                 Intent.ACTION_USER_PRESENT -> {
+                    shade(false)
                     waiting = false
                     stopWatching()
                     LockOverlay.unlocked(context)
@@ -326,6 +334,7 @@ class VyomPlusA11y : AccessibilityService() {
     }
 
     private fun release() {
+        dropCover()
         stopWatching()
         lock?.hide()
         lock = null
@@ -343,6 +352,45 @@ class VyomPlusA11y : AccessibilityService() {
     private var catcher: android.view.View? = null
     private var restored = 0L
     private var offAt = 0L
+    /**
+     * Anything added after the screen goes dark is often not painted until it is lit again, and the phone's own lock
+     * is seen in that gap. So a plain dark sheet is painted beforehand, kept invisible, and only turned up at
+     * screen-off. The Vyom+ lock is drawn above it; it is turned down again as soon as the screen is on.
+     */
+    private var cover: android.view.View? = null
+    private val uncoverScreen = Runnable { shade(false) }
+
+    private fun readyCover() {
+        if (cover != null || !LockStore.enabled(this) || LockStore.option(this, "instant", 1) != 1) return
+        val view = android.view.View(this).apply { setBackgroundColor(0xFF000000.toInt()) }
+        val params = android.view.WindowManager.LayoutParams(
+            android.view.WindowManager.LayoutParams.MATCH_PARENT, android.view.WindowManager.LayoutParams.MATCH_PARENT,
+            android.view.WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            android.graphics.PixelFormat.TRANSLUCENT,
+        ).apply { alpha = 0f }
+        if (android.os.Build.VERSION.SDK_INT >= 28) params.layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        if (android.os.Build.VERSION.SDK_INT >= 30) params.fitInsetsTypes = 0
+        try { (getSystemService(Context.WINDOW_SERVICE) as android.view.WindowManager).addView(view, params); cover = view } catch (e: Exception) {}
+    }
+
+    private fun shade(on: Boolean) {
+        handler.removeCallbacks(uncoverScreen)
+        val view = cover ?: return
+        val params = view.layoutParams as android.view.WindowManager.LayoutParams
+        val wanted = if (on) 1f else 0f
+        if (params.alpha == wanted) return
+        params.alpha = wanted
+        try { (getSystemService(Context.WINDOW_SERVICE) as android.view.WindowManager).updateViewLayout(view, params) } catch (e: Exception) {}
+    }
+
+    private fun dropCover() {
+        handler.removeCallbacks(uncoverScreen)
+        cover?.let { try { (getSystemService(Context.WINDOW_SERVICE) as android.view.WindowManager).removeView(it) } catch (e: Exception) {} }
+        cover = null
+    }
+
     private var awakeHold: android.os.PowerManager.WakeLock? = null
     private fun stayAwake() {
         try {

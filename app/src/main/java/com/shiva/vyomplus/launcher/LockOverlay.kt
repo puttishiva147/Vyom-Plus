@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.sp
-import com.shiva.vyomplus.ui.LocalAccent
 import androidx.compose.ui.Alignment
 import android.accessibilityservice.AccessibilityService
 import android.app.Activity

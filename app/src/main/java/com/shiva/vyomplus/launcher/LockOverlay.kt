@@ -203,19 +203,21 @@ class LockOverlay(private val service: AccessibilityService, private val onGone:
         LaunchedEffect(hearing) { if (hearing != null && order == null) { kotlinx.coroutines.delay(9000); hush() } }
         val said = hearing
         if (said != null) Box(
-            Modifier.fillMaxSize().zIndex(6f).background(Color(0x99000000)).pointerInput(Unit) { detectTapGestures { hush() } },
-            contentAlignment = Alignment.Center,
+            Modifier.fillMaxSize().zIndex(6f).pointerInput(Unit) { detectTapGestures { hush() } },
+            contentAlignment = Alignment.BottomCenter,
         ) {
-            VaniAurora(loud, Modifier.fillMaxSize())
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                VaniOrb(mood, loud, LocalAccent.current, Modifier.size(280.dp))
-                Text(said, color = Color.White, fontSize = 22.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(horizontal = 28.dp))
-                Spacer(Modifier.height(10.dp))
-                Text("Tap to close", color = Color(0xFFA0A0AA), fontSize = 12.sp)
+            Column(
+                Modifier.padding(horizontal = 12.dp, vertical = 40.dp).fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(28.dp))
+                    .background(Color(0xFA121318)).padding(18.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(said, color = Color.White, fontSize = 17.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                Spacer(Modifier.height(12.dp))
+                VaniWave(mood, loud, LocalAccent.current, Modifier.fillMaxWidth().height(34.dp))
             }
         }
         Box(
-            Modifier.fillMaxSize().blur(if (hearing != null) 20.dp else 0.dp).pointerInput(Unit) {
+            Modifier.fillMaxSize().pointerInput(Unit) {
                 detectVerticalDragGestures(
                     onDragStart = { pulled = 0f; trail.clear(); trail.add(it) },
                     // A deliberate pull is needed, so a stray touch does not leave the lock screen.

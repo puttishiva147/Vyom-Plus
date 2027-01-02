@@ -351,13 +351,10 @@ private class Board(private val ime: VyomKeyboard) : View(ime) {
             "car" -> { round(-1f, -.15f, 1f, .55f, .2f); m(-.7f, -.15f); l(-.4f, -.7f); l(.4f, -.7f); l(.7f, -.15f); ring(-.55f, .65f, .2f); ring(.55f, .65f, .2f) }
             "bulb" -> { ring(0f, -.25f, .65f); m(-.3f, .65f); l(.3f, .65f); m(-.22f, .95f); l(.22f, .95f) }
             "flag" -> { m(-.7f, 1f); l(-.7f, -.9f); l(.8f, -.9f); l(.45f, -.4f); l(.8f, .1f); l(-.7f, .1f) }
-            // Vyom Vani's own mark: a point of light, its orbit and its moon.
+            // Vyom Vani's own mark: five voice bars.
             "vani" -> {
-                canvas.drawCircle(cx, cy, u * .3f, paint)
-                canvas.save(); canvas.rotate(-30f, cx, cy)
-                canvas.drawOval(cx - u * 1.15f, cy - u * .55f, cx + u * 1.15f, cy + u * .55f, stroke)
-                canvas.restore()
-                canvas.drawCircle(cx + u * .86f, cy - u * .72f, u * .2f, paint)
+                stroke.strokeWidth = dp(2.6f)
+                listOf(.3f, .7f, 1.1f, .55f, .35f).forEachIndexed { i, half -> val x = cx + (i - 2) * u * .5f; canvas.drawLine(x, cy - half * u, x, cy + half * u, stroke) }
                 return true
             }
             "side" -> { m(-1f, -.35f); l(1f, -.35f); l(.6f, -.75f); m(1f, .45f); l(-1f, .45f); l(-.6f, .85f) }

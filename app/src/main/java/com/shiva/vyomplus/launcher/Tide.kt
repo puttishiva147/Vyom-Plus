@@ -865,10 +865,8 @@ class Tide(private val service: AccessibilityService) {
             chip(canvas, at(4), "", false) { close(); Vani.show(service) }
             at(4).let { box ->
                 val cx = box.centerX(); val cy = box.centerY(); val u = dp(11f)
-                paint.color = -1; paint.style = Paint.Style.FILL
-                canvas.drawCircle(cx, cy, u * .3f, paint); canvas.drawCircle(cx + u * .86f, cy - u * .72f, u * .2f, paint)
-                paint.style = Paint.Style.STROKE; paint.strokeWidth = dp(1.7f)
-                canvas.save(); canvas.rotate(-30f, cx, cy); canvas.drawOval(cx - u * 1.15f, cy - u * .55f, cx + u * 1.15f, cy + u * .55f, paint); canvas.restore()
+                paint.color = -1; paint.style = Paint.Style.STROKE; paint.strokeWidth = dp(2.4f); paint.strokeCap = Paint.Cap.ROUND
+                listOf(.3f, .65f, 1f, .5f, .35f).forEachIndexed { i, half -> val x = cx + (i - 2) * u * .5f; canvas.drawLine(x, cy - half * u, x, cy + half * u, paint) }
                 paint.style = Paint.Style.FILL
             }
             y += dp(52f)

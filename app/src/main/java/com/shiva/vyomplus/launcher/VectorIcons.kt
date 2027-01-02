@@ -61,9 +61,10 @@ fun VIcon(key: String, tint: Color, size: Dp, modifier: Modifier = Modifier) {
 
         when (if (key in CONTROL_KEYS) key else vectorIconKey(key)) {
             "vani" -> {
-                dot(.5f, .5f, .15f)
-                rotate(-30f) { drawOval(tint, at(.06f, .29f), Size(.88f * w, .42f * h), style = style) }
-                dot(.84f, .22f, .085f)
+                listOf(.11f, .25f, .39f, .2f, .13f).forEachIndexed { i, half ->
+                    val x = (.14f + i * .18f) * w
+                    drawLine(tint, Offset(x, (.5f - half) * h), Offset(x, (.5f + half) * h), w * .095f, StrokeCap.Round)
+                }
             }
             "settings" -> {
                 // An eight-tooth gear with a hub.
